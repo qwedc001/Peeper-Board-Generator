@@ -9,6 +9,21 @@ from module.utils import get_today_timestamp, get_yesterday_timestamp
 from module.utils import json_headers, fetch_url
 
 
+def _check_need_skip(submission: dict) -> bool:
+    if submission['lang'] == '-' or (
+            'contest' in submission and submission['contest'] == '0' * 24):
+        # 自测提交记录，不计入
+        return True
+    if "hackTarget" in submission:
+        # hack记录，不计入
+        return True
+    if "judgeAt" not in submission or submission['judgeAt'] is None:
+        # pending or 异常数据，不计入
+        return True
+
+    return False
+
+
 def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData]:
     time_str = "昨日" if is_yesterday else "今日"
     logging.info(f"开始获取{time_str}提交记录")
@@ -35,15 +50,7 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
         if not record_json:  # fix: 修复没有前一天数据时导致的死循环
             break
         for submission in record_json:
-            if submission['lang'] == '-' or ('contest' in submission
-                                             and submission['contest'] == '000000000000000000000000'):
-                # 自测提交记录，不计入
-                continue
-            if "hackTarget" in submission:
-                # hack记录，不计入
-                continue
-            if "judgeAt" not in submission or submission['judgeAt'] is None:
-                # pending or 异常数据，不计入
+            if _check_need_skip(submission):
                 continue
             submission_timestamp = isoparse(submission['judgeAt']).timestamp()
             if submission_timestamp > time_end:
@@ -86,11 +93,7 @@ def fetch_recent_submissions(config: Config, uid: str, limit: int = 5) -> list[S
     problem_json = response_json['pdict']
     result = []
     for submission in response_json['rdocs']:
-        if submission['lang'] == '-' or "hackTarget" in submission:
-            # 自测 / hack 记录，不计入
-            continue
-        if "judgeAt" not in submission or submission['judgeAt'] is None:
-            # pending or 异常数据，不计入
+        if _check_need_skip(submission):
             continue
         pid = str(submission['pid'])
         result.append(SubmissionData(
