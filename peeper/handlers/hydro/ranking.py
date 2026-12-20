@@ -4,9 +4,11 @@ from datetime import datetime
 from dateutil.parser import isoparse
 from lxml import etree
 
-from module.config import Config
-from module.structures import RankingData, UserData
-from module.utils import json_headers, fetch_url
+from peeper.config import Config
+from peeper.models import RankingData, UserData
+from peeper.utils import fetch_url
+
+from .client import auth_headers
 
 
 def is_unrated_user(uid: str, register_at: int, exclude_uid: list[int],
@@ -24,13 +26,7 @@ def fetch_rankings(config: Config) -> list[RankingData]:
     logging.info("开始获取排行榜记录")
     result = []
     page = 1
-    ranking_json_headers = json_headers.copy()
-    if "session" not in config.get_config() or config.get_config()["session"] is None:
-        raise Exception("登录信息无效，请重试")
-    ranking_json_headers['Cookie'] = (
-        f'sid={config.get_config()["session"].cookies.get_dict()["sid"]};'
-        f'sid.sig={config.get_config()["session"].cookies.get_dict()["sid.sig"]};'
-    )
+    ranking_json_headers = auth_headers(config)
     ranking_raw_headers = {'Cookie': ranking_json_headers['Cookie']}
     exclude_uid: list = config.get_config()["exclude_uid"]
     exclude_date = config.get_config()["exclude_reg_date"]

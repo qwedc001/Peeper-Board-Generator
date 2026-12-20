@@ -1,25 +1,38 @@
+import json
+import os
 import tempfile
+import time
 import unittest
 
 from lxml import etree
 
-from module.Hydro.entry import HydroHandler
-from module.Hydro.ranking import fetch_rankings
-from module.Hydro.tools import reload_stats
-from module.Hydro.submission import fetch_submissions
-from module.Hydro.user import fetch_user, _extract_description
-from module.submission import *
-from module.utils import *
-from module.config import Configs
+from peeper.config import Config, Configs
+from peeper.handlers.hydro import HydroHandler
+from peeper.handlers.hydro.ranking import fetch_rankings
+from peeper.handlers.hydro.submission import fetch_submissions
+from peeper.handlers.hydro.user import _extract_description, fetch_user
+from peeper.models import DailyJson, SubmissionData, UserData
+from peeper.statistics.submission import (
+    classify_by_verdict,
+    get_first_ac,
+    get_hourly_submissions,
+    get_most_popular_problem,
+    rank_by_verdict,
+)
+from peeper.utils import get_date_string, load_json, save_json
 
-config = Configs(os.path.join(os.path.dirname(__file__), "..", "config.json")).get_configs()[0]
-oj_url = config.get_config()["url"]
+config_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
+config = Configs(config_path).get_configs()[0] if os.path.exists(config_path) else None
+oj_url = config.get_config()["url"] if config else None
 
 
 def ensure_session() -> None:
     """Hydro 的提交/榜单接口都要求登录，这里按需建立 session 并放回 config。"""
     if config.get_config().get("session") is None:
-        HydroHandler(config).begin_session()
+        handler = HydroHandler(config)
+        handler.begin_session()
+        config.set_config("session", handler.config.get_config()["session"])
+        unittest.addModuleCleanup(handler.close)
 
 
 def load_submission_json() -> tuple[list[SubmissionData], list[SubmissionData]]:
@@ -46,17 +59,21 @@ def load_submission_json() -> tuple[list[SubmissionData], list[SubmissionData]]:
     return yesterday_submissions, today_submissions
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class TestUtil(unittest.TestCase):
 
     def test_reload_rp(self):
         req_type = "rp"
-        self.assertTrue(reload_stats(config, oj_url, req_type))
+        ensure_session()
+        HydroHandler(config).reload_all((req_type,))
 
     def test_reload_problemStat(self):
         req_type = "problemStat"
-        self.assertTrue(reload_stats(config, oj_url, req_type))
+        ensure_session()
+        HydroHandler(config).reload_all((req_type,))
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class TestSubmissionModule(unittest.TestCase):
 
     def test_0_fetch_submissions_yesterday(self):
@@ -113,6 +130,7 @@ class TestSubmissionModule(unittest.TestCase):
         self.assertTrue(len(result) > 0)
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class TestUserModule(unittest.TestCase):
     def test_fetch_user(self):
         # 在 config.json 中填入一个有 qq 号的用户来检验 infer_qq 模块是否正常
@@ -150,6 +168,7 @@ class TestDescriptionExtraction(unittest.TestCase):
         self.assertEqual(self._extract(''), "")
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class TestStructure(unittest.TestCase):
 
     def test_daily_json_save(self):
@@ -168,12 +187,14 @@ class TestStructure(unittest.TestCase):
         self.assertTrue(daily_json is not None)
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class TestLogin(unittest.TestCase):
     def test_login(self):
         handler = HydroHandler(config)
         credentials = config.get_config()["credentials"]
         session = handler.login(credentials)
-        self.assertTrue(session is not None)
+        self.addCleanup(session.close)
+        self.assertIsNotNone(session)
 
 
 class TestCalculateRankingNewUser(unittest.TestCase):

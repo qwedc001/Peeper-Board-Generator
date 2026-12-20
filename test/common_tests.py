@@ -6,25 +6,26 @@ import unittest
 from datetime import datetime, timedelta
 
 from main import parse_full_date
-from module.Hydro.entry import HydroHandler
-from module.board.misc import MiscBoardGenerator
-from module.config import Config, Configs
-from module.utils import fuzzy_search_user, search_user_by_uid, rand_tips, get_cache_fresh_time
+from peeper import generate_user_card, get_daily
+from peeper.config import Config, Configs
+from peeper.statistics.board import build_board
+from peeper.utils import get_cache_fresh_time, rand_tips
+from peeper.views.misc.board import MiscBoardView
 
-config = Configs(os.path.join(os.path.dirname(__file__), "..", "config.json")).get_configs()[0]
-oj_url = config.get_config()["url"]
+config_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
+config = Configs(config_path).get_configs()[0] if os.path.exists(config_path) else None
+oj_url = config.get_config()["url"] if config else None
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class TestSearch(unittest.TestCase):
     def test_fuzzy(self):
-        handler = HydroHandler(config)
-        res = fuzzy_search_user(config, "qwedc001", handler)
+        res = generate_user_card(config, name="qwedc001")
         print(res)
         self.assertIsNotNone(res)
 
     def test_uid(self):
-        handler = HydroHandler(config)
-        res = search_user_by_uid("2", handler)
+        res = generate_user_card(config, uid="2")
         print(res)
         self.assertIsNotNone(res)
 
@@ -172,9 +173,10 @@ class TestStaleRankingFallback(unittest.TestCase):
                 return section
 
     def test_falls_back_to_next_day_cache(self):
-        generator = MiscBoardGenerator(self.config, "full",
-                                       os.path.join(self.data_dir, "logo.png"),
-                                       date_string=self.TARGET_DATE)
+        target = datetime.fromisoformat(self.TARGET_DATE).date()
+        daily = get_daily(self.config, target, cache_only=True)
+        model = build_board(daily, target, "full", "Accepted", 10, False)
+        generator = MiscBoardView(self.config, model, os.path.join(self.data_dir, "logo.png"))
         self.assertIsNone(generator._cache_fresh_time)
         section = self._rank_section(generator)
         self.assertEqual([item["str_uname"].content for item in section.section_render_materials],

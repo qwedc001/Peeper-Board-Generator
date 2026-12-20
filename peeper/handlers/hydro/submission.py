@@ -2,11 +2,16 @@ import logging
 
 from dateutil.parser import isoparse
 
-from module.Hydro.verdict import STATUS_VERDICT
-from module.config import Config
-from module.structures import SubmissionData, UserData
-from module.utils import get_today_timestamp, get_yesterday_timestamp
-from module.utils import json_headers, fetch_url
+from peeper.config import Config
+from peeper.handlers.hydro.verdict import STATUS_VERDICT
+from peeper.models import SubmissionData, UserData
+from peeper.utils import (
+    fetch_url,
+    get_today_timestamp,
+    get_yesterday_timestamp,
+)
+
+from .client import auth_headers
 
 
 def _check_need_skip(submission: dict) -> bool:
@@ -34,13 +39,7 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
         time_start, time_end = get_today_timestamp()
     out_of_date = False
     page = 1
-    submission_headers = json_headers.copy()
-    if "session" not in config.get_config() or config.get_config()["session"] is None:
-        raise Exception("登录信息无效，请重试")
-    submission_headers['Cookie'] = (
-        f'sid={config.get_config()["session"].cookies.get_dict()["sid"]};'
-        f'sid.sig={config.get_config()["session"].cookies.get_dict()["sid.sig"]};'
-    )
+    submission_headers = auth_headers(config)
     while not out_of_date:
         url = config.get_config()["url"] + f'record?all=1&page={page}'
         response_json = fetch_url(url, method='get', headers=submission_headers).json()
@@ -81,13 +80,7 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
 def fetch_recent_submissions(config: Config, uid: str, limit: int = 5) -> list[SubmissionData]:
     """获取指定用户最近的提交记录，用于用户名片展示"""
     logging.info(f"开始获取用户 {uid} 的最近提交记录")
-    if "session" not in config.get_config() or config.get_config()["session"] is None:
-        raise Exception("登录信息无效，请重试")
-    submission_headers = json_headers.copy()
-    submission_headers['Cookie'] = (
-        f'sid={config.get_config()["session"].cookies.get_dict()["sid"]};'
-        f'sid.sig={config.get_config()["session"].cookies.get_dict()["sid.sig"]};'
-    )
+    submission_headers = auth_headers(config)
     url = config.get_config()["url"] + f'record?all=1&uidOrName={uid}&page=1'
     response_json = fetch_url(url, method='get', headers=submission_headers).json()
     problem_json = response_json['pdict']

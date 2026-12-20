@@ -1,7 +1,7 @@
 import logging
 import time
 
-from module.structures import SubmissionData, UserData
+from peeper.models import SubmissionData, UserData
 
 
 def get_first_ac(submission_list: list[SubmissionData]) -> SubmissionData:

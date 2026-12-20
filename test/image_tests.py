@@ -5,16 +5,21 @@ import easy_pixie
 import pixie
 from easy_pixie import StyledString
 
-from module.Hydro.entry import HydroHandler
-from module.board.misc import MiscBoardGenerator
-from module.board.user_card import UserCardGenerator, UserCardInfo, UserCardSection, render_user_notice
-from module.config import Configs
+from peeper import generate_full, generate_now
+from peeper.config import Configs
+from peeper.views.misc.user_card import (
+    UserCardGenerator,
+    UserCardInfo,
+    UserCardSection,
+    render_user_notice,
+)
 
-config = Configs(os.path.join(
-    os.path.dirname(__file__), '..', 'config.json'
-)).get_configs()[0]
+config_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
+config = Configs(config_path).get_configs()[0] if os.path.exists(config_path) else None
+oj_url = config.get_config()["url"] if config else None
 
 
+@unittest.skipUnless(config, "需要本地 Hydro config.json")
 class GenerateTest(unittest.TestCase):
     def test_load(self):
         styled_string = StyledString("Hello, world!", "B", 24)
@@ -25,33 +30,17 @@ class GenerateTest(unittest.TestCase):
         self.assertIsNotNone(styled_string.font)
 
     def test_gen_full(self):
-        HydroHandler(config).save_daily("full")
-        output_img = MiscBoardGenerator(config, "full",
-                                        str(os.path.join(config.work_dir,
-                                                         config.get_config()["data"],
-                                                         f'logo.png')),
-                                        separate_columns=True).render()
+        output_img = generate_full(config)
         output_img.write_file("full.png")
         self.assertIsNotNone(output_img)
 
     def test_gen_now(self):
-        HydroHandler(config).save_daily("now")
-        output_img = MiscBoardGenerator(config, "now",
-                                        str(os.path.join(config.work_dir,
-                                                         config.get_config()["data"],
-                                                         f'logo.png')),
-                                        separate_columns=True).render()
+        output_img = generate_now(config)
         output_img.write_file("now.png")
         self.assertIsNotNone(output_img)
 
     def test_gen_verdict(self):
-        HydroHandler(config).save_daily("now")
-        output_img = MiscBoardGenerator(config, "now",
-                                        str(os.path.join(config.work_dir,
-                                                         config.get_config()["data"],
-                                                         f'logo.png')),
-                                        verdict="Wrong Answer",
-                                        separate_columns=True).render()
+        output_img = generate_now(config, verdict="Wrong Answer")
         output_img.write_file("verdict_wa.png")
         self.assertIsNotNone(output_img)
 

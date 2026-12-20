@@ -19,7 +19,7 @@ class Config:
     def __init__(self, work_dir: str, json_cfg: dict):
         self.work_dir = work_dir
         self.jsonCfg = json_cfg
-        self.handler = self.jsonCfg['handler']
+        self.jsonCfg.setdefault('show_unrated', True)
         if 'url' in self.jsonCfg and not self.jsonCfg['url'].endswith('/'):
             self.jsonCfg['url'] = self.jsonCfg['url'] + '/'
 
@@ -29,6 +29,6 @@ class Config:
     def set_config(self, key, value):
         self.jsonCfg[key] = value
 
-    @classmethod
-    def from_json(cls, config):
-        pass
+    @property
+    def handler(self):
+        return self.jsonCfg['handler']

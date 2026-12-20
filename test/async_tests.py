@@ -1,0 +1,117 @@
+import asyncio
+import tempfile
+import threading
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import patch
+
+import requests
+
+from peeper import ErrorCode, PeeperError, aio, get_daily, render_daily, submit
+from peeper.config import Config
+from peeper.handlers import BasicHandler
+from peeper.models import DailyJson
+from peeper.registry import HANDLERS, THEMES
+from peeper.utils.http import fetch_url
+
+
+def config():
+    return Config(str(Path(__file__).resolve().parents[1]), {"handler": "Fake", "board_name": "Demo"})
+
+
+class TestAsync(unittest.IsolatedAsyncioTestCase):
+    async def test_nonblocking_and_callback(self):
+        loop = asyncio.get_running_loop()
+        entered = asyncio.Event()
+        release = threading.Event()
+        closed = threading.Event()
+
+        class Slow(BasicHandler):
+            def get_daily(self, target, *, cache_only=False):
+                loop.call_soon_threadsafe(entered.set)
+                if not release.wait(3):
+                    raise TimeoutError("event loop stalled")
+                return DailyJson([], [])
+
+            def close(self):
+                closed.set()
+
+        with patch.dict(HANDLERS, Fake=Slow):
+            done = loop.create_future()
+            task = asyncio.create_task(aio.generate_now(config()))
+            task.add_done_callback(lambda t: done.set_result((t, threading.get_ident())))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                self.assertFalse(task.done())
+            finally:
+                release.set()
+            image = await task
+            completed, thread = await done
+            self.assertIs(completed.result(), image)
+            self.assertGreater(image.width, 0)
+            self.assertEqual(thread, threading.get_ident())
+            self.assertTrue(closed.is_set())
+
+    async def test_callback_error_and_cause(self):
+        loop = asyncio.get_running_loop()
+        done = loop.create_future()
+        with tempfile.TemporaryDirectory() as root:
+            cfg = Config(root, {"handler": "Hydro", "url": "https://example.org/", "id": "test"})
+            task = asyncio.create_task(aio.get_daily(cfg, date.today(), cache_only=True))
+            task.add_done_callback(lambda t: done.set_result(t.exception()))
+            with self.assertRaises(PeeperError) as caught:
+                await task
+            self.assertIs(await done, caught.exception)
+            self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
+            self.assertIsInstance(caught.exception.__cause__, FileNotFoundError)
+
+    async def test_cancel_running_task_still_closes_handler(self):
+        loop = asyncio.get_running_loop()
+        entered = asyncio.Event()
+        closed = asyncio.Event()
+        release = threading.Event()
+
+        class Slow(BasicHandler):
+            def get_daily(self, target, *, cache_only=False):
+                loop.call_soon_threadsafe(entered.set)
+                release.wait(3)
+                return DailyJson([], [])
+
+            def close(self):
+                loop.call_soon_threadsafe(closed.set)
+
+        with patch.dict(HANDLERS, Fake=Slow):
+            task = asyncio.create_task(aio.get_daily(config(), date.today()))
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+            finally:
+                release.set()
+            await asyncio.wait_for(closed.wait(), 2)
+
+
+class TestBackground(unittest.TestCase):
+    def test_callback_without_loop(self):
+        done = threading.Event()
+        future = submit(get_daily, config(), date.today())
+        future.add_done_callback(lambda _: done.set())
+        self.assertTrue(done.wait(2))
+        self.assertEqual(future.exception().code, ErrorCode.UNKNOWN_HANDLER)
+
+    def test_render_error(self):
+        with patch.dict(THEMES, broken={"daily": None}), self.assertRaises(PeeperError) as caught:
+            render_daily(DailyJson([], []), config(), target=date.today(), theme="broken")
+        self.assertEqual(caught.exception.code, ErrorCode.RENDER)
+        self.assertIsInstance(caught.exception.__cause__, TypeError)
+
+    def test_timeout_does_not_expose_request_details(self):
+        with (
+            patch("requests.get", side_effect=requests.Timeout("private")),
+            self.assertRaises(PeeperError) as caught,
+        ):
+            fetch_url("https://example.org/", method="get")
+        self.assertEqual(caught.exception.to_dict(), {"code": "timeout", "message": "平台请求超时"})
+        self.assertIsInstance(caught.exception.__cause__, requests.Timeout)

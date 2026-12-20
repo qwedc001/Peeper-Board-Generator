@@ -22,6 +22,8 @@
 
 欢迎接入更多的 OJ 以及编写更多的榜单样式，欢迎提交 issue 和 pr。
 
+[架构图、Python API 示例与迁移记录](docs/architecture.md)
+
 ## 支持的 OJ
 - [x] Hydro
 - [ ] Codeforces

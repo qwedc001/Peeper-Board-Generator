@@ -3,9 +3,9 @@ import os
 from datetime import datetime
 
 import pixie
-from easy_pixie import load_img, apply_tint, change_img_alpha
+from easy_pixie import apply_tint, change_img_alpha, load_img
 
-from module.config import Config
+from peeper.config import Config
 
 _img_load_cache: dict[str, tuple[float, pixie.Image]] = {}
 

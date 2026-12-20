@@ -4,18 +4,34 @@ import logging
 import os
 import random
 import tempfile
-from dataclasses import dataclass, field
 from datetime import datetime
 
 import pixie
-from easy_pixie import StyledString, Loc, apply_tint, calculate_height, calculate_width, change_alpha, \
-    darken_color, draw_gradient_rect, draw_img, draw_mask_rect, draw_text, GradientColor, \
-    GradientDirection, hex_to_color, lighten_color, pick_gradient_color, tuple_to_color
+from easy_pixie import (
+    GradientColor,
+    GradientDirection,
+    Loc,
+    StyledString,
+    apply_tint,
+    calculate_height,
+    calculate_width,
+    change_alpha,
+    darken_color,
+    draw_gradient_rect,
+    draw_img,
+    draw_mask_rect,
+    draw_text,
+    hex_to_color,
+    lighten_color,
+    pick_gradient_color,
+    tuple_to_color,
+)
 
-from module.board.model import RenderableSection, Renderer
-from module.config import Config
-from module.constants import VERSION_INFO
-from module.utils import fetch_url
+from peeper.config import Config
+from peeper.constants import VERSION_INFO
+from peeper.models import UserCardInfo, UserCardSection
+from peeper.utils import fetch_url
+from peeper.views.base import RenderableSection, Renderer
 
 _CONTENT_WIDTH = 1216
 _CONTAINER_PADDING = 32
@@ -53,28 +69,6 @@ _CELL_LABEL_SIZE = 26
 _CONTENT_COLOR = (0, 0, 0, 208)
 _BODY_COLOR = (0, 0, 0, 172)
 _MUTED_COLOR = (0, 0, 0, 116)
-
-
-@dataclass
-class UserCardSection:
-    title: str
-    lines: list[str]
-
-
-@dataclass
-class UserCardInfo:
-    platform_name: str
-    handle: str
-    accent_color: str = ""
-    avatar_url: str = ""
-    logo_url: str = ""
-    data_source: str = ""
-    rating: str = ""
-    rank: str = ""
-    social: list[str] = field(default_factory=list)
-    timeline: list[str] = field(default_factory=list)
-    metrics: list[tuple[str, str]] = field(default_factory=list)
-    sections: list[UserCardSection] = field(default_factory=list)
 
 
 def _fit_styled_string(content: str, weight: str, max_size: int, min_size: int,

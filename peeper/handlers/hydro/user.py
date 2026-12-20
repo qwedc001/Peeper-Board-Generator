@@ -3,10 +3,13 @@ import logging
 import re
 from urllib.parse import urljoin
 
-from module.config import Config
-from module.utils import fetch_url
-from module.structures import UserData
 from lxml import etree
+
+from peeper.config import Config
+from peeper.models import UserData
+from peeper.utils import fetch_url
+
+from .client import auth_headers
 
 _DESCRIPTION_BLOCK_TAGS = {"p", "div", "li", "ul", "ol", "blockquote", "pre",
                            "h1", "h2", "h3", "h4", "h5", "h6", "table", "tr", "td"}
@@ -55,14 +58,7 @@ def infer_qq(html, mail) -> str:
 def fetch_user(config: Config, uid: str) -> UserData | None:
     logging.info("开始获取用户记录")
     # 避免普通用户被某些插件干 403
-    if "session" not in config.get_config() or config.get_config()["session"] is None:
-        raise Exception("登录信息无效，请重试")
-    user_headers = {
-        'Cookie': (
-            f'sid={config.get_config()["session"].cookies.get_dict()["sid"]};'
-            f'sid.sig={config.get_config()["session"].cookies.get_dict()["sid.sig"]};'
-        )
-    }
+    user_headers = auth_headers(config, as_json=False)
     url = config.get_config()["url"] + f'user/{uid}'
     response_text = fetch_url(url, method='get', headers=user_headers, accept_codes=[200, 404])
     if response_text.status_code == 404:
