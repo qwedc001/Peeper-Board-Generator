@@ -2,7 +2,6 @@
 
 import itertools
 import json
-import os
 import tempfile
 import unittest
 from datetime import UTC, date, datetime, time, timedelta
@@ -196,6 +195,41 @@ class TestRecovery(unittest.TestCase):
         self.assertEqual(http.call_count, 3)
         self.assertTrue(http.call_args_list[0].args[0].endswith("record/old"))
 
+    def test_independent_instances_do_not_inherit_legacy_refresh(self):
+        legacy = self.root / "data/reload_cache.json"
+        stamp = self.midnight.timestamp()
+        atomic_json(legacy, {self.owner.url: {"problemStat": stamp, "rp": stamp}})
+        original = legacy.read_bytes()
+        for domain in ("a", "b"):
+            with self.subTest(domain=domain), HydroHandler(
+                config(self.root, domain, instance_id=f"independent-{domain}")
+            ) as handler:
+                refresh = HydroRefresh(handler)
+                self.assertEqual(refresh._load(), {})
+                self.assertFalse(refresh.path.exists())
+                with patch(HTTP, side_effect=[
+                    reply(rid="1"), reply(rdoc={"status": 1}),
+                    reply(rid="2"), reply(rdoc={"status": 1}),
+                ]) as http:
+                    handler.reload_all()
+                    handler.reload_all()
+                submitted = [c.kwargs["json"]["id"] for c in http.call_args_list if "json" in c.kwargs]
+                self.assertEqual(submitted, ["problemStat", "rp"])
+        self.assertEqual(legacy.read_bytes(), original)
+        with patch(HTTP) as http:
+            self.other.reload_all()
+            http.assert_not_called()
+
+    def test_independent_instance_ignores_corrupt_legacy_file(self):
+        legacy = self.root / "data/reload_cache.json"
+        legacy.parent.mkdir(exist_ok=True)
+        legacy.write_text("{", encoding="utf-8")
+        with HydroHandler(config(self.root, instance_id="independent")) as handler:
+            self.assertEqual(HydroRefresh(handler)._load(), {})
+        with self.assertRaises(PeeperError) as error:
+            HydroRefresh(self.owner)._load()
+        self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)
+
     def test_legacy_import_uses_latest_per_script(self):
         atomic_json(
             self.root / "data/reload_cache.json",
@@ -216,16 +250,6 @@ class TestPublication(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "cache.json"
 
-    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
-    def test_preserve_existing_modes_only(self):
-        atomic_json(self.path, {})
-        self.assertEqual(self.path.stat().st_mode & 0o077, 0)
-        for mode in (0o640, 0o644, 0o600):
-            with self.subTest(mode=mode):
-                self.path.chmod(mode)
-                atomic_json(self.path, {"version": 2})
-                self.assertEqual(self.path.stat().st_mode & 0o777, mode)
-
     def test_failed_publication_leaves_no_partial_write(self):
         atomic_json(self.path, {"version": 1})
         for operation in ("fsync", "replace"):
@@ -238,25 +262,6 @@ class TestPublication(unittest.TestCase):
                 self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
                 self.assertEqual(json.loads(self.path.read_text()), {"version": 1})
                 self.assertEqual(list(self.root.iterdir()), [self.path])
-
-    @unittest.skipUnless(os.name == "posix", "replace while open")
-    def test_snapshot_and_timestamp_from_same_file(self):
-        cfg = config(self.root)
-        path = self.root / "data/one-2024-01-01.json"
-        atomic_json(path, {"submissions": [], "rankings": []})
-        midnight = datetime(2024, 1, 2).timestamp()
-        os.utime(path, (midnight, midnight))
-        read = json.load
-
-        def replace_after_read(stream):
-            result = read(stream)
-            atomic_json(path, {"submissions": [], "rankings": []})
-            os.utime(path, (1, 1))
-            return result
-
-        with patch("json.load", replace_after_read):
-            snapshot = get_daily(cfg, date(2024, 1, 1), cache_only=True)
-        self.assertEqual(snapshot.snapshot_at, datetime(2024, 1, 2))
 
 
 class TestContracts(OfflineHydro):

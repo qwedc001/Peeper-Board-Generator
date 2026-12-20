@@ -249,7 +249,7 @@ CLI 在生成前取得共享目录锁，竞争者立即退出且不修改持锁�
 
 - 默认使用规范化站点 URL，统一主机大小写、去掉默认端口、末尾斜线和 `/d/<域名>`。共用管理脚本的多个地址可指定相同的 `instance_id`。若不同域独立刷新，显式指定不同实例。各榜单的 `id` 仍需唯一。
 - `lock_timeout` 是每次获取锁允许等待的秒数，零表示立即尝试。`refresh_timeout` 是每个脚本单次轮询的等待预算，零表示只检查一次。HTTP 请求另有连接和读取超时。等待超时不会取消服务器上的任务。
-- 文件名取标识的 SHA-256 摘要。锁放在 `data/.locks/`，状态放在 `data/.refresh/<instance_key>.json`。可通过 `HydroHandler(config).instance_key` 定位。首次读取会导入匹配站点的旧 `data/reload_cache.json` 时间戳，保留旧文件。
+- 文件名取标识的 SHA-256 摘要。锁放在 `data/.locks/`，状态放在 `data/.refresh/<instance_key>.json`。可通过 `HydroHandler(config).instance_key` 定位。仅当实例标识等于规范化站点 URL 且没有实例状态文件时，才导入匹配站点的旧 `data/reload_cache.json` 时间戳，保留旧文件。独立实例无法从旧格式确认任务归属，会跳过旧文件，首次按需提交刷新。已有实例状态优先，升级时不会重写或清除。
 
 ### 恢复与错误处理
 

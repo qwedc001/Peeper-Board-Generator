@@ -82,6 +82,7 @@ class HydroRefresh:
     def __init__(self, handler):
         self.config = handler.config
         self.url = handler.url
+        self.default_instance = handler.instance_id == site_url(self.url)
         self.root = Path(self.config.work_dir) / "data"
         self.path = self.root / ".refresh" / f"{handler.instance_key}.json"
         self.timeout = timeout_seconds(self.config.get_config().get("refresh_timeout", 300))
@@ -92,6 +93,9 @@ class HydroRefresh:
                 state = json.loads(self.path.read_text(encoding="utf-8"))
                 _validate_state(state)
                 return state
+            # Legacy timestamps identify a site only, never a separately keyed instance.
+            if not self.default_instance:
+                return {}
             legacy = self.root / "reload_cache.json"
             if not legacy.exists():
                 return {}
