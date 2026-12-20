@@ -1,10 +1,7 @@
 """用户信息名片：参考 OBot-ACM 的 /cf id 渲染图。"""
 
-import logging
 import os
 import random
-import tempfile
-from datetime import datetime
 
 import pixie
 from easy_pixie import (
@@ -24,17 +21,16 @@ from easy_pixie import (
     hex_to_color,
     lighten_color,
     pick_gradient_color,
-    tuple_to_color,
 )
 
 from peeper.config import Config
-from peeper.constants import VERSION_INFO
 from peeper.models import UserCardInfo, UserCardSection
-from peeper.utils import fetch_url
-from peeper.views.base import RenderableSection, Renderer
+from peeper.views import card
+from peeper.views.base import RenderableSection, Renderer, RoundedRenderer
+from peeper.views.canvas import Canvas
+from peeper.views.footer import Footer
 
 _CONTENT_WIDTH = 1216
-_CONTAINER_PADDING = 32
 _SIDE_PADDING = 128
 _TOP_PADDING = 168
 _BOTTOM_PADDING = 158
@@ -100,28 +96,8 @@ def _pick_theme_color() -> tuple[str, str]:
     return "#2F80ED", "Fallback"
 
 
-def _download_image(url: str) -> pixie.Image | None:
-    if not url:
-        return None
-    if url.startswith("//"):
-        url = "https:" + url
-
-    temp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
-            temp_path = temp_file.name
-            temp_file.write(fetch_url(url, method='get').content)
-        return pixie.read_image(temp_path)
-    except Exception as e:
-        logging.warning(f"加载图片失败 {url}: {e}")
-        return None
-    finally:
-        if temp_path and os.path.exists(temp_path):
-            os.remove(temp_path)
-
-
 def _load_avatar(url: str) -> pixie.Image | None:
-    avatar = _download_image(url)
+    avatar = card.download_image(url)
     if avatar is None:
         return None
     avatar = avatar.resize(_AVATAR_SIZE, _AVATAR_SIZE)
@@ -140,7 +116,7 @@ class _IdentitySection(RenderableSection):
         super().__init__(config)
         self._avatar = _load_avatar(info.avatar_url)
         self._ring_color = change_alpha(hex_to_color(info.accent_color), alpha=88)
-        icon = _download_image(info.logo_url)
+        icon = card.download_image(info.logo_url)
         if icon is not None:
             self.img_icon = apply_tint(icon.resize(_ICON_SIZE, _ICON_SIZE), text_color)
         else:
@@ -319,32 +295,7 @@ class _DetailSection(RenderableSection):
         return y + self.get_height()
 
 
-class _FooterSection(RenderableSection):
-
-    def __init__(self, config: Config, data_source: str = ""):
-        super().__init__(config)
-        self.str_note = StyledString(
-            f'Generated at {datetime.now().strftime("%Y/%m/%d %H:%M:%S")} · '
-            f"Peeper Board Generator {VERSION_INFO}.",
-            'B', 24, font_color=_MUTED_COLOR, line_multiplier=1.3, max_width=_CONTENT_WIDTH
-        )
-        self.str_source = (StyledString(f"Data from {data_source}", 'B', 24,
-                                        font_color=_MUTED_COLOR, max_width=_CONTENT_WIDTH)
-                           if data_source else None)
-
-    def get_height(self):
-        return (2 + 30 + calculate_height(self.str_note) +
-                (12 + calculate_height(self.str_source) if self.str_source else 0))
-
-    def render(self, img: pixie.Image, x: int, y: int) -> int:
-        draw_mask_rect(img, Loc(x, y, _CONTENT_WIDTH, 2), (0, 0, 0, 24), 1)
-        current_y = draw_text(img, self.str_note, x, y + 30)
-        if self.str_source:
-            draw_text(img, self.str_source, x, current_y + 12)
-        return y + self.get_height()
-
-
-class UserCardGenerator(Renderer):
+class UserCardGenerator(RoundedRenderer):
 
     def __init__(self, config: Config, info: UserCardInfo, img_path: str = ""):
         super().__init__(config)
@@ -364,25 +315,28 @@ class UserCardGenerator(Renderer):
             self.sections.append(_MetricsSection(config, info.metrics))
         self.sections.extend(_DetailSection(config, section, self._accent_color)
                              for section in info.sections)
-        self.sections.append(_FooterSection(config, info.data_source))
+        self.footer = Footer.card(info, _CONTENT_WIDTH)
 
-    def render(self) -> pixie.Image:
+    def _render_content(self) -> pixie.Image:
         width = _CONTENT_WIDTH + _SIDE_PADDING * 2
         height = (sum(section.get_height() for section in self.sections) +
-                  _SECTION_PADDING * (len(self.sections) - 1) +
+                  _SECTION_PADDING * len(self.sections) + self.footer.height +
                   _TOP_PADDING + _BOTTOM_PADDING)
 
-        img = pixie.Image(width + _CONTAINER_PADDING * 2, height + _CONTAINER_PADDING * 2)
-        img.fill(tuple_to_color((0, 0, 0)))
-        background_loc = Loc(_CONTAINER_PADDING, _CONTAINER_PADDING, width, height)
+        canvas = Canvas(width, height, "#ffffff")
+        img = canvas.image
+        background_loc = Loc(0, 0, width, height)
         draw_gradient_rect(img, background_loc, self._gradient_color,
-                           GradientDirection.DIAGONAL_LEFT_TO_RIGHT, 96)
-        draw_mask_rect(img, background_loc, (255, 255, 255, 152), 96)
+                           GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
+        draw_mask_rect(img, background_loc, (255, 255, 255, 152))
 
-        current_y = _CONTAINER_PADDING + _TOP_PADDING - _SECTION_PADDING
+        current_y = _TOP_PADDING - _SECTION_PADDING
         for section in self.sections:
             current_y += _SECTION_PADDING
-            current_y = section.render(img, _CONTAINER_PADDING + _SIDE_PADDING, current_y)
+            current_y = section.render(img, _SIDE_PADDING, current_y)
+        x, top = _SIDE_PADDING, current_y + _SECTION_PADDING
+        draw_mask_rect(img, Loc(x, top, _CONTENT_WIDTH, 2), (0, 0, 0, 24), 1)
+        self.footer.draw(canvas, x, top, "#232323", "#525252", "#232323")
         return img
 
 

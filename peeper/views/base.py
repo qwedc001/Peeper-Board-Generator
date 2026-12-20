@@ -10,6 +10,11 @@ from peeper.config import Config
 _img_load_cache: dict[str, tuple[float, pixie.Image]] = {}
 
 
+def rank_columns(row_count: int, separate_columns: bool) -> int:
+    """Choose columns from visible rows, including ties and collapsed groups."""
+    return min(3, 1 + row_count // 15) if separate_columns else 1
+
+
 class Renderer(abc.ABC):
     """
     图片渲染基类
@@ -46,6 +51,34 @@ class Renderer(abc.ABC):
             img_loaded = change_img_alpha(img_loaded, alpha_ratio)
 
         return img_loaded
+
+
+class RoundedRenderer(Renderer):
+    """Frame finished artwork once, independently of its layout or column count."""
+
+    corner_radius = 96
+    padding = 32
+
+    @abc.abstractmethod
+    def _render_content(self) -> pixie.Image:
+        """Return a fresh, unpadded image that can be masked in place."""
+        ...
+
+    def render(self) -> pixie.Image:
+        content = self._render_content()
+        width, height = content.width, content.height
+        r = min(self.corner_radius, width / 2, height / 2)
+        mask = pixie.Mask(width, height)
+        path = pixie.Path()
+        path.rounded_rect(0, 0, width, height, r, r, r, r)
+        mask.fill_path(path)
+        content.mask_draw(mask)
+
+        # A new Pixie image starts transparent. Keep the margin clear on any chat background.
+        pad = self.padding
+        output = pixie.Image(width + pad * 2, height + pad * 2)
+        output.draw(content, pixie.translate(pad, pad))
+        return output
 
 
 class RenderableSection(abc.ABC):

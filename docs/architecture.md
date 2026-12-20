@@ -1,6 +1,6 @@
 # Peeper 架构与迁移记录
 
-分支 `codex/modular-python-api`，起点 `48aebec`。本轮先贯通 Hydro 和 Misc，保留旧版配置和日缓存，统一从 `peeper` 导入。Codeforces 和第二套主题尚未实现。
+公共 API 统一从 `peeper` 导入。内置平台为 Hydro，默认主题为 Misc，另提供赛点晨报、夜航和苔庭。
 
 ## 调用与数据流
 
@@ -15,7 +15,7 @@ flowchart TD
     API -.业务异常.-> Error[PeeperError]
     API --> Registry[registry.py]
     Registry -.选择平台.-> H[HydroHandler]
-    Registry -.选择主题.-> V[Misc 视图]
+    Registry -.选择主题.-> V[榜单与名片视图]
     API -->|get_daily| H
     H <-->|读写快照| Cache[utils.cache]
     H --> Refresh[HydroRefresh]
@@ -52,11 +52,35 @@ peeper/
 ├── models/                 用户、提交、排名、日快照、榜单和评测状态
 ├── statistics/             提交统计、排名计算、榜单数据整理
 ├── views/
-│   ├── base.py             渲染和布局基类
-│   └── misc/               榜单、组件和用户名片
+│   ├── base.py             渲染、透明圆角和布局基类
+│   ├── footer.py           共享页脚
+│   ├── canvas.py           榜单数据、绘图工具和文本换行
+│   ├── card.py             名片图片加载和头像裁切
+│   ├── misc/               默认主题
+│   ├── press/              赛点晨报
+│   ├── night/              夜航
+│   └── garden/             苔庭
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
 test/                       离线测试和 Hydro 集成测试
 ```
+
+## 榜单主题
+
+`peeper.registry.THEMES` 按主题名和视图类型查找渲染器。命令行 `--theme` 和 API 的 `theme` 参数优先于单个榜单配置，未指定则使用配置值或默认的 `misc`。四个内置主题都注册了 `daily`、`rank` 和 `user`。
+
+每个主题在 `peeper/views/<主题名>/` 下独立成包。`board.py` 实现榜单，`user_card.py` 实现用户名片，`sections.py` 存放主题组件、配色或插画。各主题共用的代码放在 `views/` 上层。
+
+所有内置榜单和名片继承 `RoundedRenderer`。主题在 `_render_content()` 中绘制完整内容，公共层统一裁切圆角并在四周留出 32 px 透明边距。Misc 的圆角半径为 96 px，赛点晨报为 42 px，夜航与苔庭为 88 px。三个新主题的名片继承 `CardView`，共用头像加载和裁切逻辑，分别绘制个人信息、指标和详情区块。
+
+`BoardView` 将展示模型中的日榜和累计榜转换成带单位的行。日榜 AC 统计去重题数，其他判题类型显示提交次数前十名及并列，页脚占比使用全部提交。每张表最多展示 100 行，超出时优先保留计入排名的用户，并标出省略数量。
+
+`rank_columns` 按每张表实际展示的行数决定栏数，少于 15 行用单栏，15 至 29 行用两栏，30 行起用三栏。新主题会加宽画布，各栏从上往下排列，最后一栏可留空位。赛点晨报还会将两张长度相近的短表并排展示。`--no-separate_cols` 或 `separate_columns=False` 同时关闭这两种并排方式。
+
+`Canvas` 使用 easy-pixie 自带的 OPPOSans 和 Pixie 路径绘图。长文本按像素宽度截断，成绩优先缩小字号。三种主题自行安排页眉、指标、分时图和排名表。图片不展示主题名称。
+
+四套主题共用 `Footer` 的内容、测量和绘制逻辑。主题传入可用宽度、位置和配色，按 `footer.height` 预留空间。榜单与名片均显示生成器、版本、`IMAGE_COPYRIGHT`、来源和时间。有快照时间的榜单显示数据截止时间，其余显示生成时间。`Footer.board` 从 `data/tips.json` 随机选取一次提示，按实际宽度换行。缺少该文件时仅跳过提示。`Footer.card` 不读取提示。新主题注册后会自动纳入页脚回归测试。
+
+运行 `uv run --frozen python -m test.preview press night garden` 可用固定种子的合成数据比较布局。
 
 ## 迁移原则
 

@@ -8,11 +8,11 @@ import pixie
 from easy_pixie import StyledString
 
 from peeper import aio, generate_full, generate_now
+from peeper.views.card import download_image
 from peeper.views.misc.user_card import (
     UserCardGenerator,
     UserCardInfo,
     UserCardSection,
-    _download_image,
     render_user_notice,
 )
 from test.offline_hydro import OfflineHydro
@@ -29,10 +29,10 @@ class GenerateTest(OfflineHydro):
     def test_download_timeout_cleanup(self):
         with (
             patch("tempfile.tempdir", str(self.root)),
-            patch("peeper.views.misc.user_card.fetch_url", side_effect=TimeoutError),
+            patch("peeper.views.card.fetch_url", side_effect=TimeoutError),
             self.assertLogs(level="WARNING"),
         ):
-            self.assertIsNone(_download_image("https://hydro.invalid/avatar"))
+            self.assertIsNone(download_image("https://hydro.invalid/avatar"))
         self.assertEqual(list(self.root.glob("*.png")), [])
 
     def test_concurrent_refresh_and_render(self):

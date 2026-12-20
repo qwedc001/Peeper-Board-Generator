@@ -1,11 +1,22 @@
 from .errors import ErrorCode, PeeperError
 from .handlers import BasicHandler
 from .handlers.hydro import HydroHandler
+from .views.garden.board import GardenView
+from .views.garden.user_card import GardenCard
 from .views.misc.board import MiscBoardView
 from .views.misc.user_card import UserCardGenerator
+from .views.night.board import NightView
+from .views.night.user_card import NightCard
+from .views.press.board import PressView
+from .views.press.user_card import PressCard
 
 HANDLERS: dict[str, type[BasicHandler]] = {"Hydro": HydroHandler}
-THEMES = {"misc": {"daily": MiscBoardView, "rank": MiscBoardView, "user": UserCardGenerator}}
+THEMES = {
+    "misc": {"daily": MiscBoardView, "rank": MiscBoardView, "user": UserCardGenerator},
+    "press": {"daily": PressView, "rank": PressView, "user": PressCard},
+    "night": {"daily": NightView, "rank": NightView, "user": NightCard},
+    "garden": {"daily": GardenView, "rank": GardenView, "user": GardenCard},
+}
 
 
 def get_handler(config) -> BasicHandler:

@@ -23,9 +23,11 @@ from peeper.handlers.hydro.ranking import fetch_rankings
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
 from peeper.models import DailyJson, RankingData, SubmissionData, UserData
 from peeper.models.verdict import ALIAS_MAP
+from peeper.registry import get_view
 from peeper.statistics.board import build_board
 from peeper.statistics.ranking import pack_rank_data
 from test.offline_hydro import ROOT, OfflineHydro
+from test.preview import long_board
 
 
 class CommandPaths(OfflineHydro):
@@ -119,6 +121,34 @@ class CommandPaths(OfflineHydro):
                 self.assertEqual(self.invoke(*flags), 2)
                 self.assertNotEqual(self.status.read_text(), "ok")
                 self.assertEqual(self.paths, [])
+
+    def test_cli_theme_override(self):
+        with patch("peeper.generate_now") as generate:
+            generate.return_value = pixie.Image(10, 10)
+            # Use a real image to verify the file publication step too.
+            self.assertEqual(self.invoke("--now", "--theme", "night"), 0)
+            self.assertEqual(generate.call_args.kwargs["theme"], "night")
+            generate.reset_mock()
+            self.assertEqual(self.invoke("--now", "--theme", "unknown"), 2)
+            generate.assert_not_called()
+
+    def test_cli_native_cards_and_column_switch(self):
+        for theme in ("press", "night", "garden"):
+            with self.subTest(theme=theme), patch("peeper.api.get_view", wraps=get_view) as view:
+                card = self.root / "data/demo-user.png"
+                card.unlink(missing_ok=True)
+                self.assertEqual(self.invoke("--query_name", "Alice", "--theme", theme), 0)
+                view.assert_called_once_with(theme, "user")
+                self.assertGreater(pixie.read_image(str(card)).width, 0)
+                output = self.root / "data/demo-output.png"
+                args = ("--rank", "30", "--theme", theme)
+                with patch.object(HydroHandler, "get_daily", return_value=long_board(30)):
+                    self.assertEqual(self.invoke(*args), 0)
+                    split = pixie.read_image(str(output))
+                    self.assertEqual(self.invoke(*args, "--no-separate_cols"), 0)
+                    single = pixie.read_image(str(output))
+                    self.assertGreater(split.width, single.width)
+                    self.assertLess(split.height, single.height)
 
     def test_custom_config_and_failed_output(self):
         custom = self.root / "custom.json"

@@ -7,7 +7,6 @@ from easy_pixie import (
     draw_gradient_rect,
     draw_mask_rect,
     pick_gradient_color,
-    tuple_to_color,
 )
 
 from peeper.config import Config
@@ -18,8 +17,10 @@ from peeper.views.base import (
     MultiColumnRenderableSection,
     RenderableSection,
     RenderableSectionBundle,
-    Renderer,
+    RoundedRenderer,
 )
+from peeper.views.canvas import Canvas
+from peeper.views.footer import Footer
 
 from .sections import (
     _BOTTOM_PADDING,
@@ -29,9 +30,7 @@ from .sections import (
     _SIDE_PADDING,
     _TOP_PADDING,
     _check_parallel_play_of_the_oj,
-    _CopyrightSection,
     _HourlyDistributionSection,
-    _make_watermark,
     _RankSection,
     _SimpleTextSection,
     _SubmitDetailSection,
@@ -39,7 +38,7 @@ from .sections import (
 )
 
 
-class MiscBoardView(Renderer):
+class MiscBoardView(RoundedRenderer):
     def __init__(self, config: Config, model: BoardModel, img_path: str,
                  separate_columns: bool = True):
         super().__init__(config)
@@ -85,9 +84,6 @@ class MiscBoardView(Renderer):
                 "当前题数排名", eng_full_name
             )
             self._collect_rank_sections()
-
-        self.section_copyright = _CopyrightSection(config, self._gradient_color.name,
-                                                   self._cache_fresh_time)
 
     def _collect_full_sections(self):
         day_label = "当日" if self._is_past else "昨日"  # 往期榜单以「当日」指代榜单对应日期
@@ -262,21 +258,22 @@ class MiscBoardView(Renderer):
             self.config, section_content, _CONTENT_WIDTH, _SECTION_PADDING, _COLUMN_PADDING
         )
 
-    def render(self) -> pixie.Image:
-        render_sections = [self.section_title, self.section_content, self.section_copyright]
+    def _render_content(self) -> pixie.Image:
+        render_sections = [self.section_title, self.section_content]
         max_column = max(section.get_columns() for section in render_sections)
 
-        width, height = (_CONTENT_WIDTH * max_column + _COLUMN_PADDING * (max_column - 1),
-                         sum(section.get_height() for section in render_sections) +
-                         _SECTION_PADDING * (len(render_sections) - 1) +
-                         _TOP_PADDING + _BOTTOM_PADDING)
+        width = _CONTENT_WIDTH * max_column + _COLUMN_PADDING * (max_column - 1)
+        footer = Footer.board(self.config, width - 2 * _SIDE_PADDING,
+                              self._cache_fresh_time)
+        height = (sum(section.get_height() for section in render_sections) +
+                  _SECTION_PADDING * len(render_sections) + footer.height +
+                  _TOP_PADDING + _BOTTOM_PADDING)
+        canvas = Canvas(width, height, "#ffffff")
+        img = canvas.image
 
-        img = pixie.Image(width + 64, height + 64)
-        img.fill(tuple_to_color((0, 0, 0)))  # 填充黑色背景
-
-        draw_gradient_rect(img, Loc(32, 32, width, height), self._gradient_color,
-                           GradientDirection.DIAGONAL_LEFT_TO_RIGHT, 96)
-        draw_mask_rect(img, Loc(32, 32, width, height), (255, 255, 255, 178), 96)
+        draw_gradient_rect(img, Loc(0, 0, width, height), self._gradient_color,
+                           GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
+        draw_mask_rect(img, Loc(0, 0, width, height), (255, 255, 255, 178))
 
         current_x, current_y = _SIDE_PADDING, _TOP_PADDING - _SECTION_PADDING
 
@@ -284,6 +281,6 @@ class MiscBoardView(Renderer):
             current_y += _SECTION_PADDING
             current_y = section.render(img, current_x, current_y)
 
-        _make_watermark(img, width, height)
+        footer.draw(canvas, current_x, current_y + _SECTION_PADDING, "#232323", "#525252", "#232323")
 
         return img

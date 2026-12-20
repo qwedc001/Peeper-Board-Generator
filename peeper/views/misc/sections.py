@@ -1,6 +1,5 @@
 import math
 from dataclasses import dataclass
-from datetime import datetime
 
 import pixie
 from easy_pixie import (
@@ -21,28 +20,26 @@ from easy_pixie import (
 )
 
 from peeper.config import Config
-from peeper.constants import VERSION_INFO
 from peeper.models.verdict import ALIAS_MAP
-from peeper.utils import rand_tips
 from peeper.views.base import (
     RenderableSection,
     Renderer,
+    rank_columns,
 )
 
 _CONTENT_WIDTH = 1248
 _RANK_TILE_BASE_WIDTH = 360
 _RANK_TILE_STRETCH_WIDTH = 480
 _RANK_TILE_HEIGHT = 52
-_RANK_ENTRIES_PER_COLUMN = 15  # 榜单条目达到该数量即增加一栏，避免图片过长
 _ELLIPSIS_STAR_MAX = 5  # 同一档连续打星最多显示数量
 _ELLIPSIS_TIE_OVERFLOW = 3  # Top N 上限处的并列数量
 _ELLIPSIS_SEGMENT_TARGET = 96
 _ELLIPSIS_SEGMENT_GAP = 18
 _HISTOGRAM_TILE_BASE_HEIGHT = 22
 _HISTOGRAM_TILE_STRETCH_HEIGHT = 198
-_TOP_PADDING = 168
-_BOTTOM_PADDING = 158
-_SIDE_PADDING = 128
+_TOP_PADDING = 136
+_BOTTOM_PADDING = 190
+_SIDE_PADDING = 96
 _COLUMN_PADDING = 32
 _SECTION_PADDING = 108
 
@@ -160,16 +157,6 @@ def _collapse_identical_rows(entries: list[_RankRow],
         else:
             merged.append(entry)
     return merged
-
-
-def _make_watermark(img: pixie.Image, width: int, height: int):
-    cp = StyledString(
-        "©2023-2026 P.B.G. Dev Team.", 'H', 16, font_color=(0, 0, 0, 72)
-    )
-    cp_width, cp_height = calculate_width(cp), calculate_height(cp)
-    draw_text(img, cp,
-              width + 64 - _SIDE_PADDING - cp_width,
-              height + 64 - _BOTTOM_PADDING - cp_height - 32)
 
 
 class _TitleSection(RenderableSection):
@@ -380,7 +367,7 @@ class _RankSection(RenderableSection):
                  hint: str = None, top_count: int = -1,
                  separate_columns: bool = True):
         super().__init__(config)
-        self._max_col_count = 3 if separate_columns else 1
+        self._separate_columns = separate_columns
         self._top_count = top_count
         self.str_header = StyledString(
             header, "B", 36, padding_bottom=16
@@ -398,8 +385,7 @@ class _RankSection(RenderableSection):
         self._tiles_cache = {}
 
     def get_columns(self):
-        return min(self._max_col_count,
-                   1 + len(self.section_render_materials) // _RANK_ENTRIES_PER_COLUMN)
+        return rank_columns(len(self.section_render_materials), self._separate_columns)
 
     def render(self, img: pixie.Image, x: int, y: int) -> int:
         current_x, current_y = x, y
@@ -654,53 +640,3 @@ class _HourlyDistributionSection(RenderableSection):
     def get_height(self):
         return (calculate_height([self.str_header, self.str_hint]) +
                 self.section_histogram.get_height() + 40)
-
-
-class _CopyrightSection(RenderableSection):
-
-    def __init__(self, config: Config, gradient_color_name: str, data_time: datetime = None):
-        super().__init__(config)
-        self.str_tips_title = StyledString(
-            "Tips:", 'H', 36, padding_bottom=64, font_color=(0, 0, 0, 208)
-        )
-        self.str_tips_detail = StyledString(
-            rand_tips(config), 'M', 28, line_multiplier=1.32,
-            max_width=(_CONTENT_WIDTH - _SIDE_PADDING -  # 考虑右边界，不然画出去了
-                       calculate_width(self.str_tips_title) - 12 - 48),
-            padding_bottom=64, font_color=(0, 0, 0, 208)
-        )
-        self.str_generator = StyledString(
-            "Peeper Board Generator", 'H', 36, font_color=(0, 0, 0, 208)
-        )
-        self.str_version = StyledString(
-            VERSION_INFO, 'B', 20, font_color=(0, 0, 0, 208), padding_bottom=24
-        )
-        self.str_generator_info = StyledString(
-            # data_time 为绘制所用缓存文件的修改时间，仅在昨日榜单采用新鲜缓存时传入，
-            # 此时这一行描述的是数据截至时间而非生成时间
-            f'{"Data cutoff" if data_time else "Generated at"} '
-            f'{(data_time or datetime.now()).strftime("%Y/%m/%d %H:%M:%S")}.\n'
-            f'From {config.get_config()["board_name"]}.\n'
-            f'{gradient_color_name}.', 'B', 20, line_multiplier=1.32, font_color=(0, 0, 0, 136)
-        )
-
-    def render(self, img: pixie.Image, x: int, y: int) -> int:
-        current_x, current_y = x, y
-
-        draw_text(img, self.str_tips_title, current_x, current_y)
-        current_y = draw_text(img, self.str_tips_detail,
-                              current_x + calculate_width(self.str_tips_title) + 12,
-                              current_y + 8)
-        draw_text(img, self.str_generator, current_x, current_y)
-
-        current_x += calculate_width(self.str_generator) + 12
-        current_y += 16
-        current_y = draw_text(img, self.str_version, current_x, current_y)
-        current_x = x
-
-        draw_text(img, self.str_generator_info, current_x, current_y)
-
-        return current_y
-
-    def get_height(self):
-        return calculate_height([self.str_tips_detail, self.str_generator, self.str_generator_info])
