@@ -1,20 +1,38 @@
-__pycache__/
-**/__pycache__/
-
+# Local OS and editor files
+.DS_Store
+Thumbs.db
 .idea/
+.vscode/
+
+# Python environments, builds and tooling
 .venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
 
+# Local credentials and board configurations
+.env
+.env.*
+!.env.example
 config.json
+/config.local.json
+/configs/
 
-test/*
-!test/
-!test/*.py
-
+# Generated images, snapshots, locks and refresh state
 /data/*
-!data/
-!data/logo.png
-!data/tips.json
+!/data/logo.png
+!/data/tips.json
+/jobs/
 
+# CLI logs
 info.log
 last_traceback.log
 performance.log

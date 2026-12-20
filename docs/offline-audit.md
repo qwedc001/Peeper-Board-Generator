@@ -35,3 +35,15 @@ uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image
 - 同站点跨域恢复需要接管账号能读取原域记录。不同来源即使共享自定义实例标识，也不向另一站点转发 Cookie。原域不可访问时保留 running 状态。
 - POSIX 原子替换保留已有普通文件的 rwx 权限位，新文件保持私有。没有复制所有者、组、扩展 ACL。单文件读取一致性不等于多文件事务。
 - 真实站点的跨域权限、实际脚本完成时间字段、网络文件系统、跨主机互斥和图片视觉质量仍需各自的集成验收。
+
+## 真实 Hydro 验收
+
+默认离线测试在 HTTP 传输层返回预构造的登录、排名、提交和用户数据。模拟刷新使用固定种子的 2–15 毫秒延迟，仍执行实际解析、加锁、缓存写入和 Pixie 绘图，并回读 PNG。
+
+只在专用测试站点显式执行以下命令。**它会向远端提交 problemStat 和 rp 刷新任务。**
+
+```bash
+PEEPER_LIVE_CONFIG=/path/to/config.json uv run --frozen python -m unittest test.live_hydro
+```
+
+验收使用配置文件中的第一个 Hydro 榜单，在独立临时目录运行。若配置了 `test.user.uid`，还会验证该用户的 QQ 号解析和名片生成。
