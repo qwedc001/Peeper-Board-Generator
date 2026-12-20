@@ -23,6 +23,8 @@ def _validate_target(target: date) -> None:
 
 def get_daily(config: Config, target: date, *, cache_only: bool = False) -> DailyJson:
     _validate_target(target)
+    if type(cache_only) is not bool:
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "cache_only 应为布尔值")
     with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config) as handler:
         return handler.get_daily(target, cache_only=cache_only)
 
@@ -44,6 +46,8 @@ def render_daily(
 ) -> pixie.Image:
     """Render an in-memory snapshot without creating a platform handler."""
     _validate_target(target)
+    if not isinstance(daily, DailyJson):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "daily 应为 DailyJson")
     return _generate(
         config,
         target,
@@ -69,11 +73,13 @@ def _generate(
     separate_columns=True,
 ) -> pixie.Image:
     # Validate before an OJ can refresh remote statistics.
-    if not isinstance(limit, int):
+    if type(limit) is not int:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为整数")
     if mode not in ("now", "rank", "full"):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"未知榜单类型 {mode}")
     view = get_view(theme or config.get_config().get("theme", "misc"), "rank" if mode == "rank" else "daily")
+    if not isinstance(verdict, str):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "verdict 应为字符串")
     verdict = ALIAS_MAP.get(verdict, verdict)
     if verdict not in ALIAS_MAP.values() or (mode != "now" and verdict != "Accepted"):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"该榜单不支持 {verdict}")
@@ -115,7 +121,8 @@ def generate_rank(
 def generate_user_card(
     config: Config, *, uid: str | None = None, name: str | None = None, theme: str | None = None
 ) -> pixie.Image:
-    if bool(uid) == bool(name):
+    query = uid if uid is not None else name
+    if (uid is not None and name is not None) or not isinstance(query, str) or not query.strip():
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "请指定 UID 或用户名中的一项")
     view = get_view(theme or config.get_config().get("theme", "misc"), "user")
     with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config) as handler:

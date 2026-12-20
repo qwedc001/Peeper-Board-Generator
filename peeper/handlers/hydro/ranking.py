@@ -5,6 +5,7 @@ from dateutil.parser import isoparse
 from lxml import etree
 
 from peeper.config import Config
+from peeper.errors import ErrorCode, PeeperError
 from peeper.models import RankingData, UserData
 from peeper.utils import fetch_url
 
@@ -33,6 +34,7 @@ def fetch_rankings(config: Config) -> list[RankingData]:
     exclude_time = datetime.strptime(exclude_date, "%Y-%m-%d").timestamp()
     logging.info(f"排除规则：uid 在列表 {exclude_uid} 中，或注册时间早于 {exclude_date}（换算为时间戳为 {exclude_time}）的用户")
     current_rank = 0
+    seen = set()
     while True:
         logging.debug(f'正在爬取第 {page} 页的排行榜记录')
         url = config.get_config()["url"] + f'ranking?page={page}'
@@ -47,11 +49,13 @@ def fetch_rankings(config: Config) -> list[RankingData]:
             second_rank = "".join(ranking_people[1].xpath("./td[@class='col--rank']/text()")).strip()
             if int(second_rank) == current_rank + 1:
                 ranking_people = ranking_people[1:]  # 排除自己
+        previous_size = len(seen)
         for people in ranking_people:
             accepted = "".join(people.xpath("./td[@class='col--ac']/text()")).strip()
             rank = "".join(people.xpath("./td[@class='col--rank']/text()")).strip()
             uid = people.xpath("./td[@class='col--user']/span/a[contains(@class, 'user-profile-name')]/@href")[0].split(
                 "/user/")[1]
+            seen.add(uid)
             user_name = user_json[uid]['uname']
             if 'displayName' in user_json[uid] and user_json[uid]['displayName']:
                 user_name = f"{user_json[uid]['displayName']} ({user_name})"
@@ -65,5 +69,7 @@ def fetch_rankings(config: Config) -> list[RankingData]:
             result.append(RankingData(UserData(user_name, uid, reg_time),
                                       accepted, rank, unrated))
             current_rank = max(current_rank, int(rank))
+        if len(seen) == previous_size:
+            raise PeeperError(ErrorCode.SOURCE, f"排行榜第 {page} 页未返回新用户或结束标记")
         page += 1
     return result

@@ -1,9 +1,7 @@
 import datetime
 import difflib
 import logging
-import os
 import re
-from pathlib import Path
 
 import requests
 
@@ -20,21 +18,22 @@ from peeper.models import (
     UserCardInfo,
     UserCardSection,
 )
-from peeper.utils import get_site_icon_url, load_json, save_json
+from peeper.utils import get_site_icon_url, save_json
 from peeper.utils.cache import (
-    get_cache_fresh_time,
+    fresh_time,
     get_cache_modified_time,
     get_daily_json_path,
+    load_snapshot,
 )
-from peeper.utils.lock import file_mutex, resource_key
+from peeper.utils.lock import file_mutex, resource_key, timeout_seconds
 
 from .client import login
-from .refresh import SCRIPTS, HydroRefresh, site_url
+from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
 
 
 class HydroHandler(BasicHandler):
     def __init__(self, config: Config):
-        super().__init__(Config(config.work_dir, config.get_config().copy()))
+        super().__init__(Config(config.work_dir, config.get_config().copy(), source=config.source))
         self._session = None
         self.url = self.config.get_config()["url"]
 
@@ -42,8 +41,15 @@ class HydroHandler(BasicHandler):
     def instance_id(self):
         return self.config.get_config().get("instance_id") or site_url(self.url)
 
-    def reload_all(self, scripts=SCRIPTS):
+    def _begin_refresh(self):
+        cfg = self.config.get_config()
+        timeout_seconds(cfg.get("lock_timeout", 660))
+        timeout_seconds(cfg.get("refresh_timeout", 300))
         self.begin_session()
+
+    def reload_all(self, scripts=SCRIPTS):
+        scripts = validate_scripts(scripts)
+        self._begin_refresh()
         with self.instance_lock():
             HydroRefresh(self).ensure_locked(scripts)
 
@@ -72,19 +78,20 @@ class HydroHandler(BasicHandler):
                 self.save_daily("full")
 
         day = target.isoformat()
-        data = load_json(self.config, False, day)
+        data, modified = load_snapshot(self.config, False, day)
         if target == today:
             data.estimated = True
             return data
-        return self._resolve_history(target, data)
+        return self._resolve_history(target, data, modified)
 
-    def _resolve_history(self, target: datetime.date, data: DailyJson) -> DailyJson:
+    def _resolve_history(self, target: datetime.date, data: DailyJson, modified: float) -> DailyJson:
         path = get_daily_json_path(self.config, False, target.isoformat())
-        data.snapshot_at = get_cache_fresh_time(path)
+        data.snapshot_at = fresh_time(path, datetime.datetime.fromtimestamp(modified))
         if data.snapshot_at is None:
             following = (target + datetime.timedelta(days=1)).isoformat()
-            data.rankings = load_json(self.config, False, following).rankings
-            data.fallback_at = get_cache_modified_time(get_daily_json_path(self.config, False, following))
+            next_day, next_modified = load_snapshot(self.config, False, following)
+            data.rankings = next_day.rankings
+            data.fallback_at = datetime.datetime.fromtimestamp(next_modified)
         return data
 
     @staticmethod
@@ -113,11 +120,11 @@ class HydroHandler(BasicHandler):
 
     def save_daily(self, mode: str):
         day = datetime.date.today()
-        self.begin_session()
+        self._begin_refresh()
         cfg = self.config.get_config()
         # One board refresh touches yesterday and today. Always lock board before instance.
-        key = resource_key("board", cfg["id"])
-        path = Path(self.config.work_dir) / "data/.locks" / f"{key}.lock"
+        key = resource_key("board", self.config.board_id)
+        path = self.config.board_dir / ".locks" / f"{key}.lock"
         with file_mutex(path, cfg.get("lock_timeout", 660)):
             self._check_day(day)
             self._ensure_yesterday(mode, day)
@@ -132,8 +139,8 @@ class HydroHandler(BasicHandler):
 
     def calculate_ranking(self, submissions: list[SubmissionData]) -> list[RankingData]:
         logging.info("正在根据昨日排名和今日提交计算当前排名")
-        file_timestamp = os.stat(get_daily_json_path(self.config, True)).st_mtime
-        ranking = load_json(self.config, True).rankings
+        yesterday, file_timestamp = load_snapshot(self.config, True)
+        ranking = yesterday.rankings
 
         # 获取当前配置中的排除规则
         exclude_uid: list = self.config.get_config()["exclude_uid"]
@@ -180,12 +187,13 @@ class HydroHandler(BasicHandler):
     def get_user(self, *, uid: str | None = None, name: str | None = None) -> UserCardInfo | None:
         daily = self.get_daily(datetime.date.today())
         if name is not None:
-            for users in (daily.rankings, daily.submissions):
-                names = {item.user.name: item.user.uid for item in users}
+            names = {item.user.name: item.user.uid for item in daily.submissions}
+            names.update((item.user.name, item.user.uid) for item in daily.rankings)
+            uid = names.get(name)
+            if uid is None:
                 matches = difflib.get_close_matches(name, names, cutoff=0.4, n=1)
                 if matches:
                     uid = names[matches[0]]
-                    break
         if uid is None:
             return None
         return self._user_info(uid, daily)

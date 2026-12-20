@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import shutil
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 
@@ -52,11 +53,9 @@ class TestCLI(unittest.TestCase):
     # 对于群聊机器人的 configs 结构： configs 本身的 json 名称可以为群聊id，每个id里可以访问多个OJ
     def test_multiple_configs(self):
         filenames = ['test1.json', 'test2.json']
-        data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-        os.makedirs(data_dir, exist_ok=True)
+        data_dir = self.enterContext(tempfile.TemporaryDirectory())
         for file in filenames:
             config_path = os.path.join(data_dir, file)
-            # data/ 下的文件不入库，因此在测试内生成样例，保证用例可以独立运行
             with open(config_path, "w", encoding="utf-8") as fixture:
                 json.dump(MULTI_CONFIG_FIXTURE, fixture, ensure_ascii=False, indent=2)
             configs = Configs(config_path).get_configs()
@@ -73,16 +72,10 @@ class TestCacheFreshTime(unittest.TestCase):
     MIDNIGHT = datetime(2026, 7, 26)  # 该日结束的时刻，新鲜窗口的中心
 
     def setUp(self):
-        # 与其余用例保持一致，scratch 文件放在不入库的 data/ 下
-        data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-        self.temp_dir = os.path.join(data_dir, "cache-fresh-test")
-        os.makedirs(self.temp_dir, exist_ok=True)
+        self.temp_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.file_path = os.path.join(self.temp_dir, f"some-board-{self.CACHE_DATE}.json")
         with open(self.file_path, "w", encoding="utf-8") as f:
             f.write("{}")
-
-    def tearDown(self):
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _set_mtime(self, moment: datetime):
         os.utime(self.file_path, (moment.timestamp(), moment.timestamp()))
@@ -127,8 +120,11 @@ class TestStaleRankingFallback(unittest.TestCase):
     BOARD_ID = "cache-fallback-test"
 
     def setUp(self):
-        work_dir = os.path.join(os.path.dirname(__file__), "..")
+        work_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.data_dir = os.path.join(work_dir, "data")
+        os.mkdir(self.data_dir)
+        for name in ("tips.json", "logo.png"):
+            shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", name), self.data_dir)
         self.target_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.TARGET_DATE}.json")
         self.next_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.NEXT_DATE}.json")
         self.config = Config(work_dir, {
@@ -141,11 +137,6 @@ class TestStaleRankingFallback(unittest.TestCase):
         self._write_daily(self.next_path, {"alice": 7, "bob": 3, "carol": 1})
         rewritten = datetime(2026, 8, 1, 0, 2)  # 别的日子的 0 点附近 => 不新鲜
         os.utime(self.target_path, (rewritten.timestamp(), rewritten.timestamp()))
-
-    def tearDown(self):
-        for path in (self.target_path, self.next_path):
-            if os.path.exists(path):
-                os.remove(path)
 
     @staticmethod
     def _write_daily(path: str, accepted: dict[str, int]):

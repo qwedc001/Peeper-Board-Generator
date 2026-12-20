@@ -14,34 +14,26 @@ from .ranking import pack_rank_data, pack_verdict_rank_data, slice_rank_data
 
 
 def generate_board_data(submissions: list[SubmissionData], verdict: str) -> BoardStats:
-    result = {}
+    if not submissions:
+        return BoardStats("", [], [], 0, get_first_ac([]), {}, 0, 0, {}, ("", 0), 0)
 
-    verdict_desc = rank_by_verdict(submissions).get(verdict)
-    if verdict_desc is None:
-        return BoardStats("", [], pack_verdict_rank_data(None, verdict),
-                         0, get_first_ac(submissions), {}, 0, 0, {},
-                         ("", 0), 0)
-
-    result['play_of_the_oj'] = next(iter(verdict_desc))  # 昨日
-    total_board = pack_verdict_rank_data(verdict_desc, verdict)
-    result['top_five'] = slice_rank_data(total_board, 5)  # 昨日
-    result['total_board'] = total_board  # 昨日 / 今日
-    result['total_submits'] = len(submissions)  # 昨日 / 今日
-    result['first_ac'] = get_first_ac(submissions)  # 昨日 / 今日
-    result['verdict_data'] = classify_by_verdict(submissions)  # 昨日 / 今日
-    result['avg_score'] = result['verdict_data']['avg_score']  # 昨日 / 今日
-    result['ac_rate'] = result['verdict_data']['ac_rate']  # 昨日 / 今日
-    result['hourly_data'] = get_hourly_submissions(submissions)  # 昨日 / 今日
-    result['popular_problem'] = get_most_popular_problem(submissions)  # 昨日 / 今日
-    result['users_submitted'] = count_users_submitted(submissions)  # 昨日 / 今日
-
-    board = BoardStats(play_of_the_oj=result['play_of_the_oj'], top_five=result['top_five'],
-                      total_board=result['total_board'], total_submits=result['total_submits'],
-                      first_ac=result['first_ac'], verdict_data=result['verdict_data'],
-                      avg_score=result['avg_score'], ac_rate=result['ac_rate'],
-                      hourly_data=result['hourly_data'], popular_problem=result['popular_problem'],
-                      users_submitted=result['users_submitted'])
-    return board
+    # Only the leaderboard is verdict-specific. Totals describe all submissions.
+    matching = rank_by_verdict(submissions).get(verdict, {})
+    total_board = pack_verdict_rank_data(matching, verdict)
+    summary = classify_by_verdict(submissions)
+    return BoardStats(
+        play_of_the_oj=next(iter(matching), ""),
+        top_five=slice_rank_data(total_board, 5),
+        total_board=total_board,
+        total_submits=len(submissions),
+        first_ac=get_first_ac(submissions),
+        verdict_data=summary,
+        avg_score=summary["avg_score"],
+        ac_rate=summary["ac_rate"],
+        hourly_data=get_hourly_submissions(submissions),
+        popular_problem=get_most_popular_problem(submissions),
+        users_submitted=count_users_submitted(submissions),
+    )
 
 
 def build_board(daily: DailyJson, target: date, mode: str, verdict: str,

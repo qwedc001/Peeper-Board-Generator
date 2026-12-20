@@ -54,6 +54,8 @@ def process_refresh(root, board, ready, release, crash=False):
             with (root / "submitted").open("a") as f:
                 print(script, file=f)
             return reply(rid=script)
+        with (root / "polled").open("a") as f:
+            print(url, file=f)
         if crash:
             os._exit(15)  # after rid was persisted, while holding the OS lock
         if board == "owner":
@@ -121,6 +123,12 @@ class TestRefresh(unittest.TestCase):
         successor.join(10)
         self.assertEqual(successor.exitcode, 0)
         self.assertEqual((self.root / "submitted").read_text().splitlines(), ["problemStat", "rp"])
+
+        self.assertEqual((self.root / "polled").read_text().splitlines(), [
+            "https://example.org/d/crash/record/problemStat",
+            "https://example.org/d/crash/record/problemStat",
+            "https://example.org/d/recovery/record/rp",
+        ])
 
     def test_ten_concurrent_requests_two_domains_one_instance(self):
         submitted = []

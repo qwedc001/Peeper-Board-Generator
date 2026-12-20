@@ -3,6 +3,7 @@ import logging
 from dateutil.parser import isoparse
 
 from peeper.config import Config
+from peeper.errors import ErrorCode, PeeperError
 from peeper.handlers.hydro.verdict import STATUS_VERDICT
 from peeper.models import SubmissionData, UserData
 from peeper.utils import (
@@ -37,10 +38,10 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
         time_start, time_end = get_yesterday_timestamp()
     else:
         time_start, time_end = get_today_timestamp()
-    out_of_date = False
+    seen_ids = set()
     page = 1
     submission_headers = auth_headers(config)
-    while not out_of_date:
+    while True:
         url = config.get_config()["url"] + f'record?all=1&page={page}'
         response_json = fetch_url(url, method='get', headers=submission_headers).json()
         record_json = response_json['rdocs']
@@ -48,16 +49,26 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
         problem_json = response_json['pdict']
         if not record_json:  # fix: 修复没有前一天数据时导致的死循环
             break
+        page_ids = {str(row["_id"]) for row in record_json if row.get("_id") is not None}
+        if page_ids and page_ids <= seen_ids and all(row.get("_id") is not None for row in record_json):
+            raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页未返回新记录")
+        # 同页重判可能打乱判题时间，只有整页可用时间都早于窗口才停止。
+        saw_old = saw_newer = False
         for submission in record_json:
+            if submission.get("_id") is not None:
+                record_id = str(submission["_id"])
+                if record_id in seen_ids:
+                    continue
+                seen_ids.add(record_id)
             if _check_need_skip(submission):
                 continue
             submission_timestamp = isoparse(submission['judgeAt']).timestamp()
-            if submission_timestamp > time_end:
-                # 不在记录时域范围内
-                continue
             if submission_timestamp < time_start:
-                out_of_date = True
-                break
+                saw_old = True
+                continue
+            saw_newer = True
+            if submission_timestamp > time_end:
+                continue
             uid = str(submission['uid'])
             name = user_json[uid]['uname']
             # 保持与排行榜用户名显示一样的逻辑
@@ -73,6 +84,8 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             problem_name = problem_json[problem_id]['title']
             at = int(submission_timestamp)
             result.append(SubmissionData(user, score, verdict, problem_id, problem_name, at))
+        if saw_old and not saw_newer:
+            break
         page += 1
     return result
 
@@ -86,7 +99,7 @@ def fetch_recent_submissions(config: Config, uid: str, limit: int = 5) -> list[S
     problem_json = response_json['pdict']
     result = []
     for submission in response_json['rdocs']:
-        if _check_need_skip(submission):
+        if str(submission.get('uid')) != uid or _check_need_skip(submission):
             continue
         pid = str(submission['pid'])
         result.append(SubmissionData(

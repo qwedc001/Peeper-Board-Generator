@@ -1,0 +1,323 @@
+"""Exercise the entry points and observable effects in isolated work directories."""
+
+import io
+import json
+import logging
+import os
+import runpy
+import shutil
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
+from contextvars import ContextVar
+from datetime import date, datetime
+from threading import Event
+from unittest.mock import patch
+
+import pixie
+
+from peeper import aio, generate_user_card, get_daily, render_daily
+from peeper.errors import ErrorCode, PeeperError
+from peeper.handlers.hydro import HydroHandler
+from peeper.handlers.hydro.ranking import fetch_rankings
+from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
+from peeper.models import DailyJson, RankingData, SubmissionData, UserData
+from peeper.models.verdict import ALIAS_MAP
+from peeper.statistics.board import build_board
+from peeper.statistics.ranking import pack_rank_data
+from test.offline_hydro import ROOT, OfflineHydro
+
+
+class CommandPaths(OfflineHydro):
+    def setUp(self):
+        super().setUp()
+        self.main = self.root / "main.py"
+        shutil.copy(ROOT / "main.py", self.main)
+        (self.root / "peeper").mkdir()
+        self.enterContext(patch("peeper.config.__file__", str(self.root / "peeper/config.py")))
+        self.status = self.root / "last_traceback.log"
+        self.configure("demo")
+
+    def configure(self, *ids):
+        boards = [dict(self.config.get_config(), id=board) for board in ids]
+        (self.root / "config.json").write_text(json.dumps(boards))
+
+    def invoke(self, *args):
+        logger = logging.getLogger()
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", [str(self.main), *args]),
+            redirect_stderr(output),
+            redirect_stdout(output),
+            patch.object(logger, "handlers", []),
+        ):
+            level = logger.level
+            try:
+                runpy.run_path(str(self.main), run_name="__main__")
+            except SystemExit as exc:
+                return exc.code
+            finally:
+                for handler in logger.handlers:
+                    handler.close()
+                logger.setLevel(level)
+        return 0
+
+    def test_modes_write_readable_images_and_share_refresh(self):
+        for flags, suffix in [
+            (("--now", "--verdict", "WA"), "output"),
+            (("--rank",), "output"),
+            (("--rank", "101"), "output"),
+            (("--full",), "output"),
+            (("--query_uid", "2"), "user"),
+            (("--query_name", "Alice"), "user"),
+        ]:
+            with self.subTest(flags=flags):
+                image = self.root / f"data/demo-{suffix}.png"
+                image.unlink(missing_ok=True)
+                self.assertEqual(self.invoke(*flags, "--no-separate_cols"), 0)
+                self.assertGreater(pixie.read_image(str(image)).width, 0)
+                self.assertEqual(self.status.read_text(), "ok")
+        self.assertCountEqual(self.scripts, ["rp", "problemStat"])
+
+    def test_explicit_history_selection_and_partial_batch(self):
+        self.configure("demo", "missing")
+        cache = self.root / "data/demo-2024-01-01.json"
+        cache.write_text('{"submissions":[],"rankings":[]}')
+        stamp = datetime(2024, 1, 2).timestamp()
+        os.utime(cache, (stamp, stamp))
+        flags = ("--full", "2024-01-01")
+        chosen = self.root / "chosen.png"
+        self.assertEqual(
+            self.invoke(*flags, "--id", "demo", "--output", str(chosen), "--performance_statistics"), 0
+        )
+        self.assertTrue(chosen.exists())
+        self.assertIn("[demo]", (self.root / "performance.log").read_text())
+        self.assertEqual(self.invoke(*flags), 1)
+        self.assertIn("missing-2024-01-01", self.status.read_text())
+        self.assertTrue((self.root / "data/demo-output.png").exists())
+        self.assertFalse((self.root / "data/missing-output.png").exists())
+        self.assertEqual(self.paths, [])
+
+    def test_no_board_or_ambiguous_id(self):
+        for ids in [(), ("demo", "demo")]:
+            with self.subTest(ids=ids):
+                self.configure(*ids)
+                self.assertEqual(self.invoke("--now"), 1)
+                self.assertEqual(self.paths, [])
+                self.assertNotEqual(self.status.read_text(), "ok")
+
+    def test_invalid_invocation_after_success(self):
+        for flags in [
+            ("--now", "--rank"),
+            ("--full", "2024-02-30"),
+            ("--full", ""),
+            ("--rank", "--verdict", "WA"),
+            ("--id", "", "--now"),
+        ]:
+            with self.subTest(flags=flags):
+                self.assertEqual(self.invoke("--version"), 0)
+                self.assertEqual(self.invoke(*flags), 2)
+                self.assertNotEqual(self.status.read_text(), "ok")
+                self.assertEqual(self.paths, [])
+
+    def test_custom_config_and_failed_output(self):
+        custom = self.root / "custom.json"
+        (self.root / "config.json").rename(custom)
+        args = ("--config", str(custom), "--now", "--id")
+        self.assertEqual(self.invoke(*args, "absent"), 1)
+        self.assertEqual(self.paths, [])
+        self.assertEqual(self.invoke(*args, "demo", "--output", str(self.root / "missing/out.png")), 1)
+        self.assertNotEqual(self.status.read_text(), "ok")
+        self.assertFalse((self.root / "data/demo-output.png").exists())
+
+
+class PlatformPaths(OfflineHydro):
+    def test_exact_submission_name_beats_similar_ranked_name(self):
+        daily = DailyJson(
+            [SubmissionData(UserData("Alicia", "4", 0), 0, "Wrong Answer", "1", "A", 0)],
+            [RankingData(UserData("Alice", "2", 0), "1", "1", False)],
+        )
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
+        ):
+            self.assertEqual(handler.get_user(name="Alicia"), "4")
+            self.assertEqual(handler.get_user(name="Alic"), "2")
+            self.assertIsNone(handler.get_user(name="ZZZZ"))
+
+    def test_mixed_uid_recent_response(self):
+        self.records[1]["status"] = 7
+        with HydroHandler(self.config) as handler:
+            handler.begin_session()
+            rows = fetch_recent_submissions(handler.config, "2")
+        self.assertEqual(len(rows), 4)
+        self.assertNotIn("Compile Error", [row.verdict for row in rows])
+
+    def test_old_row_does_not_hide_later_rows_on_same_page(self):
+        self.records.insert(1, self.records.pop())
+        with HydroHandler(self.config) as handler:
+            handler.begin_session()
+            self.assertEqual(len(fetch_submissions(handler.config, False)), 3)
+
+    def test_historical_ties_at_cutoff(self):
+        rows = [
+            RankingData(UserData(str(i), str(i), 0), n, "1", False) for i, n in enumerate(["10", "010", "9"])
+        ]
+        self.assertEqual([r["user"] for r in pack_rank_data(rows, 1, False)], ["0", "1"])
+
+    def test_invalid_query_and_cache_policy_fail_before_login(self):
+        for call in [
+            lambda: generate_user_card(self.config, uid=" "),
+            lambda: generate_user_card(self.config, name="", uid="2"),
+            lambda: generate_user_card(self.config, uid=2),
+            lambda: get_daily(self.config, date.today(), cache_only=None),
+        ]:
+            with self.subTest(call=call):
+                with self.assertRaises(PeeperError) as error:
+                    call()
+                self.assertEqual(error.exception.code, ErrorCode.INVALID_ARGUMENT)
+        self.assertEqual(self.paths, [])
+
+    def test_pending_then_completed_and_reused(self):
+        respond = self.respond
+
+        def pending(session, request):
+            body = respond(session, request)
+            if request.url.endswith("/record/rp") and self.paths.count("/record/rp") == 1:
+                return {"rdoc": {"status": 20}}
+            return body
+
+        with (
+            patch.object(self, "respond", pending),
+            patch("peeper.handlers.hydro.refresh.time.sleep"),
+            HydroHandler(self.config) as handler,
+        ):
+            handler.reload_all(["rp"])
+            handler.reload_all(["rp"])
+        self.assertEqual(self.scripts, ["rp"])
+        self.assertEqual(self.paths.count("/record/rp"), 2)
+
+    def test_queued_cancel_has_no_side_effect_and_worker_reuses_context_safely(self):
+        marker = ContextVar("caller", default="outside")
+        gate = Event()
+        with ThreadPoolExecutor(1) as pool, patch.object(aio, "_worker", pool):
+            blocker = aio.submit(gate.wait, 5)
+            try:
+                job = aio.submit(get_daily, self.config, date.today())
+                self.assertTrue(job.cancel())
+                token = marker.set("inside")
+                try:
+                    captured = aio.submit(marker.get)
+                finally:
+                    marker.reset(token)
+            finally:
+                gate.set()
+            self.assertTrue(blocker.result(timeout=5))
+            self.assertEqual(captured.result(timeout=5), "inside")
+            self.assertEqual(aio.submit(marker.get).result(timeout=5), "outside")
+            self.assertEqual(self.paths, [])
+
+    def test_all_verdict_aliases_render_with_and_without_matches(self):
+        models = []
+
+        def capture(*args, **kwargs):
+            model = build_board(*args, **kwargs)
+            models.append(model)
+            return model
+
+        for alias, verdict in ALIAS_MAP.items():
+            for match in (True, False):
+                other = "Accepted" if alias != "AC" else "Wrong Answer"
+                row = SubmissionData(UserData("Bob", "3", 0), 0, verdict if match else other, "1", "A", 0)
+                with (
+                    self.subTest(alias=alias, match=match),
+                    patch("peeper.api.build_board", capture),
+                ):
+                    image = render_daily(
+                        DailyJson([row], []), self.config, target=date.today(), verdict=alias
+                    )
+                    model = models.pop()
+                    self.assertEqual(model.verdict, verdict)
+                    self.assertEqual(model.stats.total_submits, 1)
+                    self.assertEqual(len(model.stats.total_board), int(match))
+                    self.assertGreater(image.height, 0)
+        self.assertEqual(self.paths, [])
+
+    def test_missing_user_returns_notice(self):
+        with patch.object(HydroHandler, "get_user", return_value=None), patch("peeper.api.get_view") as view:
+            generate_user_card(self.config, uid="404")
+            info = view.return_value.call_args.args[1]
+            self.assertEqual(info.handle, "用户不存在")
+            self.assertIn("404", info.timeline[0])
+
+    def test_login_without_cookies_does_not_submit(self):
+        with patch.object(self, "respond", return_value={}), self.assertRaises(PeeperError) as caught:
+            get_daily(self.config, date.today())
+        self.assertEqual(caught.exception.code, ErrorCode.AUTH)
+        self.assertEqual(self.scripts, [])
+        get_daily(self.config, date.today())
+        self.assertCountEqual(self.scripts, ["problemStat", "rp"])
+
+    def test_retry_after_today_fetch_failure_reuses_yesterday(self):
+        real = fetch_submissions
+
+        def fail_today(config, yesterday):
+            if not yesterday:
+                raise PeeperError(ErrorCode.TIMEOUT, "fixture")
+            return real(config, yesterday)
+
+        with (
+            patch("peeper.handlers.hydro.handler.fetch_submissions", fail_today),
+            self.assertRaises(PeeperError),
+        ):
+            get_daily(self.config, date.today())
+        self.assertEqual(len(list((self.root / "data").glob("demo-*.json"))), 1)
+        self.paths.clear()
+        self.assertEqual(len(get_daily(self.config, date.today()).submissions), 3)
+        self.assertNotIn("/ranking", self.paths)
+        self.assertCountEqual(self.scripts, ["problemStat", "rp"])
+
+    def test_ranking_without_end_marker_or_progress_aborts(self):
+        original = self.respond
+        for repeated in [True, False]:
+
+            def broken(session, request, repeated=repeated):
+                if "/ranking?" in request.url:
+                    if self.paths.count("/ranking") >= 6:
+                        raise RuntimeError("unbounded pagination")
+                    request.url = request.url.split("?")[0] + "?page=1"
+                    page = original(session, request)
+                    if not repeated and isinstance(page, str):
+                        return "<html>login</html>"
+                    return page
+                return original(session, request)
+
+            self.paths.clear()
+            with (
+                self.subTest(repeated=repeated),
+                patch.object(self, "respond", broken),
+                HydroHandler(self.config) as handler,
+            ):
+                handler.begin_session()
+                with self.assertRaises(PeeperError) as caught:
+                    fetch_rankings(handler.config)
+                self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
+
+    def test_submission_page_overlap_and_no_progress(self):
+        rows = [dict(row, _id=i) for i, row in enumerate(self.records[:3])]
+        original = self.respond
+        pages = iter([rows[:2], rows[1:], [], rows, rows])
+
+        def page(session, request):
+            response = original(session, request)
+            if "/record?" in request.url:
+                response["rdocs"] = next(pages)
+            return response
+
+        with patch.object(self, "respond", page), HydroHandler(self.config) as handler:
+            handler.begin_session()
+            self.assertEqual(len(fetch_submissions(handler.config, False)), 3)
+            with self.assertRaises(PeeperError) as caught:
+                fetch_submissions(handler.config, False)
+            self.assertEqual(caught.exception.code, ErrorCode.SOURCE)

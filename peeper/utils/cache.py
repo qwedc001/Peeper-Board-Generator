@@ -12,10 +12,10 @@ from .date import get_date_string
 from .storage import atomic_json
 
 
-def get_daily_json_path(config: Config, is_yesterday: bool, date_string: str = None) -> str:
+def get_daily_json_path(config: Config, is_yesterday: bool, date_string: str | None = None) -> str:
     date_string = date_string or get_date_string(is_yesterday)
-    json_file = f"{config.get_config()['id']}-{date_string}.json"
-    return os.path.join(config.work_dir, "data", json_file)
+    json_file = f"{config.board_id}-{date_string}.json"
+    return str(config.board_dir / json_file)
 
 
 def get_cache_modified_time(file_path: str) -> datetime | None:
@@ -35,7 +35,10 @@ def get_cache_fresh_time(file_path: str, tolerance_hours: float = 4) -> datetime
     0 点附近被重写，就会被误判为新鲜。
     新鲜则返回文件的修改时间，否则返回 None。
     """
-    modified = get_cache_modified_time(file_path)
+    return fresh_time(file_path, get_cache_modified_time(file_path), tolerance_hours)
+
+
+def fresh_time(file_path: str, modified: datetime | None, tolerance_hours: float = 4) -> datetime | None:
     date_match = re.search(r"(\d{4}-\d{2}-\d{2})\.json$", file_path)
     if modified is None or date_match is None:
         return None
@@ -43,12 +46,17 @@ def get_cache_fresh_time(file_path: str, tolerance_hours: float = 4) -> datetime
     return modified if abs(modified - midnight) <= timedelta(hours=tolerance_hours) else None
 
 
-def load_json(config: Config, is_yesterday: bool, date_string: str = None) -> DailyJson:
+def load_json(config: Config, is_yesterday: bool, date_string: str | None = None) -> DailyJson:
+    return load_snapshot(config, is_yesterday, date_string)[0]
+
+
+def load_snapshot(config: Config, is_yesterday: bool, date_string: str | None = None) -> tuple[DailyJson, float]:
+    """Read bytes and mtime from one open file, even if its name is replaced."""
     path = get_daily_json_path(config, is_yesterday, date_string)
     with wrap_errors(ErrorCode.CACHE_IO, "读取榜单缓存失败"):
         try:
             with open(path, encoding="utf-8") as f:
-                return DailyJson.from_json(json.load(f))
+                return DailyJson.from_json(json.load(f)), os.fstat(f.fileno()).st_mtime
         except FileNotFoundError as exc:
             raise PeeperError(ErrorCode.CACHE_MISS, f"缺少榜单缓存 {os.path.basename(path)}") from exc
 

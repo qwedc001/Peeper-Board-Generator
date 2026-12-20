@@ -14,11 +14,17 @@ from peeper.handlers.hydro.user import fetch_user
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def first_hydro(path):
+    for cfg in Configs(path).get_configs():
+        if cfg.handler == "Hydro":
+            return cfg
+    raise ValueError("配置文件中没有 Hydro 榜单")
+
+
 @unittest.skipUnless(os.getenv("PEEPER_LIVE_CONFIG"), "Set PEEPER_LIVE_CONFIG to a Hydro config file")
 class TestLiveHydro(unittest.TestCase):
     def test_live_board(self):
-        cfg = Configs(os.environ["PEEPER_LIVE_CONFIG"]).get_configs()[0]
-        self.assertEqual(cfg.handler, "Hydro")
+        cfg = first_hydro(os.environ["PEEPER_LIVE_CONFIG"])
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (root / "data").mkdir()
         for name in ("logo.png", "tips.json"):

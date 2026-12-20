@@ -5,9 +5,10 @@ from peeper.models import SubmissionData, UserData
 
 
 def get_first_ac(submission_list: list[SubmissionData]) -> SubmissionData:
-    for submission in submission_list[::-1]:
-        if submission.verdict == 'Accepted':
-            return submission
+    accepted = (row for row in reversed(submission_list) if row.verdict == 'Accepted')
+    first = min(accepted, key=lambda row: row.at, default=None)
+    if first is not None:
+        return first
     return SubmissionData(UserData("好像今天没有人AC", "-1", 0), 0, "Wait WHAT",
                           "114514", "Never gonna give you up", 1919810)
 

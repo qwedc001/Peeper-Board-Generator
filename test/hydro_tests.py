@@ -115,7 +115,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
     """离线验证 calculate_ranking 的补建逻辑与 unrated 判定。"""
 
     def setUp(self):
-        self.work_dir = tempfile.mkdtemp()
+        self.work_dir = self.enterContext(tempfile.TemporaryDirectory())
         os.makedirs(os.path.join(self.work_dir, "data"), exist_ok=True)
         self.config = Config(self.work_dir, {
             "id": "test",

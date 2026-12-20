@@ -25,12 +25,12 @@ def pack_rank_data(rank: list[RankingData], lim: int, show_unrated: bool) -> lis
     rank, last_ac, unrated_cnt = 1, -1, 0
 
     for i, ranking_data in enumerate(rank_by_ac):
-        if i > 0 and ranking_data.accepted != last_ac and not ranking_data.unrated:
+        if i > 0 and int(ranking_data.accepted) != last_ac and not ranking_data.unrated:
             rank = i + 1 - unrated_cnt
         if ranking_data.unrated:
             unrated_cnt += 1
         else:
-            last_ac = ranking_data.accepted
+            last_ac = int(ranking_data.accepted)
         rank_data.append({'user': ranking_data.user_name, 'rank': rank,
                           'Accepted': ranking_data.accepted, 'unrated': ranking_data.unrated})
 

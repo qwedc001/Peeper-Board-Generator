@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -17,6 +18,13 @@ def atomic_json(path: Path, content: object):
             with stream:
                 json.dump(content, stream, default=vars, ensure_ascii=False, indent=4)
                 stream.flush()
+                try:
+                    existing = path.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    pass  # Keep new files private.
+                else:
+                    if os.name == "posix" and stat.S_ISREG(existing.st_mode):
+                        os.fchmod(stream.fileno(), existing.st_mode & 0o777)
                 os.fsync(stream.fileno())
             os.replace(tmp, path)
         finally:

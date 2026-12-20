@@ -102,7 +102,7 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 ### 验证与后续工作
 
 - `uv run --frozen python -m unittest test.api_tests` 单独验证公开 API、模拟平台、主题回退、资源释放和 Hydro 缓存，不访问真实站点。
-- 无 config.json 时执行 `uv run --frozen python -m unittest discover`，第一阶段 26 项通过，22 项依赖本地配置的测试跳过。存在真实配置时部分旧测试会登录 Hydro 并触发远端统计刷新。
+- 默认运行 `uv run --frozen python -m test.audit`，即使存在本地配置也只使用合成数据。见[离线审计与回归检查](offline-audit.md)。
 - 另在临时目录用单日快照生成历史 PNG，检查版本输出、未知榜单 ID 和缺少历史文件时的退出码。
 - 后续用真实 Hydro 环境复核登录、分页和用户名片。当前 Hydro 仍负责组装 UserCardInfo，Config 副本向旧爬取函数传递会话。待第二个数据源接入时再验证通用用户资料接口。
 - 当前支持从源码目录调用，字体以外的项目资源仍从工作目录下的 data 读取。独立安装包的资源分发尚未验证。
@@ -187,7 +187,7 @@ async def read_cached(config, day):
 
 | 资源 | 标识与作用范围 | 保护的操作 |
 |---|---|---|
-| 榜单文件锁 | 配置 `id`，跨进程 | 同一榜单会连续更新昨日和今日文件，因此两日共用一把锁，避免旧计算覆盖新结果 |
+| 榜单文件锁 | 各自 `board_dir` 内按配置 `id`，跨进程 | 同一榜单会连续更新昨日和今日文件，因此两日共用一把锁，避免旧计算覆盖新结果 |
 | 实例文件锁 | Handler 名称和 `instance_id`，跨进程 | 复查刷新记录、接续远端任务、必要时刷新、抓取昨日快照并原子发布 |
 | 渲染锁 | 进程内，公开 API 共用 | 视图初始化和 Pixie 绘制，包括名片图片加载 |
 
@@ -227,6 +227,14 @@ sequenceDiagram
 
 上图以两个不同榜单共享一个实例为例。若请求指向同一榜单，第二个请求先等榜单锁，再复用已发布的昨日快照。`--now` 有昨日快照时直接计算增量。指定历史日期或 `cache_only=True` 不发起刷新，读者可读到替换前的完整版本。JSON 在同目录写临时文件并同步后用 `os.replace` 替换，原子性以单文件为单位。
 
+### 请求与缓存隔离
+
+通过 `Configs(path)` 加载配置时，默认配置保留原有 `data/` 布局。其他文件按解析符号链接后的完整路径、平台和补齐末尾斜杠的 URL 选择 `data/.boards/<摘要>/`。凭据不参与摘要，轮换密码不会丢失缓存。文件移动、域路径变化会使已有快照不可见。不会从共享目录自动导入历史数据，因为文件名无法证明来源。默认配置切换站点时仍应更换 ID。直接构造 `Config(work_dir, cfg)` 的 Python 调用方沿用原有目录，可传 `source=Path(path).resolve()` 指定独立来源。
+
+日快照、次日回退、默认图片与榜单锁使用同一配置目录。Hydro 实例锁和刷新任务记录仍在共享数据目录，防止不同群的同站点任务重复提交。主题资源仍从原目录读取。
+
+CLI 在生成前取得共享目录锁，竞争者立即退出且不修改持锁者状态。并发请求使用 `--request-dir` 独占创建新目录，独立保存图片、日志和执行状态。PNG 与状态文件先写入同目录临时文件再原子替换。批量生成仍会逐张发布。CLI 退出后共享目录的锁会释放，调用方需要跨进程保留结果时必须使用独立目录。无论哪种模式，消费结果前都要验证当前进程退出码。
+
 ### 站点识别与配置
 
 以下字段可选，放在 Hydro 的单条配置里。
@@ -249,8 +257,8 @@ sequenceDiagram
 
 | 状态或故障 | 处理 |
 |---|---|
-| completed | 按本地自然日、脚本分别判断，当天成功的脚本不重复提交 |
-| running | 下次先轮询持久化的 record_id。轮询超时返回 timeout / hydro.refresh_timeout，保留任务 |
+| completed | 按脚本判断服务端 judgeAt 对应的本地自然日。无可靠完成时间时，只有当天发起的任务可当日复用 |
+| running | 同站点接管时使用提交方 source_url 和 record_id，旧记录无源地址时沿用当前配置。不同站点需从原站点恢复。轮询超时返回 timeout / hydro.refresh_timeout，保留任务 |
 | failed | 远端明确失败时返回 source / hydro.refresh_failed。下次允许重试，已完成的另一脚本继续复用 |
 | unknown | 提交前先写入。若连接断开或进程在记录 rid 前退出，返回 source / hydro.refresh_unknown，停止自动重提 |
 | sudo 验证失败 | 返回 auth / hydro.sudo_failed |

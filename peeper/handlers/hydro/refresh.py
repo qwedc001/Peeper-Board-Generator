@@ -3,7 +3,7 @@
 import json
 import re
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -18,6 +18,13 @@ from .verdict import VERDICT_MAP
 
 SCRIPTS = ("problemStat", "rp")
 _PENDING = {VERDICT_MAP[name] for name in ("Waiting", "Running", "Compiling", "Fetched")}
+
+
+def validate_scripts(scripts):
+    scripts = tuple(scripts)
+    if any(script not in SCRIPTS for script in scripts):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "不支持的 Hydro 刷新脚本")
+    return scripts
 
 
 def site_url(url: str) -> str:
@@ -37,6 +44,40 @@ def _unknown():
     )
 
 
+def _validate_state(state):
+    if not isinstance(state, dict):
+        raise TypeError("刷新记录格式错误")
+    for key in SCRIPTS:
+        if key not in state:
+            continue
+        entry = state[key]
+        if not isinstance(entry, dict):
+            raise TypeError("刷新任务格式错误")
+        if entry.get("status") == "running":
+            rid = entry.get("record_id")
+            if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", rid):
+                raise ValueError("刷新任务 ID 无效")
+        if entry.get("status") == "completed":
+            date.fromtimestamp(entry["completed_at"])
+        if "started_at" in entry:
+            date.fromtimestamp(entry["started_at"])
+
+
+def _completion_time(record, entry):
+    # A resumed task may have completed before midnight. Never date it by the GET.
+    stamp = record.get("judgeAt")
+    if isinstance(stamp, str):
+        try:
+            finished = datetime.fromisoformat(stamp)
+            if finished.tzinfo is not None:
+                return finished.timestamp()
+        except (ValueError, OverflowError, OSError):
+            pass
+    # Without a server timestamp only a task started today can be reused today.
+    # Old manually recovered entries may lack even a start time.
+    return entry.get("started_at", 0)
+
+
 class HydroRefresh:
     def __init__(self, handler):
         self.config = handler.config
@@ -49,20 +90,20 @@ class HydroRefresh:
         with wrap_errors(ErrorCode.CACHE_IO, "读取刷新记录失败"):
             if self.path.exists():
                 state = json.loads(self.path.read_text(encoding="utf-8"))
-                if not isinstance(state, dict):
-                    raise ValueError("刷新记录格式错误")
+                _validate_state(state)
                 return state
             legacy = self.root / "reload_cache.json"
             if not legacy.exists():
                 return {}
             timestamps = json.loads(legacy.read_text(encoding="utf-8"))
-            state = {
-                script: {"status": "completed", "completed_at": stamp}
-                for url, scripts in timestamps.items()
-                if site_url(url) == site_url(self.url)
-                for script, stamp in scripts.items()
-                if script in SCRIPTS
-            }
+            state = {}
+            for url, scripts in timestamps.items():
+                if site_url(url) != site_url(self.url):
+                    continue
+                for script, stamp in scripts.items():
+                    if script in SCRIPTS and (script not in state or stamp > state[script]["completed_at"]):
+                        state[script] = {"status": "completed", "completed_at": stamp}
+            _validate_state(state)
 
             if state:
                 atomic_json(self.path, state)
@@ -86,7 +127,9 @@ class HydroRefresh:
                     raise
                 raise _unknown() from exc
             if rid:
-                state[script].update(status="running", record_id=str(rid))
+                if type(rid) not in (str, int) or not re.fullmatch(r"[A-Za-z0-9_-]+", str(rid)):
+                    raise _unknown()
+                state[script].update(status="running", record_id=str(rid), source_url=self.url)
                 atomic_json(self.path, state)
                 return
             if not sudo:
@@ -109,13 +152,27 @@ class HydroRefresh:
 
     def _poll(self, script, state):
         entry = state[script]
-        url = self.url + "record/" + entry["record_id"]
+        # Record IDs are domain-scoped. An instance_id may also group distinct
+        # origins, so never forward a session to an arbitrary persisted URL.
+        source = entry.get("source_url", self.url)
+        if not isinstance(source, str) or site_url(source) != site_url(self.url):
+            raise PeeperError(
+                ErrorCode.SOURCE, "请从提交任务的原站点恢复刷新", HydroErrorCode.REFRESH_UNKNOWN
+            )
+        url = source.rstrip("/") + "/record/" + entry["record_id"]
         headers = auth_headers(self.config)
         deadline = time.monotonic() + self.timeout
         while True:
-            status = fetch_url(url, method="get", headers=headers).json()["rdoc"]["status"]
+            response = fetch_url(url, method="get", headers=headers)
+            try:
+                record = response.json()["rdoc"]
+                status = record["status"]
+            except (KeyError, ValueError, TypeError) as exc:
+                raise _unknown() from exc
+            if type(status) is not int:
+                raise _unknown()
             if status == VERDICT_MAP["Accepted"]:
-                entry.update(status="completed", completed_at=time.time())
+                entry.update(status="completed", completed_at=_completion_time(record, entry))
                 atomic_json(self.path, state)
                 return
             if status not in _PENDING:
@@ -133,9 +190,7 @@ class HydroRefresh:
 
     def ensure_locked(self, scripts=SCRIPTS):
         """Caller holds the instance lock through ranking capture and publication."""
-        scripts = tuple(scripts)
-        if any(script not in SCRIPTS for script in scripts):
-            raise PeeperError(ErrorCode.INVALID_ARGUMENT, "不支持的 Hydro 刷新脚本")
+        scripts = validate_scripts(scripts)
         state = self._load()
         # Resume outstanding work first, even across midnight or a different script request.
         for script in SCRIPTS:
