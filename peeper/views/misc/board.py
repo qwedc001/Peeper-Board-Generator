@@ -11,7 +11,7 @@ from easy_pixie import (
 
 from peeper.config import Config
 from peeper.models import BoardModel
-from peeper.models.verdict import ALIAS_MAP
+from peeper.models.verdict import VERDICT_ALIASES
 from peeper.statistics.ranking import slice_rank_data
 from peeper.views.base import (
     MultiColumnRenderableSection,
@@ -29,6 +29,7 @@ from .sections import (
     _SECTION_PADDING,
     _SIDE_PADDING,
     _TOP_PADDING,
+    BoardFooterLayout,
     _check_parallel_play_of_the_oj,
     _HourlyDistributionSection,
     _RankSection,
@@ -39,6 +40,8 @@ from .sections import (
 
 
 class MiscBoardView(RoundedRenderer):
+    includes_padding = True
+
     def __init__(self, config: Config, model: BoardModel, img_path: str,
                  separate_columns: bool = True):
         super().__init__(config)
@@ -62,9 +65,8 @@ class MiscBoardView(RoundedRenderer):
             self._collect_full_sections()
 
         elif board_type == "now":  # 对于 now 榜单的图形逻辑
-            alias = {val: key for key, val in ALIAS_MAP.items()}
             self._verdict = verdict
-            self._verdict_alias = alias[verdict]
+            self._verdict_alias = VERDICT_ALIASES[verdict]
             if self._verdict == "Accepted":
                 self.section_title = _TitleSection(
                     config, self._gradient_color.color_list[0], img_path,
@@ -84,6 +86,10 @@ class MiscBoardView(RoundedRenderer):
                 "当前题数排名", eng_full_name
             )
             self._collect_rank_sections()
+
+        self.footer = Footer.board(
+            config, self._cache_fresh_time, BoardFooterLayout(self._gradient_color.name)
+        )
 
     def _collect_full_sections(self):
         day_label = "当日" if self._is_past else "昨日"  # 往期榜单以「当日」指代榜单对应日期
@@ -263,24 +269,24 @@ class MiscBoardView(RoundedRenderer):
         max_column = max(section.get_columns() for section in render_sections)
 
         width = _CONTENT_WIDTH * max_column + _COLUMN_PADDING * (max_column - 1)
-        footer = Footer.board(self.config, width - 2 * _SIDE_PADDING,
-                              self._cache_fresh_time)
         height = (sum(section.get_height() for section in render_sections) +
-                  _SECTION_PADDING * len(render_sections) + footer.height +
+                  _SECTION_PADDING * len(render_sections) + self.footer.height +
                   _TOP_PADDING + _BOTTOM_PADDING)
-        canvas = Canvas(width, height, "#ffffff")
+        canvas = Canvas(width + 2 * self.padding, height + 2 * self.padding)
         img = canvas.image
+        background = Loc(self.padding, self.padding, width, height)
 
-        draw_gradient_rect(img, Loc(0, 0, width, height), self._gradient_color,
+        draw_gradient_rect(img, background, self._gradient_color,
                            GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
-        draw_mask_rect(img, Loc(0, 0, width, height), (255, 255, 255, 178))
+        draw_mask_rect(img, background, (255, 255, 255, 178))
 
-        current_x, current_y = _SIDE_PADDING, _TOP_PADDING - _SECTION_PADDING
+        current_x = _SIDE_PADDING
+        current_y = _TOP_PADDING - _SECTION_PADDING
 
         for section in render_sections:
             current_y += _SECTION_PADDING
             current_y = section.render(img, current_x, current_y)
 
-        footer.draw(canvas, current_x, current_y + _SECTION_PADDING, "#232323", "#525252", "#232323")
+        self.footer.draw(canvas, current_x, current_y + _SECTION_PADDING)
 
         return img

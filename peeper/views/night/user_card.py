@@ -6,7 +6,7 @@ import pixie
 
 from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
 from .sections import (
     AMBER,
@@ -126,7 +126,7 @@ class NightCard(CardView):
                 y += len(lines) * 50 + (20 if recent else 4)
             sections.append((top, section.title, recent, rows))
             y += 28
-        footer = Footer.card(self.info, SPAN)
+        footer = Footer.card(self.info, CompactLayout(SPAN, WHITE, MUTED, MINT))
         c = Canvas(WIDTH, y + footer.height, INK)
         self._header(c)
         self._portrait(c, 482)
@@ -165,5 +165,5 @@ class NightCard(CardView):
                         MARGIN + (55 if recent else 0), row_y + j * 50, item, 34, WHITE
                     )
         c.rect(MARGIN, y, SPAN, 2, RULE)
-        footer.draw(c, MARGIN, y, WHITE, MUTED, MINT)
+        footer.draw(c, MARGIN, y)
         return c.image

@@ -3,7 +3,7 @@ from datetime import datetime
 import pixie
 
 from peeper.views.canvas import BoardView, Canvas
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
 from .sections import (
     CORNER_RADIUS,
@@ -165,10 +165,10 @@ class GardenView(BoardView):
         right_edge = RIGHT + self.expansion
         footer = Footer.board(
             self.config,
-            right_edge - LEFT,
             self.model.snapshot_at,
-            note=self.note,
-            stars=self.has_stars,
+            CompactLayout(
+                right_edge - LEFT, INK, FERN, RUST, note=self.note, stars=self.has_stars
+            ),
         )
         c = Canvas(WIDTH + self.expansion, bottom + 24 + footer.height, PAPER)
         c.rect(0, 0, c.image.width, 328, INK)
@@ -182,5 +182,5 @@ class GardenView(BoardView):
         for table in self.tables:
             top = _table(c, top, table)
         c.line(LEFT, bottom + 24, right_edge, bottom + 24, INK, 2)
-        footer.draw(c, LEFT, bottom + 24, INK, FERN, RUST)
+        footer.draw(c, LEFT, bottom + 24)
         return c.image

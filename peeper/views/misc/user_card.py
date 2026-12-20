@@ -1,6 +1,5 @@
 """用户信息名片：参考 OBot-ACM 的 /cf id 渲染图。"""
 
-import os
 import random
 
 import pixie
@@ -25,10 +24,10 @@ from easy_pixie import (
 
 from peeper.config import Config
 from peeper.models import UserCardInfo, UserCardSection
-from peeper.views import card
-from peeper.views.base import RenderableSection, Renderer, RoundedRenderer
+from peeper.views.base import RenderableSection
 from peeper.views.canvas import Canvas
-from peeper.views.footer import Footer
+from peeper.views.card import CardView
+from peeper.views.footer import Footer, FooterContent
 
 _CONTENT_WIDTH = 1216
 _SIDE_PADDING = 128
@@ -96,32 +95,16 @@ def _pick_theme_color() -> tuple[str, str]:
     return "#2F80ED", "Fallback"
 
 
-def _load_avatar(url: str) -> pixie.Image | None:
-    avatar = card.download_image(url)
-    if avatar is None:
-        return None
-    avatar = avatar.resize(_AVATAR_SIZE, _AVATAR_SIZE)
-    mask = pixie.Mask(_AVATAR_SIZE, _AVATAR_SIZE)
-    path = pixie.Path()
-    path.rounded_rect(0, 0, _AVATAR_SIZE, _AVATAR_SIZE,
-                      _AVATAR_RADIUS, _AVATAR_RADIUS, _AVATAR_RADIUS, _AVATAR_RADIUS)
-    mask.fill_path(path)
-    avatar.mask_draw(mask)
-    return avatar
-
-
 class _IdentitySection(RenderableSection):
 
-    def __init__(self, config: Config, info: UserCardInfo, text_color: pixie.Color, img_path: str):
+    def __init__(
+        self, config: Config, info: UserCardInfo, text_color: pixie.Color,
+        avatar: pixie.Image | None, icon: pixie.Image | None,
+    ):
         super().__init__(config)
-        self._avatar = _load_avatar(info.avatar_url)
+        self._avatar = avatar
         self._ring_color = change_alpha(hex_to_color(info.accent_color), alpha=88)
-        icon = card.download_image(info.logo_url)
-        if icon is not None:
-            self.img_icon = apply_tint(icon.resize(_ICON_SIZE, _ICON_SIZE), text_color)
-        else:
-            self.img_icon = (Renderer.load_img_resource(img_path, text_color)
-                             if img_path and os.path.exists(img_path) else None)
+        self.img_icon = icon
 
         head_width = _CONTENT_WIDTH - (_AVATAR_SIZE + _AVATAR_GAP if self._avatar else 0)
         self.str_platform = StyledString(
@@ -295,10 +278,34 @@ class _DetailSection(RenderableSection):
         return y + self.get_height()
 
 
-class UserCardGenerator(RoundedRenderer):
+def _card_footer_layout(content: FooterContent) -> Footer:
+    note = StyledString(
+        f"{content.time} · {content.generator} {content.version}.",
+        "B", 24, font_color=_MUTED_COLOR, line_multiplier=1.3, max_width=_CONTENT_WIDTH,
+    )
+    source = StyledString(
+        f"Data from {content.source}", "B", 24,
+        font_color=_MUTED_COLOR, max_width=_CONTENT_WIDTH,
+    ) if content.source else None
+    height = 2 + 30 + calculate_height(note)
+    if source:
+        height += 12 + calculate_height(source)
+
+    def paint(canvas: Canvas, x: int, y: int) -> None:
+        img = canvas.image
+        draw_mask_rect(img, Loc(x, y, _CONTENT_WIDTH, 2), (0, 0, 0, 24), 1)
+        y = draw_text(img, note, x, y + 30)
+        if source:
+            draw_text(img, source, x, y + 12)
+
+    return Footer(height, paint)
+
+
+class UserCardGenerator(CardView):
+    includes_padding = True
 
     def __init__(self, config: Config, info: UserCardInfo, img_path: str = ""):
-        super().__init__(config)
+        super().__init__(config, info, img_path)
         base_color, palette_name = _pick_theme_color()
         if not info.accent_color:
             info.accent_color = base_color
@@ -308,14 +315,27 @@ class UserCardGenerator(RoundedRenderer):
             ["#fcfcfc", lighten_color(self._accent_color, 0.3)], [0.0, 1.0], palette_name
         )
 
-        self.sections = [_IdentitySection(config, info, self._text_color, img_path)]
+        # Misc stretches remote pictures and tints local logos at native size.
+        avatar = self.avatar
+        if avatar is not None:
+            avatar = self.prepare_picture(
+                avatar, _AVATAR_SIZE, _AVATAR_RADIUS, crop=False
+            )
+        icon = self.icon
+        if icon is not None:
+            if self.has_remote_icon:
+                icon = self.prepare_picture(icon, _ICON_SIZE, crop=False)
+            icon = apply_tint(icon, self._text_color)
+        self.sections = [
+            _IdentitySection(config, info, self._text_color, avatar, icon)
+        ]
         if info.rating:
             self.sections.append(_RatingSection(config, info, self._text_color))
         if info.metrics:
             self.sections.append(_MetricsSection(config, info.metrics))
         self.sections.extend(_DetailSection(config, section, self._accent_color)
                              for section in info.sections)
-        self.footer = Footer.card(info, _CONTENT_WIDTH)
+        self.footer = Footer.card(info, _card_footer_layout)
 
     def _render_content(self) -> pixie.Image:
         width = _CONTENT_WIDTH + _SIDE_PADDING * 2
@@ -323,20 +343,18 @@ class UserCardGenerator(RoundedRenderer):
                   _SECTION_PADDING * len(self.sections) + self.footer.height +
                   _TOP_PADDING + _BOTTOM_PADDING)
 
-        canvas = Canvas(width, height, "#ffffff")
+        canvas = Canvas(width + 2 * self.padding, height + 2 * self.padding)
         img = canvas.image
-        background_loc = Loc(0, 0, width, height)
+        background_loc = Loc(self.padding, self.padding, width, height)
         draw_gradient_rect(img, background_loc, self._gradient_color,
                            GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
         draw_mask_rect(img, background_loc, (255, 255, 255, 152))
 
-        current_y = _TOP_PADDING - _SECTION_PADDING
+        current_y = self.padding + _TOP_PADDING - _SECTION_PADDING
         for section in self.sections:
             current_y += _SECTION_PADDING
-            current_y = section.render(img, _SIDE_PADDING, current_y)
-        x, top = _SIDE_PADDING, current_y + _SECTION_PADDING
-        draw_mask_rect(img, Loc(x, top, _CONTENT_WIDTH, 2), (0, 0, 0, 24), 1)
-        self.footer.draw(canvas, x, top, "#232323", "#525252", "#232323")
+            current_y = section.render(img, self.padding + _SIDE_PADDING, current_y)
+        self.footer.draw(canvas, self.padding + _SIDE_PADDING, current_y + _SECTION_PADDING)
         return img
 
 

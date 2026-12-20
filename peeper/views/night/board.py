@@ -3,7 +3,7 @@ from datetime import datetime
 import pixie
 
 from peeper.views.canvas import BoardView, Canvas
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
 from .sections import (
     AMBER,
@@ -157,10 +157,10 @@ class NightView(BoardView):
 
         footer = Footer.board(
             self.config,
-            span,
             self.model.snapshot_at,
-            note=self.note,
-            stars=self.has_stars,
+            CompactLayout(
+                span, WHITE, MUTED, MINT, note=self.note, stars=self.has_stars
+            ),
         )
         c = Canvas(WIDTH + self.expansion, y + footer.height, INK)
         c.right_art(_skyline, WIDTH, 328, INK)
@@ -185,5 +185,5 @@ class NightView(BoardView):
                     align="right",
                 )
         c.rect(MARGIN, y - 8, span, 2, RULE)
-        footer.draw(c, MARGIN, y, WHITE, MUTED, MINT)
+        footer.draw(c, MARGIN, y)
         return c.image

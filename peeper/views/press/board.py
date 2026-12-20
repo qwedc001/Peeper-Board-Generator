@@ -3,7 +3,7 @@ from datetime import datetime
 import pixie
 
 from peeper.views.canvas import BoardView, Canvas
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
 from .sections import (
     CORNER_RADIUS,
@@ -192,10 +192,10 @@ class PressView(BoardView):
         ]
         footer = Footer.board(
             self.config,
-            self.span,
             self.model.snapshot_at,
-            note=self.note,
-            stars=self.has_stars,
+            CompactLayout(
+                self.span, INK, MUTED, RED, note=self.note, stars=self.has_stars
+            ),
         )
         height = top + sum(heights) + footer.height
         c = Canvas(self.width, height, PAPER)
@@ -219,5 +219,5 @@ class PressView(BoardView):
                     )
             top += height
         _rule(c, top)
-        footer.draw(c, MARGIN, top, INK, MUTED, RED)
+        footer.draw(c, MARGIN, top)
         return c.image

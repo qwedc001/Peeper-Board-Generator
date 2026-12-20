@@ -8,9 +8,10 @@ from easy_pixie import StyledString, hex_to_color
 
 from peeper.config import Config
 from peeper.models import BoardModel
-from peeper.models.verdict import ALIAS_MAP
+from peeper.models.verdict import VERDICT_ALIASES
 from peeper.statistics.ranking import slice_rank_data
-from peeper.views.base import RoundedRenderer, rank_columns
+from peeper.views import base
+from peeper.views.base import RoundedRenderer
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ class Table:
 
     @property
     def depth(self) -> int:
-        return max(1, (len(self.rows) + self.columns - 1) // self.columns)
+        return base.rank_depth(len(self.rows), self.columns)
 
 
 def _table(
@@ -65,7 +66,7 @@ def _table(
         "次" if verdict and verdict != "Accepted" else "题",
         rows,
         len(data) - len(rows),
-        rank_columns(len(rows), separate),
+        base.rank_columns(len(rows), separate),
     )
 
 
@@ -81,7 +82,7 @@ class BoardView(RoundedRenderer):
         self.model = model
         self.separate_columns = separate_columns
         self.name = config.get_config()["board_name"]
-        self.alias = next(k for k, v in ALIAS_MAP.items() if v == model.verdict)
+        self.alias = VERDICT_ALIASES[model.verdict]
         self.note = ""
         if model.fallback_at:
             self.note = f"累计排名取自次日快照 · {model.fallback_at:%Y-%m-%d %H:%M}"
@@ -132,9 +133,10 @@ class BoardView(RoundedRenderer):
 
 
 class Canvas:
-    def __init__(self, width: int, height: int, background: str):
+    def __init__(self, width: int, height: int, background: str | None = None):
         self.image = pixie.Image(int(width), int(height))
-        self.image.fill(hex_to_color(background))
+        if background is not None:
+            self.image.fill(hex_to_color(background))
         self._paints = {}
 
     def right_art(self, draw, width, height, background):

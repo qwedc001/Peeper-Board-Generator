@@ -10,7 +10,7 @@ from peeper.config import Config
 from peeper.errors import PeeperError
 from peeper.models import UserCardInfo
 from peeper.utils import fetch_url
-from peeper.views.base import RoundedRenderer
+from peeper.views.base import RoundedRenderer, mask_corners
 from peeper.views.canvas import Canvas
 
 
@@ -35,24 +35,27 @@ class CardView(RoundedRenderer):
         self.info = info
         self.avatar = download_image(info.avatar_url)
         self.icon = download_image(info.logo_url)
+        self.has_remote_icon = self.icon is not None
         if self.icon is None and img_path and Path(img_path).is_file():
             self.icon = self.load_img_resource(img_path)
+
+    @staticmethod
+    def prepare_picture(
+        image: pixie.Image, size: int, radius: float = 0, *, crop: bool = True
+    ) -> pixie.Image:
+        if crop:
+            edge = min(image.width, image.height)
+            image = image.sub_image(
+                (image.width - edge) // 2, (image.height - edge) // 2, edge, edge
+            )
+        tile = image.resize(int(size), int(size))
+        if radius:
+            mask_corners(tile, radius)
+        return tile
 
     @staticmethod
     def picture(c: Canvas, image: pixie.Image | None, x, y, size, radius=0):
         if image is None:
             return
-        edge = min(image.width, image.height)
-        tile = image.sub_image(
-            (image.width - edge) // 2, (image.height - edge) // 2, edge, edge
-        )
-        size = int(size)
-        tile = tile.resize(size, size)
-        if radius:
-            r = min(size / 2, radius)
-            mask = pixie.Mask(size, size)
-            shape = pixie.Path()
-            shape.rounded_rect(0, 0, size, size, r, r, r, r)
-            mask.fill_path(shape)
-            tile.mask_draw(mask)
+        tile = CardView.prepare_picture(image, size, radius)
         c.image.draw(tile, pixie.translate(x, y))

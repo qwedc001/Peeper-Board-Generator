@@ -4,7 +4,7 @@ import pixie
 
 from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
 from .sections import (
     CORNER_RADIUS,
@@ -137,7 +137,7 @@ class PressCard(CardView):
         top = 382 + profile_height + 40
         height = top + (len(info.metrics) + 3) // 4 * 160
         height += sum(123 + len(body) * 54 for _, body in blocks)
-        footer = Footer.card(self.info, SPAN)
+        footer = Footer.card(self.info, CompactLayout(SPAN, INK, MUTED, RED))
         c = Canvas(WIDTH, height + footer.height, PAPER)
         self._header(c)
         self._profile(c, lines, scores, profile_height)
@@ -154,5 +154,5 @@ class PressCard(CardView):
                 top += 54
             top += 27
         _rule(c, top)
-        footer.draw(c, MARGIN, top, INK, MUTED, RED)
+        footer.draw(c, MARGIN, top)
         return c.image

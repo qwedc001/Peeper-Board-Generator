@@ -1,6 +1,7 @@
 import abc
 import os
 from datetime import datetime
+from typing import final
 
 import pixie
 from easy_pixie import apply_tint, change_img_alpha, load_img
@@ -13,6 +14,23 @@ _img_load_cache: dict[str, tuple[float, pixie.Image]] = {}
 def rank_columns(row_count: int, separate_columns: bool) -> int:
     """Choose columns from visible rows, including ties and collapsed groups."""
     return min(3, 1 + row_count // 15) if separate_columns else 1
+
+
+def rank_depth(row_count: int, columns: int) -> int:
+    """Rows per column, reserving one line for an empty table."""
+    return max(1, (row_count + columns - 1) // columns)
+
+
+def mask_corners(image: pixie.Image, radius: float, inset: int = 0) -> None:
+    """Clip a fresh image in place, leaving the inset transparent."""
+    width = image.width - 2 * inset
+    height = image.height - 2 * inset
+    r = min(radius, width / 2, height / 2)
+    mask = pixie.Mask(image.width, image.height)
+    path = pixie.Path()
+    path.rounded_rect(inset, inset, width, height, r, r, r, r)
+    mask.fill_path(path)
+    image.mask_draw(mask)
 
 
 class Renderer(abc.ABC):
@@ -58,21 +76,23 @@ class RoundedRenderer(Renderer):
 
     corner_radius = 96
     padding = 32
+    # Misc draws in final canvas coordinates to preserve Pixie's text rasterization.
+    includes_padding = False
 
     @abc.abstractmethod
     def _render_content(self) -> pixie.Image:
-        """Return a fresh, unpadded image that can be masked in place."""
+        """Return a fresh image that can be masked in place."""
         ...
 
+    @final
     def render(self) -> pixie.Image:
         content = self._render_content()
-        width, height = content.width, content.height
-        r = min(self.corner_radius, width / 2, height / 2)
-        mask = pixie.Mask(width, height)
-        path = pixie.Path()
-        path.rounded_rect(0, 0, width, height, r, r, r, r)
-        mask.fill_path(path)
-        content.mask_draw(mask)
+        inset = self.padding if self.includes_padding else 0
+        width = content.width - 2 * inset
+        height = content.height - 2 * inset
+        mask_corners(content, self.corner_radius, inset)
+        if self.includes_padding:
+            return content
 
         # A new Pixie image starts transparent. Keep the margin clear on any chat background.
         pad = self.padding

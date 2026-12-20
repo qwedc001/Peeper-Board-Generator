@@ -1,4 +1,3 @@
-import math
 from dataclasses import dataclass
 
 import pixie
@@ -21,11 +20,13 @@ from easy_pixie import (
 
 from peeper.config import Config
 from peeper.models.verdict import ALIAS_MAP
+from peeper.views import base
 from peeper.views.base import (
     RenderableSection,
     Renderer,
-    rank_columns,
 )
+from peeper.views.canvas import Canvas
+from peeper.views.footer import Footer, FooterContent
 
 _CONTENT_WIDTH = 1248
 _RANK_TILE_BASE_WIDTH = 360
@@ -37,9 +38,9 @@ _ELLIPSIS_SEGMENT_TARGET = 96
 _ELLIPSIS_SEGMENT_GAP = 18
 _HISTOGRAM_TILE_BASE_HEIGHT = 22
 _HISTOGRAM_TILE_STRETCH_HEIGHT = 198
-_TOP_PADDING = 136
-_BOTTOM_PADDING = 190
-_SIDE_PADDING = 96
+_TOP_PADDING = 168
+_BOTTOM_PADDING = 158
+_SIDE_PADDING = 128
 _COLUMN_PADDING = 32
 _SECTION_PADDING = 108
 
@@ -176,13 +177,12 @@ class _TitleSection(RenderableSection):
         )
 
     def render(self, img: pixie.Image, x: int, y: int) -> int:
-        draw_img(img, self.img_logo, Loc(108, 160, 140, 140))
-
-        current_x, current_y = x, y
-        current_y = draw_text(img, self.str_title, 260, current_y)
-        current_y = draw_text(img, self.str_subtitle, current_x, current_y)
-
-        return current_y
+        # Compensate for the transparent inset in the logo artwork.
+        logo = Loc(x - 20, y - 8, 140, 140)
+        draw_img(img, self.img_logo, logo)
+        title_x = logo.x + logo.width + 12
+        subtitle_y = draw_text(img, self.str_title, title_x, y)
+        return draw_text(img, self.str_subtitle, x, subtitle_y)
 
     def get_height(self):
         return calculate_height([self.str_title, self.str_subtitle])
@@ -385,7 +385,9 @@ class _RankSection(RenderableSection):
         self._tiles_cache = {}
 
     def get_columns(self):
-        return rank_columns(len(self.section_render_materials), self._separate_columns)
+        return base.rank_columns(
+            len(self.section_render_materials), self._separate_columns
+        )
 
     def render(self, img: pixie.Image, x: int, y: int) -> int:
         current_x, current_y = x, y
@@ -402,7 +404,9 @@ class _RankSection(RenderableSection):
         if self.str_hint:
             current_y = draw_text(img, self.str_hint, current_x, current_y)
 
-        column_count = math.ceil(len(self.section_render_materials) / self.get_columns())
+        column_count = base.rank_depth(
+            len(self.section_render_materials), self.get_columns()
+        )
         start_x, max_y, start_y = current_x, current_y, current_y
         for idx, item in enumerate(self.section_render_materials):
             current_x = start_x
@@ -437,7 +441,9 @@ class _RankSection(RenderableSection):
         height = calculate_height([self.str_header, self.str_title, self.str_tops, self.str_hint])
         if self.str_tops:
             height -= 102 if self.str_hint else 86
-        column_count = math.ceil(len(self.section_render_materials) / self.get_columns())
+        column_count = base.rank_depth(
+            len(self.section_render_materials), self.get_columns()
+        )
         column_split = [self.section_render_materials[i:i + column_count]
                         for i in range(0, len(self.section_render_materials), column_count)]
         height += max(calculate_height([item['str_value'] for item in column]) +
@@ -640,3 +646,50 @@ class _HourlyDistributionSection(RenderableSection):
     def get_height(self):
         return (calculate_height([self.str_header, self.str_hint]) +
                 self.section_histogram.get_height() + 40)
+
+
+@dataclass(frozen=True)
+class BoardFooterLayout:
+    gradient_name: str
+
+    def __call__(self, content: FooterContent) -> Footer:
+        ink = (0, 0, 0, 208)
+        title = StyledString("Tips:", "H", 36, padding_bottom=64, font_color=ink)
+        offset = calculate_width(title) + 12
+        # Misc wraps tips to the first column even on a wide board.
+        tip = StyledString(
+            content.tip, "M", 28, line_multiplier=1.32,
+            max_width=_CONTENT_WIDTH - _SIDE_PADDING - offset - 48,
+            padding_bottom=64, font_color=ink,
+        ) if content.tip else None
+        generator = StyledString(content.generator, "H", 36, font_color=ink)
+        version = StyledString(
+            content.version, "B", 20, font_color=ink, padding_bottom=24
+        )
+        details = StyledString(
+            f"{content.time}.\nFrom {content.source}.\n{self.gradient_name}.",
+            "B", 20, line_multiplier=1.32, font_color=(0, 0, 0, 136),
+        )
+        watermark = StyledString(
+            content.copyright, "H", 16, font_color=(0, 0, 0, 72)
+        )
+        height = calculate_height([generator, details])
+        if tip:
+            height += calculate_height(tip)
+
+        def paint(canvas: Canvas, x: int, y: int) -> None:
+            img = canvas.image
+            if tip:
+                draw_text(img, title, x, y)
+                y = draw_text(img, tip, x + offset, y + 8)
+            draw_text(img, generator, x, y)
+            version_x = x + calculate_width(generator) + 12
+            y = draw_text(img, version, version_x, y + 16)
+            draw_text(img, details, x, y)
+            draw_text(
+                img, watermark,
+                img.width - _SIDE_PADDING - calculate_width(watermark),
+                img.height - _BOTTOM_PADDING - calculate_height(watermark) - 32,
+            )
+
+        return Footer(height, paint)

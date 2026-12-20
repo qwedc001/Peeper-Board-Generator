@@ -7,7 +7,13 @@ from datetime import date, datetime
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import StyledString
+from easy_pixie import (
+    GradientColor,
+    StyledString,
+    calculate_height,
+    calculate_width,
+    draw_text,
+)
 
 from peeper import aio, generate_user_card, render_daily
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
@@ -16,8 +22,10 @@ from peeper.models import SubmissionData, UserCardInfo, UserCardSection, UserDat
 from peeper.registry import THEMES as REGISTERED_THEMES
 from peeper.registry import get_view
 from peeper.statistics.board import build_board
+from peeper.views import base
 from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
+from peeper.views.footer import Footer
 from peeper.views.misc.sections import _RankSection
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board, profile
@@ -81,6 +89,7 @@ class FrameTests(OfflineHydro):
                     self.assertEqual(
                         renderer.__module__, f"peeper.views.{theme}.{module}"
                     )
+                    self.assertIs(renderer.render, base.RoundedRenderer.render)
                     self.assertEqual(renderer.corner_radius, radius)
                 for mode in ("now", "full", "rank"):
                     image = render_daily(
@@ -96,10 +105,142 @@ class FrameTests(OfflineHydro):
                 self.check_frame(views["user"](self.config, info).render(), radius)
 
 
+class MiscLayoutTests(OfflineHydro):
+    """Layout landmarks measured on master (436771d), in final PNG coordinates."""
+
+    def test_original_board_geometry_and_attribution(self):
+        data = long_board(0)
+        data.snapshot_at = datetime(2026, 12, 21, 0, 5, 12)
+        gradient = GradientColor(["#00c6ff", "#0072ff"], [0.0, 1.0], "Ocean")
+        with (
+            patch("peeper.views.misc.board.pick_gradient_color", return_value=gradient),
+            patch(
+                "peeper.views.footer.rand_tips", return_value="一条测试提示"
+            ) as choose,
+            patch("peeper.views.misc.sections.draw_text", wraps=draw_text) as text,
+        ):
+            image = render_daily(
+                data, self.config, target=date.today(), mode="rank", theme="misc"
+            )
+        choose.assert_called_once_with(self.config)
+        self.assertEqual((image.width, image.height), (1312, 1211))
+        marks = [
+            (t.content, x, y)
+            for _, t, x, y in (call.args for call in text.call_args_list)
+        ]
+        self.assertEqual(marks[0], ("当前题数排名", 260, 168))
+        self.assertEqual(marks[1][1:], (128, 307))
+        self.assertEqual(
+            marks[-6:-2],
+            [
+                ("Tips:", 128, 728),
+                ("一条测试提示", 233, 736),
+                ("Peeper Board Generator", 128, 848),
+                (VERSION_INFO, 619, 864),
+            ],
+        )
+        source = self.config.get_config()["board_name"]
+        self.assertEqual(
+            marks[-2],
+            (f"Data cutoff 2026/12/21 00:05:12.\nFrom {source}.\nOcean.", 128, 914),
+        )
+        self.assertEqual(marks[-1][0], IMAGE_COPYRIGHT)
+        watermark = text.call_args_list[-1].args[1]
+        self.assertEqual(marks[-1][1] + calculate_width(watermark), image.width - 128)
+        self.assertEqual(marks[-1][2] + calculate_height(watermark), image.height - 190)
+
+    def test_original_card_source_and_spacing(self):
+        for source in ("", "TEST", "数据来源" * 28):
+            with (
+                self.subTest(source=source),
+                patch("peeper.views.misc.user_card.draw_text", wraps=draw_text) as text,
+                patch("peeper.views.footer.rand_tips") as choose,
+            ):
+                info = UserCardInfo("Hydro", "Alice", data_source=source)
+                image = get_view("misc", "user")(self.config, info).render()
+                choose.assert_not_called()
+                stamp = text.call_args_list[-2 if source else -1].args
+                self.assertEqual(stamp[2:4], (160, 530))
+                self.assertTrue(stamp[1].content.startswith("Generated at "))
+                self.assertTrue(
+                    stamp[1].content.endswith(
+                        f" · Peeper Board Generator {VERSION_INFO}."
+                    )
+                )
+                if source:
+                    _, label, x, y = text.call_args_list[-1].args
+                    self.assertEqual(
+                        (label.content, x, y), ("Data from " + source, 160, 583)
+                    )
+                    self.assertEqual(image.height, y + calculate_height(label) + 192)
+                else:
+                    self.assertEqual((image.width, image.height), (1536, 763))
+
+    def test_misc_optional_tip_and_long_tip(self):
+        for tip in ("", "换行测试" * 40):
+            with (
+                self.subTest(tip=tip),
+                patch("peeper.views.misc.sections.draw_text", wraps=draw_text) as text,
+                patch(
+                    "peeper.views.footer.rand_tips",
+                    return_value=tip,
+                    side_effect=None if tip else FileNotFoundError,
+                ),
+            ):
+                image = render_daily(
+                    long_board(0),
+                    self.config,
+                    target=date.today(),
+                    mode="rank",
+                    theme="misc",
+                )
+                labels = [call.args[1].content for call in text.call_args_list]
+                self.assertEqual(labels.count(IMAGE_COPYRIGHT), 1)
+                self.assertEqual("Tips:" in labels, bool(tip))
+                self.assertTrue(
+                    any(value.startswith("Generated at") for value in labels)
+                )
+                if tip:
+                    self.assertIn(tip, labels)
+                    self.assertGreater(image.height, 1211)
+                else:
+                    self.assertLess(image.height, 1211)
+
+
 class FooterTests(OfflineHydro):
+    def test_shared_footer_entry_points(self):
+        for theme, views in REGISTERED_THEMES.items():
+            for kind in ("daily", "rank", "user"):
+                with (
+                    self.subTest(theme=theme, kind=kind),
+                    patch.object(Footer, "board", wraps=Footer.board) as board,
+                    patch.object(Footer, "card", wraps=Footer.card) as card,
+                    patch.object(
+                        Footer, "draw", autospec=True, side_effect=Footer.draw
+                    ) as draw,
+                ):
+                    if kind == "user":
+                        views[kind](
+                            self.config, UserCardInfo("Hydro", "Alice")
+                        ).render()
+                        card.assert_called_once()
+                        board.assert_not_called()
+                    else:
+                        render_daily(
+                            long_board(1),
+                            self.config,
+                            target=date.today(),
+                            mode="now" if kind == "daily" else "rank",
+                            theme=theme,
+                        )
+                        board.assert_called_once()
+                        card.assert_not_called()
+                    draw.assert_called_once()
+                    self.assertIs(type(draw.call_args.args[0]), Footer)
+
     def test_tip_wrap_credit_and_time_source(self):
         tip = "接下来请检查每一行的显示范围" * 8 + "\n最后一行"
-        for theme in REGISTERED_THEMES:
+        for theme in REGISTERED_THEMES.keys() - {"misc"}:
             for mode in ("full", "rank", "now"):
                 data = long_board(30)
                 if mode == "full":
@@ -136,7 +277,7 @@ class FooterTests(OfflineHydro):
 
     def test_all_registered_cards_wrap_long_sources_and_credit_once(self):
         source = "数据来源" * 28
-        for theme in REGISTERED_THEMES:
+        for theme in REGISTERED_THEMES.keys() - {"misc"}:
             with self.subTest(theme=theme), capture_text(self) as drawn:
                 info = UserCardInfo("Hydro", "Alice", data_source=source)
                 get_view(theme, "user")(self.config, info).render()
@@ -151,7 +292,7 @@ class FooterTests(OfflineHydro):
 
     def test_no_tip_file_retains_credit(self):
         (self.root / "data/tips.json").unlink()
-        for theme in REGISTERED_THEMES:
+        for theme in REGISTERED_THEMES.keys() - {"misc"}:
             with self.subTest(theme=theme), capture_text(self) as drawn:
                 render_daily(
                     long_board(1),
@@ -177,6 +318,22 @@ class ColumnTests(OfflineHydro):
             positions, sorted(positions, key=lambda item: (item[1], item[2]))
         )
         self.assertEqual(len({(x, y) for _, x, y in positions}), len(names))
+
+    def test_shared_column_calculations(self):
+        for theme in REGISTERED_THEMES:
+            with (
+                self.subTest(theme=theme),
+                patch.object(
+                    base, "rank_columns", wraps=base.rank_columns
+                ) as columns,
+                patch.object(base, "rank_depth", wraps=base.rank_depth) as depth,
+            ):
+                render_daily(
+                    long_board(15), self.config, target=date.today(),
+                    mode="rank", theme=theme, limit=15, separate_columns=True,
+                )
+                columns.assert_any_call(15, True)
+                depth.assert_any_call(15, 2)
 
     def test_misc_and_all_themes_at_column_boundaries(self):
         for count, columns in [
@@ -368,11 +525,39 @@ class CardTests(OfflineHydro):
                         self.assertIn(key, content)
                         self.assertIn(value, content)
 
+    def test_shared_remote_pictures(self):
+        for theme, views in REGISTERED_THEMES.items():
+            info = profile()
+            info.logo_url = "//preview.invalid/logo.png"
+            portrait, logo = avatar(), avatar()
+            with (
+                self.subTest(theme=theme),
+                patch(
+                    "peeper.views.card.download_image",
+                    side_effect=[portrait, logo],
+                ) as download,
+                patch.object(
+                    CardView, "prepare_picture", wraps=CardView.prepare_picture
+                ) as prepare,
+            ):
+                view = views["user"](self.config, info)
+                self.assertIsInstance(view, CardView)
+                view.render()
+                self.assertEqual(download.call_count, 2)
+                self.assertCountEqual(
+                    [id(call.args[0]) for call in prepare.call_args_list],
+                    [id(portrait), id(logo)],
+                )
+                for call in prepare.call_args_list:
+                    self.assertEqual(
+                        call.kwargs.get("crop", True), theme != "misc"
+                    )
+
     def test_failed_avatar_and_icon_use_fallback(self):
         info = profile()
         info.logo_url = "//preview.invalid/logo.png"
         logo = str(self.root / "data/logo.png")
-        for theme in THEMES:
+        for theme in REGISTERED_THEMES:
             with (
                 self.subTest(theme=theme),
                 patch("peeper.views.card.fetch_url", side_effect=TimeoutError) as get,

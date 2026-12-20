@@ -9,6 +9,7 @@ from easy_pixie import StyledString
 
 from peeper import aio, generate_full, generate_now
 from peeper.views.card import download_image
+from peeper.views.misc.sections import _TitleSection
 from peeper.views.misc.user_card import (
     UserCardGenerator,
     UserCardInfo,
@@ -25,6 +26,24 @@ class GenerateTest(OfflineHydro):
         decoded = pixie.read_image(path)
         self.assertEqual((decoded.width, decoded.height), (image.width, image.height))
         self.assertGreater(decoded.width * decoded.height, 0)
+
+    def test_misc_header_tracks_section_origin(self):
+        section = _TitleSection(
+            self.config, "#0072ff", str(self.root / "data/logo.png"),
+            "昨日卷王天梯榜", "YOUR Online Judge",
+        )
+        for x, y in [(128, 168), (96, 136)]:
+            with (
+                self.subTest(x=x, y=y),
+                patch("peeper.views.misc.sections.draw_img") as logo,
+                patch("peeper.views.misc.sections.draw_text") as text,
+            ):
+                section.render(pixie.Image(1200, 400), x, y)
+                loc = logo.call_args.args[2]
+                title, subtitle = text.call_args_list
+                self.assertEqual((loc.x, loc.y), (x - 20, y - 8))
+                self.assertEqual(title.args[2:4], (x + 132, y))
+                self.assertEqual(subtitle.args[2], x)
 
     def test_download_timeout_cleanup(self):
         with (

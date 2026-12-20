@@ -6,7 +6,7 @@ import pixie
 
 from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
 from .sections import (
     CORNER_RADIUS,
@@ -98,7 +98,7 @@ class GardenCard(CardView):
             if paragraphs:
                 details.append((section.title, paragraphs))
                 height += 114 + sum(48 * len(p) + 17 for p in paragraphs)
-        footer = Footer.card(self.info, BODY)
+        footer = Footer.card(self.info, CompactLayout(BODY, INK, FERN, RUST))
         c = Canvas(WIDTH, height + 32 + footer.height, PAPER)
         self._header(c)
         y = HEADER
@@ -142,5 +142,5 @@ class GardenCard(CardView):
                 y += 17
 
         c.line(LEFT, y + 32, RIGHT, y + 32, INK, 2)
-        footer.draw(c, LEFT, y + 32, INK, FERN, RUST)
+        footer.draw(c, LEFT, y + 32)
         return c.image
