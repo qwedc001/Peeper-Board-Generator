@@ -109,8 +109,8 @@ def _download_image(url: str) -> pixie.Image | None:
     temp_path = None
     try:
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
-            temp_file.write(fetch_url(url, method='get').content)
             temp_path = temp_file.name
+            temp_file.write(fetch_url(url, method='get').content)
         return pixie.read_image(temp_path)
     except Exception as e:
         logging.warning(f"加载图片失败 {url}: {e}")

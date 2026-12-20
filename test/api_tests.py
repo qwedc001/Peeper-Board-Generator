@@ -1,5 +1,8 @@
 import json
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import date, datetime
@@ -51,6 +54,30 @@ class TestAPI(unittest.TestCase):
                 events.append("closed")
 
         self.enterContext(patch.dict(HANDLERS, Demo=Demo))
+
+    def test_version_status(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copy(ROOT / "main.py", root)
+        shutil.copytree(ROOT / "peeper", root / "peeper", ignore=shutil.ignore_patterns("__pycache__"))
+        marker = root / "last_traceback.log"
+        for stale in (False, True):
+            with self.subTest(stale=stale):
+                if stale:
+                    marker.write_text("old error")
+                output = root / "version.txt"
+                result = subprocess.run(
+                    [sys.executable, "main.py", "--version", "--output", str(output)],
+                    cwd=root, capture_output=True, text=True, check=True,
+                )
+                self.assertEqual(output.read_text(), result.stdout.strip())
+                self.assertTrue(marker.exists())
+                self.assertEqual(marker.read_text(), "ok")
+
+    def test_invalid_render_date(self):
+        for target in ("2025-01-01", datetime(2025, 1, 1), None):
+            with self.subTest(target=target), self.assertRaises(PeeperError) as caught:
+                render_daily(self.daily, self.config, target=target)
+            self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
 
     def test_generated_images(self):
         for function, kwargs in [

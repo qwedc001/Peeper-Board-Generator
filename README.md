@@ -107,3 +107,15 @@ options:
 **Dev Team**: FJNU-[Floating-Ocean](https://github.com/Floating-Ocean)，QLU-[qwedc001](https://github.com/qwedc001)
 
 **贡献者**: QLU-[Euphria](https://github.com/Euphria)
+
+### 离线测试与真实 Hydro 验收
+
+运行 `uv run python -m unittest discover` 即可离线测试，无需 `config.json`。
+`test/offline_hydro.py` 在 HTTP 传输层返回预构造的登录、排名、提交和用户数据。
+模拟刷新使用固定种子的 2–15 毫秒延迟。测试仍执行真实的解析、加锁、缓存写入和 Pixie 绘图，并回读 PNG。
+并发测试检查每个刷新脚本的提交次数，不依赖执行顺序或耗时阈值。
+
+如需真实验收，使用专用测试站点并显式运行
+`PEEPER_LIVE_CONFIG=/path/to/config.json uv run python -m unittest test.live_hydro`。
+该命令使用第一个 Hydro 配置，在独立临时目录中运行，**会在远端提交 problemStat 和 rp 刷新任务**。
+若配置了 `test.user.uid`，还会验证该用户的 QQ 号解析和名片生成。

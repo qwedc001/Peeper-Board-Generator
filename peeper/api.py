@@ -16,9 +16,13 @@ from .statistics.board import build_board
 _render_lock = RLock()
 
 
-def get_daily(config: Config, target: date, *, cache_only: bool = False) -> DailyJson:
+def _validate_target(target: date) -> None:
     if type(target) is not date:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "target 应为 datetime.date")
+
+
+def get_daily(config: Config, target: date, *, cache_only: bool = False) -> DailyJson:
+    _validate_target(target)
     with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config) as handler:
         return handler.get_daily(target, cache_only=cache_only)
 
@@ -39,6 +43,7 @@ def render_daily(
     separate_columns: bool = True,
 ) -> pixie.Image:
     """Render an in-memory snapshot without creating a platform handler."""
+    _validate_target(target)
     return _generate(
         config,
         target,

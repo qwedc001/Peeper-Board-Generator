@@ -6,7 +6,7 @@ import unittest
 
 from lxml import etree
 
-from peeper.config import Config, Configs
+from peeper.config import Config
 from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.ranking import fetch_rankings
 from peeper.handlers.hydro.submission import fetch_submissions
@@ -20,128 +20,71 @@ from peeper.statistics.submission import (
     rank_by_verdict,
 )
 from peeper.utils import get_date_string, load_json, save_json
-
-config_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
-config = Configs(config_path).get_configs()[0] if os.path.exists(config_path) else None
-oj_url = config.get_config()["url"] if config else None
+from test.offline_hydro import OfflineHydro
 
 
-def ensure_session() -> None:
-    """Hydro 的提交/榜单接口都要求登录，这里按需建立 session 并放回 config。"""
-    if config.get_config().get("session") is None:
-        handler = HydroHandler(config)
-        handler.begin_session()
-        config.set_config("session", handler.config.get_config()["session"])
-        unittest.addModuleCleanup(handler.close)
-
-
-def load_submission_json() -> tuple[list[SubmissionData], list[SubmissionData]]:
-    yesterday_json = open("submission_result_yesterday.json", "r", encoding="utf-8")
-    today_json = open("submission_result_today.json", "r", encoding="utf-8")
-    yesterday_submissions = json.load(yesterday_json)
-    today_submissions = json.load(today_json)
-    yesterday_json.close()
-    today_json.close()
-    submissions = []
-    for submission in yesterday_submissions:
-        submissions.append(SubmissionData(UserData(submission['user']['name'], submission['user']['uid'],
-                                                   submission['user'].get('register_at', 0)),
-                                          submission['score'], submission['verdict'], submission['problem_id'],
-                                          submission['problem_name'], submission['at']))
-    yesterday_submissions = submissions
-    submissions = []
-    for submission in today_submissions:
-        submissions.append(SubmissionData(UserData(submission['user']['name'], submission['user']['uid'],
-                                                   submission['user'].get('register_at', 0)),
-                                          submission['score'], submission['verdict'], submission['problem_id'],
-                                          submission['problem_name'], submission['at']))
-    today_submissions = submissions
-    return yesterday_submissions, today_submissions
-
-
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class TestUtil(unittest.TestCase):
+class TestHydro(OfflineHydro):
+    def setUp(self):
+        super().setUp()
+        self.handler = self.enterContext(HydroHandler(self.config))
+        self.handler.begin_session()
+        self.config = self.handler.config
 
     def test_reload_rp(self):
-        req_type = "rp"
-        ensure_session()
-        HydroHandler(config).reload_all((req_type,))
+        self.handler.reload_all(("rp",))
+        self.assertEqual(self.scripts, ["rp"])
 
     def test_reload_problemStat(self):
-        req_type = "problemStat"
-        ensure_session()
-        HydroHandler(config).reload_all((req_type,))
+        self.handler.reload_all(("problemStat",))
+        self.assertEqual(self.scripts, ["problemStat"])
 
+    def test_fetch_submissions_yesterday(self):
+        rows = fetch_submissions(self.config, True)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(time.strftime("%Y-%m-%d", time.localtime(rows[0].at)), get_date_string(True))
 
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class TestSubmissionModule(unittest.TestCase):
+    def test_fetch_submissions_today(self):
+        rows = fetch_submissions(self.config, False)
+        self.assertEqual([row.score for row in rows], [0, 100, 100])
 
-    def test_0_fetch_submissions_yesterday(self):
-        ensure_session()
-        result = fetch_submissions(config, True)
-        with open("submission_result_yesterday.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
+    def test_get_first_ac(self):
+        self.assertEqual(get_first_ac(fetch_submissions(self.config, False)).user.name, "Alice")
 
-    def test_1_fetch_submissions_today(self):
-        ensure_session()
-        result = fetch_submissions(config, False)
-        with open("submission_result_today.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
+    def test_hourly_ac(self):
+        self.assertEqual(get_hourly_submissions(fetch_submissions(self.config, False))["0"], [2/3, 3])
 
-    def test_2_get_first_ac(self):
-        yesterday_submissions, today_submissions = load_submission_json()
-        result = {"yesterday": get_first_ac(yesterday_submissions), "today": get_first_ac(today_submissions)}
-        with open("first_ac.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
+    def test_popular_problem(self):
+        self.assertEqual(get_most_popular_problem(fetch_submissions(self.config, False)), ("A+B", 2))
 
-    def test_2_hourly_ac(self):
-        yesterday_submissions, today_submissions = load_submission_json()
-        result = {"yesterday": get_hourly_submissions(yesterday_submissions),
-                  "today": get_hourly_submissions(today_submissions)}
-        with open("hourly_ac.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
+    def test_classify_by_verdict(self):
+        result = classify_by_verdict(fetch_submissions(self.config, False))
+        self.assertEqual(result["verdicts"], {"Accepted": 2, "Wrong Answer": 1})
+        self.assertAlmostEqual(result["ac_rate"], 2/3)
 
-    def test_2_popular_problem(self):
-        yesterday_submissions, today_submissions = load_submission_json()
-        result = {"yesterday": get_most_popular_problem(yesterday_submissions),
-                  "today": get_most_popular_problem(today_submissions)}
-        with open("popular_problem.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
+    def test_rank_by_verdict(self):
+        result = rank_by_verdict(fetch_submissions(self.config, False))
+        self.assertEqual(set(result["Accepted"]), {"Alice", "Bob"})
+        self.assertEqual(result["Wrong Answer"]["Alice"][1], 1)
 
-    def test_2_classify_by_verdict(self):
-        yesterday_submissions, today_submissions = load_submission_json()
-        result = {"yesterday": classify_by_verdict(yesterday_submissions),
-                  "today": classify_by_verdict(today_submissions)}
-        with open("classify_by_verdict.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
-
-    def test_2_rank_by_verdict(self):
-        yesterday_submissions, today_submissions = load_submission_json()
-        result = {"yesterday": rank_by_verdict(yesterday_submissions),
-                  "today": rank_by_verdict(today_submissions)}
-        with open("rank_by_verdict.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(len(result) > 0)
-
-
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class TestUserModule(unittest.TestCase):
     def test_fetch_user(self):
-        # 在 config.json 中填入一个有 qq 号的用户来检验 infer_qq 模块是否正常
-        uid = config.get_config().get("test", {}).get("user", {}).get("uid")
-        if not uid:
-            self.skipTest("config.json 中未配置 test.user.uid，无法指定用于 infer_qq 检查的用户")
-        ensure_session()
-        result = fetch_user(config, uid)
-        with open("user.json", "w", encoding="utf-8") as f:
-            f.write(json.dumps(result, default=lambda o: o.__dict__, ensure_ascii=False, indent=4))
-        self.assertTrue(result.qq != "")
+        user = fetch_user(self.config, "2")
+        self.assertEqual((user.name, user.qq), ("Alice", "123456"))
+
+    def test_daily_json_save(self):
+        daily = DailyJson(fetch_submissions(self.config, False), fetch_rankings(self.config))
+        save_json(self.config, daily)
+        path = self.root / "data" / f"demo-{get_date_string(False)}.json"
+        self.assertEqual(len(json.loads(path.read_text())["submissions"]), 3)
+
+    def test_daily_json_load(self):
+        self.handler.save_daily("now")
+        daily = load_json(self.config, False)
+        self.assertEqual([r.user.name for r in daily.rankings], ["Alice", "Bob"])
+        self.assertEqual(len(daily.submissions), 3)
+
+    def test_login(self):
+        self.assertEqual(self.paths, ["/login"])
+        self.assertEqual(self.config.get_config()["session"].cookies["sid"], "mock")
 
 
 class TestDescriptionExtraction(unittest.TestCase):
@@ -166,35 +109,6 @@ class TestDescriptionExtraction(unittest.TestCase):
 
     def test_empty_description(self):
         self.assertEqual(self._extract(''), "")
-
-
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class TestStructure(unittest.TestCase):
-
-    def test_daily_json_save(self):
-        ensure_session()
-        submission_data = fetch_submissions(config, False)
-        ranking_data = fetch_rankings(config)
-        daily_json = DailyJson(submission_data, ranking_data)
-        save_json(config, daily_json)
-        # save_json/load_json 使用的文件名规则为 {id}-{date}.json
-        file_path = os.path.join(config.work_dir, config.get_config()["data"],
-                                 f'{config.get_config()["id"]}-{get_date_string(False)}.json')
-        self.assertTrue(os.path.exists(file_path))
-
-    def test_daily_json_load(self):
-        daily_json = load_json(config, False)
-        self.assertTrue(daily_json is not None)
-
-
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class TestLogin(unittest.TestCase):
-    def test_login(self):
-        handler = HydroHandler(config)
-        credentials = config.get_config()["credentials"]
-        session = handler.login(credentials)
-        self.addCleanup(session.close)
-        self.assertIsNotNone(session)
 
 
 class TestCalculateRankingNewUser(unittest.TestCase):

@@ -1,0 +1,119 @@
+"""Synthetic Hydro responses. No local config, credentials or network required."""
+
+import json
+import random
+import shutil
+import tempfile
+import time
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlsplit
+
+import requests
+
+from peeper.config import Config
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class OfflineHydro(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.root / "data").mkdir()
+        for name in ("logo.png", "tips.json"):
+            shutil.copy(ROOT / "data" / name, self.root / "data")
+        self.config = Config(
+            str(self.root),
+            {
+                "id": "demo",
+                "board_name": "Offline OJ",
+                "handler": "Hydro",
+                "url": "https://hydro.invalid/",
+                "credentials": {"uname": "fixture", "password": "fixture"},
+                "exclude_uid": [],
+                "exclude_reg_date": "2000-01-01",
+            },
+        )
+        self.scripts = []
+        self.paths = []
+        self.jitter = random.Random(185)
+        self.records = []
+        midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        for day in (midnight, midnight - timedelta(days=1)):
+            for uid, status in [(2, 2), (3, 1), (2, 1)]:
+                self.records.append(
+                    {
+                        "uid": uid,
+                        "pid": 1,
+                        "lang": "py",
+                        "judgeAt": day.isoformat(),
+                        "status": status,
+                        "score": 100 if status == 1 else 0,
+                    }
+                )
+
+        def send(session, request, **kwargs):
+            response = requests.Response()
+            response.status_code = 200
+            response.encoding = "utf-8"
+            response.url = request.url
+            response.request = request
+            body = self.respond(session, request)
+            if not isinstance(body, (str, bytes)):
+                body = json.dumps(body)
+            response._content = body if isinstance(body, bytes) else body.encode()
+            return response
+
+        self.enterContext(patch.object(requests.Session, "send", send))
+
+    def respond(self, session, request):
+        url = urlsplit(request.url)
+        self.assertEqual(url.hostname, "hydro.invalid")
+        path = url.path
+        self.paths.append(path)
+        if path == "/login":
+            session.cookies.update({"sid": "mock", "sid.sig": "mock"})
+            return {}
+        if path == "/favicon-96x96.png":
+            return (self.root / "data/logo.png").read_bytes()
+        self.assertEqual(request.headers.get("Cookie"), "sid=mock;sid.sig=mock;")
+        if path == "/manage/script":
+            script = json.loads(request.body)["id"]
+            self.scripts.append(script)
+            return {"rid": script}
+        if path in ("/record/rp", "/record/problemStat"):
+            # Simulate variable refresh latency without relying on timing for correctness.
+            time.sleep(self.jitter.uniform(0.002, 0.015))
+            return {"rdoc": {"status": 1}}
+        users = {
+            str(uid): {"_id": uid, "uname": name, "regat": "2021-01-01T00:00:00Z"}
+            for uid, name in [(2, "Alice"), (3, "Bob")]
+        }
+        if path == "/record":
+            return {
+                "rdocs": self.records if url.query.endswith("page=1") else [],
+                "udict": users,
+                "pdict": {"1": {"title": "A+B"}},
+            }
+        if path == "/ranking":
+            first = url.query == "page=1"
+            if request.headers.get("Accept") == "application/json":
+                return {"udocs": list(users.values()) if first else []}
+            if not first:
+                return '<div class="nothing-icon"></div>'
+            rows = "".join(
+                f'<tr><td class="col--rank">{rank}</td><td class="col--ac">{12 - rank}</td>'
+                f'<td class="col--user"><span><a class="user-profile-name" href="/user/{uid}">'
+                "</a></span></td></tr>"
+                for rank, uid in enumerate(users, 1)
+            )
+            return f'<table class="data-table"><tbody>{rows}</tbody></table>'
+        if path == "/user/2":
+            return (
+                '<div class="media__body profile-header__main"><h1>Alice</h1>'
+                "<p>解决了 11 道题目 RP: 123 No. 1</p></div>"
+                '<a data-tooltip="复制QQ号" data-copy="MTIzNDU2"></a>'
+            )
+        self.fail(f"Unexpected request: {request.url}")

@@ -11,28 +11,23 @@ from peeper.config import Config, Configs
 from peeper.statistics.board import build_board
 from peeper.utils import get_cache_fresh_time, rand_tips
 from peeper.views.misc.board import MiscBoardView
-
-config_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
-config = Configs(config_path).get_configs()[0] if os.path.exists(config_path) else None
-oj_url = config.get_config()["url"] if config else None
+from test.offline_hydro import OfflineHydro
 
 
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class TestSearch(unittest.TestCase):
+class TestSearch(OfflineHydro):
     def test_fuzzy(self):
-        res = generate_user_card(config, name="qwedc001")
-        print(res)
-        self.assertIsNotNone(res)
+        image = generate_user_card(self.config, name="Alic")
+        self.assertIn("/user/2", self.paths)
+        self.assertGreater(image.width, 0)
 
     def test_uid(self):
-        res = generate_user_card(config, uid="2")
-        print(res)
-        self.assertIsNotNone(res)
+        image = generate_user_card(self.config, uid="2")
+        self.assertIn("/user/2", self.paths)
+        self.assertGreater(image.height, 0)
 
     def test_rand_tips(self):
-        res = rand_tips(config)
-        print(res)
-        self.assertIsNotNone(res)
+        self.assertTrue(rand_tips(self.config))
+
 
 # 单个 configs json 内可以包含多个 OJ 的配置，这里放一份用于测试的最小样例
 MULTI_CONFIG_FIXTURE = [

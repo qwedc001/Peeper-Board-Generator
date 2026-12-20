@@ -1,51 +1,75 @@
+import asyncio
 import os
 import unittest
+from unittest.mock import patch
 
 import easy_pixie
 import pixie
 from easy_pixie import StyledString
 
-from peeper import generate_full, generate_now
-from peeper.config import Configs
+from peeper import aio, generate_full, generate_now
 from peeper.views.misc.user_card import (
     UserCardGenerator,
     UserCardInfo,
     UserCardSection,
+    _download_image,
     render_user_notice,
 )
-
-config_path = os.path.join(os.path.dirname(__file__), "..", "config.json")
-config = Configs(config_path).get_configs()[0] if os.path.exists(config_path) else None
-oj_url = config.get_config()["url"] if config else None
+from test.offline_hydro import OfflineHydro
 
 
-@unittest.skipUnless(config, "需要本地 Hydro config.json")
-class GenerateTest(unittest.TestCase):
+class GenerateTest(OfflineHydro):
+    def check_png(self, image, name):
+        path = str(self.root / name)
+        image.write_file(path)
+        decoded = pixie.read_image(path)
+        self.assertEqual((decoded.width, decoded.height), (image.width, image.height))
+        self.assertGreater(decoded.width * decoded.height, 0)
+
+    def test_download_timeout_cleanup(self):
+        with (
+            patch("tempfile.tempdir", str(self.root)),
+            patch("peeper.views.misc.user_card.fetch_url", side_effect=TimeoutError),
+            self.assertLogs(level="WARNING"),
+        ):
+            self.assertIsNone(_download_image("https://hydro.invalid/avatar"))
+        self.assertEqual(list(self.root.glob("*.png")), [])
+
+    def test_concurrent_refresh_and_render(self):
+        async def render():
+            return await asyncio.gather(
+                asyncio.to_thread(generate_now, self.config),
+                aio.generate_now(self.config, verdict="WA"),
+                aio.generate_rank(self.config),
+                asyncio.to_thread(generate_full, self.config),
+            )
+
+        images = asyncio.run(render())
+        self.assertEqual(self.scripts, ["problemStat", "rp"])
+        for index, image in enumerate(images):
+            self.check_png(image, f"concurrent-{index}.png")
+
     def test_load(self):
         styled_string = StyledString("Hello, world!", "B", 24)
-        print(styled_string.content)
-        print(styled_string.height)
-        print(styled_string.font)
-        print(styled_string.line_multiplier)
         self.assertIsNotNone(styled_string.font)
 
     def test_gen_full(self):
-        output_img = generate_full(config)
-        output_img.write_file("full.png")
+        output_img = generate_full(self.config)
+        self.check_png(output_img, "full.png")
         self.assertIsNotNone(output_img)
 
     def test_gen_now(self):
-        output_img = generate_now(config)
-        output_img.write_file("now.png")
+        output_img = generate_now(self.config)
+        self.check_png(output_img, "now.png")
         self.assertIsNotNone(output_img)
 
     def test_gen_verdict(self):
-        output_img = generate_now(config, verdict="Wrong Answer")
-        output_img.write_file("verdict_wa.png")
+        output_img = generate_now(self.config, verdict="Wrong Answer")
+        self.check_png(output_img, "verdict_wa.png")
         self.assertIsNotNone(output_img)
 
     def test_gen_user_card(self):
-        logo_path = os.path.join(config.work_dir, "data", "logo.png")
+        logo_path = os.path.join(self.config.work_dir, "data", "logo.png")
         card_info = UserCardInfo(
             platform_name="Hydro", handle="Mock User", rating="1234.56", rank="No. 1",
             data_source="FJNUACM Online Judge",
@@ -55,17 +79,17 @@ class GenerateTest(unittest.TestCase):
             sections=[UserCardSection("最近提交", ["Mock Problem · Accepted · 100 分 · 01-01 12:00"]),
                       UserCardSection("用户描述", ["Mock description."])]
         )
-        card_img = UserCardGenerator(config, card_info, logo_path).render()
-        card_img.write_file("user_card.png")
+        card_img = UserCardGenerator(self.config, card_info, logo_path).render()
+        self.check_png(card_img, "user_card.png")
         self.assertGreater(card_img.height, card_img.width)
         minimal_img = UserCardGenerator(
-            config, UserCardInfo(platform_name="Hydro", handle="Minimal"), logo_path
+            self.config, UserCardInfo(platform_name="Hydro", handle="Minimal"), logo_path
         ).render()
-        minimal_img.write_file("user_card_minimal.png")
+        self.check_png(minimal_img, "user_card_minimal.png")
         self.assertGreater(minimal_img.height, 0)
-        notice_img = render_user_notice(config, "Hydro", "用户不存在",
+        notice_img = render_user_notice(self.config, "Hydro", "用户不存在",
                                         "未找到 UID 为 999 的用户", logo_path)
-        notice_img.write_file("user_card_notice.png")
+        self.check_png(notice_img, "user_card_notice.png")
         self.assertGreater(notice_img.height, 0)
 
     def test_font(self):
@@ -87,7 +111,7 @@ class GenerateTest(unittest.TestCase):
             transform=pixie.translate(10, 10)
         )
 
-        output_img.write_file("test_font.png")
+        self.check_png(output_img, "test_font.png")
         self.assertIsNotNone(output_img)
 
 

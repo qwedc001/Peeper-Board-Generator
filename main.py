@@ -102,36 +102,35 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.verbose:
         logger.setLevel(logging.DEBUG)
-    if args.version:
-        version = f"Peeper-Board-Generator {VERSION_INFO}"
-        print(version)
-        if args.output:
-            with open(args.output, "w", encoding="utf-8") as f:
-                f.write(version)
-        sys.exit(0)
-
     try:
-        configs = Configs(args.config).get_configs()
-        if args.id:
-            configs = [config for config in configs if config.get_config()["id"] == args.id]
-            if not configs:
-                raise ValueError(f"未找到榜单 {args.id}")
-            configs = configs[:1]
-        elif args.output:
-            logging.warning("未指定榜单 id，output 参数无效")
-        suffix = "user" if args.query_uid or args.query_name else "output"
-        for config in configs:
-            board_id = config.get_config()["id"]
-            output = (args.output if args.id else None) or os.path.join(
-                work_dir, "data", f"{board_id}-{suffix}.png"
-            )
-            start = perf_counter()
-            image = generate(config, args)
-            image.write_file(output)
-            if args.performance_statistics:
-                with open(os.path.join(work_dir, "performance.log"), "a", encoding="utf-8") as log:
-                    log.write(f"[{board_id}] {perf_counter() - start:.3f}s\n")
-            logging.info("生成图片成功，路径为 %s", output)
+        if args.version:
+            version = f"Peeper-Board-Generator {VERSION_INFO}"
+            print(version)
+            if args.output:
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(version)
+        else:
+            configs = Configs(args.config).get_configs()
+            if args.id:
+                configs = [config for config in configs if config.get_config()["id"] == args.id]
+                if not configs:
+                    raise ValueError(f"未找到榜单 {args.id}")
+                configs = configs[:1]
+            elif args.output:
+                logging.warning("未指定榜单 id，output 参数无效")
+            suffix = "user" if args.query_uid or args.query_name else "output"
+            for config in configs:
+                board_id = config.get_config()["id"]
+                output = (args.output if args.id else None) or os.path.join(
+                    work_dir, "data", f"{board_id}-{suffix}.png"
+                )
+                start = perf_counter()
+                image = generate(config, args)
+                image.write_file(output)
+                if args.performance_statistics:
+                    with open(os.path.join(work_dir, "performance.log"), "a", encoding="utf-8") as log:
+                        log.write(f"[{board_id}] {perf_counter() - start:.3f}s\n")
+                logging.info("生成图片成功，路径为 %s", output)
         with open(os.path.join(work_dir, "last_traceback.log"), "w", encoding="utf-8") as f:
             f.write("ok")
     except Exception as e:
