@@ -1,24 +1,15 @@
 [
   {
     "handler": "Hydro",
+    "id": "demo",
+    "board_name": "Demo Online Judge",
+    "url": "https://hydro.example.org/",
     "credentials": {
-      "uname": "[Your-Hydro-Admin-UserName]",
-      "password": "[Your-Password]"
+      "uname": "YOUR_USERNAME",
+      "password": "YOUR_PASSWORD"
     },
     "exclude_uid": [],
-    "exclude_reg_date": "YYYY-MM-DD",
-    "show_unrated": true,
-    "data": "data",
-    "url": "[Your-OJ-Base-URL]",
-    "id": "[Identifier-With-No-Space]",
-    "board_name": "[Your-Board-Name]"
-  },
-  {
-    "handler": "Codeforces",
-    "credentials": {
-      "api": "[Your-Codeforces-API-Key]"
-    },
-    "id": "[Identifier-With-No-Space]",
-    "board_name": "[Your-Board-Name]"
+    "exclude_reg_date": "2000-01-01",
+    "show_unrated": true
   }
 ]

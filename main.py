@@ -1,35 +1,53 @@
+import argparse
 import logging
 import os
-import traceback
-
-from module.Hydro.entry import HydroHandler
-from module.config import Configs, Config
-from module.board.misc import MiscBoardGenerator
-from module.board.user_card import render_user_notice
-import argparse
-
-from module.constants import VERSION_INFO
-from module.utils import search_user_by_uid, fuzzy_search_user, format_date_string, get_site_icon_url
-from module.verdict import ALIAS_MAP
 import sys
+import traceback
+from contextlib import ExitStack, contextmanager
+from datetime import date
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from time import perf_counter
 
-sub_handlers = {
-    'Hydro': HydroHandler,
-    "Codeforces": "TODO"  # TODO: 1.3版本支持
-}
+from peeper import generate_full, generate_now, generate_rank, generate_user_card
+from peeper.config import Config, Configs
+from peeper.constants import VERSION_INFO
+from peeper.errors import PeeperError
+from peeper.models.verdict import ALIAS_MAP
+from peeper.utils import format_date_string
+from peeper.utils.lock import file_mutex
 
 work_dir = os.path.dirname(__file__)
+_YESTERDAY = object()
+
+
+@contextmanager
+def publication(path: Path):
+    # Pixie selects its encoder from the extension. Close the temporary file before reopening it.
+    with NamedTemporaryFile(dir=path.parent, suffix=path.suffix, delete=False) as stream:
+        tmp = Path(stream.name)
+    try:
+        yield tmp
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_status(directory, message):
+    with publication(directory / "last_traceback.log") as tmp:
+        tmp.write_text(message, encoding="utf-8")
 
 
 class DefaultHelpParser(argparse.ArgumentParser):
     def error(self, message):
-        sys.stderr.write('error: %s\n' % message)
+        sys.stderr.write(f"error: {message}\n")
+        write_status(self.directory, f"error: {message}\n")
         self.print_help()
         sys.exit(2)
 
 
 def parse_full_date(value: str) -> str:
-    """解析 --full 的可选日期参数，非法日期作为参数错误报出（const='' 原样保留）"""
+    """解析 --full 的可选日期参数，非法日期作为参数错误报出"""
     if not value:
         return value
     try:
@@ -38,142 +56,152 @@ def parse_full_date(value: str) -> str:
         raise argparse.ArgumentTypeError(f"日期格式应为 YYYY-MM-DD，得到 {value!r}")
 
 
-def generate(cur_config: Config, multi: bool = False, separate_cols: bool = True):
-    logging.info(f"正在生成 {cur_config.get_config()['board_name']} 榜单")
-    if not args.output or multi:
-        # 查询与榜单使用不同默认输出，避免互相覆盖
-        output_name = (f'{cur_config.get_config()["id"]}-user.png'
-                       if args.query_uid or args.query_name
-                       else f'{cur_config.get_config()["id"]}-output.png')
-        args.output = os.path.join(work_dir, "data", output_name)
-    handler = sub_handlers.get(cur_config.get_config()['handler'])(cur_config)
-
+def generate(config: Config, args: argparse.Namespace):
+    options = {"separate_columns": args.separate_cols}
     if args.full is not None:
-        # --full 后附加日期时直接使用缓存生成该日期的榜单，否则更新并生成昨日榜单
-        target_date = args.full or None
-        if target_date:
-            logging.info(f"正在生成往期榜单，指定日期 {target_date}")
-        else:
-            logging.info(f"正在生成昨日榜单")
-        if target_date is None:
-            handler.save_daily("full")
-        output_img = MiscBoardGenerator(cur_config, "full",
-                                        os.path.join(work_dir, "data", f'logo.png'),
-                                        separate_columns=separate_cols,
-                                        date_string=target_date).render()
-        output_img.write_file(args.output)
-        logging.info(f"生成图片成功，路径为{args.output}")
-
-    elif args.now:
-        logging.info("正在生成0点到现在时间的榜单")
-        handler.save_daily("now")
-        output_img = MiscBoardGenerator(cur_config, "now",
-                                        os.path.join(work_dir, "data", f'logo.png'),
-                                        verdict=args.verdict,
-                                        separate_columns=separate_cols).render()
-        output_img.write_file(args.output)
-        logging.info(f"生成图片成功，路径为{args.output}")
-
-    elif args.rank is not None:
-        rank_limit = max(5, min(100, args.rank))
-        logging.info(f"正在生成过题数榜单，上限 {args.rank} 人")
-        handler.save_daily("now")
-        output_img = MiscBoardGenerator(cur_config, "rank",
-                                        os.path.join(work_dir, "data", f'logo.png'),
-                                        separate_columns=separate_cols,
-                                        rank_limit=rank_limit).render()
-        output_img.write_file(args.output)
-        logging.info(f"生成图片成功，路径为{args.output}")
-
-    elif args.query_uid or args.query_name:
-        logging.info("正在查询指定用户信息")
-        handler.save_daily("now")
-        if args.query_uid:
-            result = search_user_by_uid(args.query_uid, handler)
-        else:
-            result = fuzzy_search_user(cur_config, args.query_name, handler)
-            if result is None:
-                result = render_user_notice(cur_config, cur_config.get_config()['handler'],
-                                            "用户不存在", f"未找到与 {args.query_name} 匹配的用户",
-                                            os.path.join(work_dir, "data", f'logo.png'),
-                                            data_source=cur_config.get_config()["board_name"],
-                                            logo_url=get_site_icon_url(cur_config))
-        result.write_file(args.output)
-        logging.info(f"生成图片成功，路径为{args.output}")
+        target = None if args.full is _YESTERDAY else date.fromisoformat(args.full)
+        return generate_full(config, target=target, **options)
+    if args.now:
+        return generate_now(config, verdict=args.verdict or "AC", **options)
+    if args.rank is not None:
+        return generate_rank(config, limit=args.rank, **options)
+    return generate_user_card(config, uid=args.query_uid, name=args.query_name)
 
 
-if __name__ == "__main__":
+def run(directory, request_parser):
     logger = logging.getLogger()
     logger.setLevel(logging.INFO)
 
     console_handler = logging.StreamHandler(sys.stderr)
     console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-    file_handler = logging.FileHandler(os.path.join(work_dir, "info.log"), encoding='utf-8')
+    file_handler = logging.FileHandler(directory / "info.log", encoding="utf-8")
     file_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
 
     logger.addHandler(console_handler)
     logger.addHandler(file_handler)
 
-    parser = DefaultHelpParser(description='Peeper-Board-Generator OJ榜单图片生成器')
+    parser = DefaultHelpParser(
+        description="Peeper-Board-Generator OJ榜单图片生成器", parents=[request_parser], allow_abbrev=False
+    )
+    parser.directory = directory
     required_para = parser.add_mutually_exclusive_group(required=True)
-    required_para.add_argument('--version', action="store_true", help='版本号信息')
-    required_para.add_argument('--full', nargs='?', const='', default=None, type=parse_full_date,
-                               help='生成昨日榜单，可附加日期 (YYYY-MM-DD) 以生成往期榜单')
-    required_para.add_argument('--now', action="store_true", help='生成从今日0点到当前时间的榜单')
-    required_para.add_argument('--rank', nargs='?', const=10, default=None, type=int,
-                               metavar='LIMIT', help='生成当前过题数榜单，可附加查询上限 (默认 10，最多 100)')
-    required_para.add_argument('--query_uid', type=str, help='根据 uid 查询指定用户的信息，生成用户名片图片')
-    required_para.add_argument('--query_name', type=str, help='根据用户名查询指定用户的信息，生成用户名片图片')
-    parser.add_argument('--output', type=str, help='指定生成图片的路径 (包含文件名)')
-    parser.add_argument('--verdict', type=str, help='指定榜单对应 verdict (使用简写)')
-    parser.add_argument('--id', type=str, help='生成指定 id 的榜单(留空则生成全部榜单)')
-    parser.add_argument('--separate_cols', action=argparse.BooleanOptionalAction, default=True,
-                        help='是否启用分栏特性 (可用 --no-separate_cols 关闭)')
-    parser.add_argument('--performance_statistics', action='store_true', help='性能测试')
-    parser.add_argument('--config', type=str, help='指定配置文件路径', default=os.path.join(os.path.dirname(__file__), "config.json"))
-    parser.add_argument('--verbose', action='store_true', help='显示更详细的日志')
+    required_para.add_argument("--version", action="store_true", help="版本号信息")
+    required_para.add_argument(
+        "--full",
+        nargs="?",
+        const=_YESTERDAY,
+        default=None,
+        type=parse_full_date,
+        help="生成昨日榜单，可附加日期 (YYYY-MM-DD) 以生成往期榜单",
+    )
+    required_para.add_argument("--now", action="store_true", help="生成从今日0点到当前时间的榜单")
+    required_para.add_argument(
+        "--rank",
+        nargs="?",
+        const=10,
+        default=None,
+        type=int,
+        metavar="LIMIT",
+        help="生成当前过题数榜单，可附加查询上限 (默认 10，最多 100)",
+    )
+    required_para.add_argument("--query_uid", type=str, help="根据 uid 查询指定用户的信息，生成用户名片图片")
+    required_para.add_argument(
+        "--query_name", type=str, help="根据用户名查询指定用户的信息，生成用户名片图片"
+    )
+    parser.add_argument("--output", type=str, help="指定生成图片的路径 (包含文件名)")
+    parser.add_argument("--verdict", choices=ALIAS_MAP, help="指定 --now 对应 verdict (使用简写)")
+    parser.add_argument("--id", type=str, help="生成指定 id 的榜单(省略则生成全部榜单)")
+    parser.add_argument(
+        "--separate_cols",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="是否启用分栏特性 (可用 --no-separate_cols 关闭)",
+    )
+    parser.add_argument("--performance_statistics", action="store_true", help="性能测试")
+    parser.add_argument(
+        "--config",
+        type=str,
+        help="指定配置文件路径",
+        default=os.path.join(os.path.dirname(__file__), "config.json"),
+    )
+    parser.add_argument("--verbose", action="store_true", help="显示更详细的日志")
 
-    statistics_file = open(os.path.join(work_dir, "performance.log"), 'w', encoding='utf-8')
+    args = parser.parse_args()
+    if args.request_dir and args.output is not None:
+        parser.error("--request-dir 与 --output 不能同时使用")
+    if args.full == "":
+        parser.error("--full 的日期不能为空，生成昨日榜单请省略日期")
+    if args.id is not None and not args.id.strip():
+        parser.error("--id 不能为空，生成全部榜单请省略 --id")
+    if args.verdict and not args.now:
+        parser.error("--verdict 仅支持 --now")
+    if args.verbose:
+        logger.setLevel(logging.DEBUG)
+    write_status(directory, "running")
     try:
-        args = parser.parse_args()
-
-        if args.verbose:
-            logger.setLevel(logging.DEBUG)
-
-        # 从指定路径加载配置
-        configs = Configs(args.config).get_configs()
-
-        if not args.performance_statistics:
-            statistics_file.close()
         if args.version:
-            print(f"Peeper-Board-Generator {VERSION_INFO}")
-            with open(args.output, "w", encoding='utf-8') as f:
-                f.write(f"Peeper-Board-Generator {VERSION_INFO}")
+            version = f"Peeper-Board-Generator {VERSION_INFO}"
+            print(version)
+            if args.output:
+                with publication(Path(args.output)) as tmp:
+                    tmp.write_text(version, encoding="utf-8")
         else:
-            if not args.verdict:
-                args.verdict = ALIAS_MAP["AC"]
+            configs = Configs(args.config).get_configs()
+            ids = [config.board_id for config in configs]
+            if not ids:
+                raise ValueError("配置必须包含有效的榜单 id")
+            if len(set(ids)) != len(ids):
+                raise ValueError("配置中的榜单 id 不能重复")
+            if args.id:
+                configs = [config for config in configs if config.board_id == args.id]
+                if not configs:
+                    raise ValueError(f"未找到榜单 {args.id}")
+            elif args.output:
+                logger.warning("未指定榜单 id，output 参数无效")
+            suffix = "user" if args.query_uid or args.query_name else "output"
+            outputs = []
+            for config in configs:
+                if args.id and args.output:
+                    output = Path(args.output)
+                else:
+                    folder = directory if args.request_dir else config.board_dir
+                    folder.mkdir(parents=True, exist_ok=True)
+                    output = folder / f"{config.board_id}-{suffix}.png"
+                    # Invalidate the entire managed batch before attempting the first board.
+                    output.unlink(missing_ok=True)
+                outputs.append(output)
+            for config, output in zip(configs, outputs, strict=True):
+                board_id = config.board_id
+                start = perf_counter()
+                with publication(output) as tmp:
+                    image = generate(config, args)
+                    image.write_file(str(tmp))
+                    if tmp.stat().st_size == 0:
+                        raise OSError("未生成图片")
+                if args.performance_statistics:
+                    with open(directory / "performance.log", "a", encoding="utf-8") as log:
+                        log.write(f"[{board_id}] {perf_counter() - start:.3f}s\n")
+                logger.info("生成图片成功，路径为 %s", output)
+        write_status(directory, "ok")
+    except Exception:
+        logger.exception("执行失败")
+        write_status(directory, traceback.format_exc())
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    # Establish ownership before parsing can write errors or logging opens shared files.
+    request_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    request_parser.add_argument("--request-dir", type=Path, help="独占新建目录，隔离本次图片和日志")
+    options, _ = request_parser.parse_known_args()
+    with ExitStack() as stack:
+        directory = Path(work_dir)
+        try:
+            if options.request_dir is None:
+                stack.enter_context(file_mutex(directory / "data/.locks/cli.lock", 0))
             else:
-                args.verdict = ALIAS_MAP[args.verdict]
-            if not args.id:
-                # 生成全部榜单
-                if args.output:
-                    logging.warning("未指定榜单 id，output 参数无效")
-                for config in configs:
-                    config.set_config('statistic_file', statistics_file)
-                    generate(config, multi=True, separate_cols=args.separate_cols)
-            else:
-                # 生成指定 id 的榜单
-                for config in configs:
-                    if config.get_config()['id'] == args.id:
-                        config.set_config('statistic_file', statistics_file)
-                        generate(config, separate_cols=args.separate_cols)
-                        break
-        with open(os.path.join(work_dir, "last_traceback.log"), "w", encoding='utf-8') as f:
-            f.write("ok")
-    except Exception as e:
-        logging.error(e, exc_info=True)
-        with open(os.path.join(work_dir, "last_traceback.log"), "w", encoding='utf-8') as f:
-            traceback.print_exc(file=f)
-    finally:
-        if statistics_file:
-            statistics_file.close()
+                directory = options.request_dir
+                directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+        except (OSError, PeeperError) as exc:
+            sys.exit(f"无法独占输出目录，请使用新的 --request-dir 路径。{exc}")
+        run(directory, request_parser)

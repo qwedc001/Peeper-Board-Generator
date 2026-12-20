@@ -2,36 +2,33 @@ import argparse
 import json
 import os
 import shutil
+import tempfile
 import unittest
 from datetime import datetime, timedelta
 
 from main import parse_full_date
-from module.Hydro.entry import HydroHandler
-from module.board.misc import MiscBoardGenerator
-from module.config import Config, Configs
-from module.utils import fuzzy_search_user, search_user_by_uid, rand_tips, get_cache_fresh_time
+from peeper import generate_user_card, get_daily
+from peeper.config import Config, Configs
+from peeper.statistics.board import build_board
+from peeper.utils import get_cache_fresh_time, rand_tips
+from peeper.views.misc.board import MiscBoardView
+from test.offline_hydro import OfflineHydro
 
-config = Configs(os.path.join(os.path.dirname(__file__), "..", "config.json")).get_configs()[0]
-oj_url = config.get_config()["url"]
 
-
-class TestSearch(unittest.TestCase):
+class TestSearch(OfflineHydro):
     def test_fuzzy(self):
-        handler = HydroHandler(config)
-        res = fuzzy_search_user(config, "qwedc001", handler)
-        print(res)
-        self.assertIsNotNone(res)
+        image = generate_user_card(self.config, name="Alic")
+        self.assertIn("/user/2", self.paths)
+        self.assertGreater(image.width, 0)
 
     def test_uid(self):
-        handler = HydroHandler(config)
-        res = search_user_by_uid("2", handler)
-        print(res)
-        self.assertIsNotNone(res)
+        image = generate_user_card(self.config, uid="2")
+        self.assertIn("/user/2", self.paths)
+        self.assertGreater(image.height, 0)
 
     def test_rand_tips(self):
-        res = rand_tips(config)
-        print(res)
-        self.assertIsNotNone(res)
+        self.assertTrue(rand_tips(self.config))
+
 
 # 单个 configs json 内可以包含多个 OJ 的配置，这里放一份用于测试的最小样例
 MULTI_CONFIG_FIXTURE = [
@@ -56,11 +53,9 @@ class TestCLI(unittest.TestCase):
     # 对于群聊机器人的 configs 结构： configs 本身的 json 名称可以为群聊id，每个id里可以访问多个OJ
     def test_multiple_configs(self):
         filenames = ['test1.json', 'test2.json']
-        data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-        os.makedirs(data_dir, exist_ok=True)
+        data_dir = self.enterContext(tempfile.TemporaryDirectory())
         for file in filenames:
             config_path = os.path.join(data_dir, file)
-            # data/ 下的文件不入库，因此在测试内生成样例，保证用例可以独立运行
             with open(config_path, "w", encoding="utf-8") as fixture:
                 json.dump(MULTI_CONFIG_FIXTURE, fixture, ensure_ascii=False, indent=2)
             configs = Configs(config_path).get_configs()
@@ -77,16 +72,10 @@ class TestCacheFreshTime(unittest.TestCase):
     MIDNIGHT = datetime(2026, 7, 26)  # 该日结束的时刻，新鲜窗口的中心
 
     def setUp(self):
-        # 与其余用例保持一致，scratch 文件放在不入库的 data/ 下
-        data_dir = os.path.join(os.path.dirname(__file__), "..", "data")
-        self.temp_dir = os.path.join(data_dir, "cache-fresh-test")
-        os.makedirs(self.temp_dir, exist_ok=True)
+        self.temp_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.file_path = os.path.join(self.temp_dir, f"some-board-{self.CACHE_DATE}.json")
         with open(self.file_path, "w", encoding="utf-8") as f:
             f.write("{}")
-
-    def tearDown(self):
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def _set_mtime(self, moment: datetime):
         os.utime(self.file_path, (moment.timestamp(), moment.timestamp()))
@@ -131,8 +120,11 @@ class TestStaleRankingFallback(unittest.TestCase):
     BOARD_ID = "cache-fallback-test"
 
     def setUp(self):
-        work_dir = os.path.join(os.path.dirname(__file__), "..")
+        work_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.data_dir = os.path.join(work_dir, "data")
+        os.mkdir(self.data_dir)
+        for name in ("tips.json", "logo.png"):
+            shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", name), self.data_dir)
         self.target_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.TARGET_DATE}.json")
         self.next_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.NEXT_DATE}.json")
         self.config = Config(work_dir, {
@@ -145,11 +137,6 @@ class TestStaleRankingFallback(unittest.TestCase):
         self._write_daily(self.next_path, {"alice": 7, "bob": 3, "carol": 1})
         rewritten = datetime(2026, 8, 1, 0, 2)  # 别的日子的 0 点附近 => 不新鲜
         os.utime(self.target_path, (rewritten.timestamp(), rewritten.timestamp()))
-
-    def tearDown(self):
-        for path in (self.target_path, self.next_path):
-            if os.path.exists(path):
-                os.remove(path)
 
     @staticmethod
     def _write_daily(path: str, accepted: dict[str, int]):
@@ -172,9 +159,10 @@ class TestStaleRankingFallback(unittest.TestCase):
                 return section
 
     def test_falls_back_to_next_day_cache(self):
-        generator = MiscBoardGenerator(self.config, "full",
-                                       os.path.join(self.data_dir, "logo.png"),
-                                       date_string=self.TARGET_DATE)
+        target = datetime.fromisoformat(self.TARGET_DATE).date()
+        daily = get_daily(self.config, target, cache_only=True)
+        model = build_board(daily, target, "full", "Accepted", 10, False)
+        generator = MiscBoardView(self.config, model, os.path.join(self.data_dir, "logo.png"))
         self.assertIsNone(generator._cache_fresh_time)
         section = self._rank_section(generator)
         self.assertEqual([item["str_uname"].content for item in section.section_render_materials],

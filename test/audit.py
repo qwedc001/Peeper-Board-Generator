@@ -1,0 +1,29 @@
+"""Run the default suite with no external connections or silent skips."""
+
+import socket
+import sys
+import unittest
+
+blocked_events = set()
+
+
+def forbid_network(event, args):
+    if event in {"socket.getaddrinfo", "socket.gethostbyname"} or (
+        event in {"socket.connect", "socket.sendto"}
+        and args[0].family in (socket.AF_INET, socket.AF_INET6)
+    ):
+        blocked_events.add(event)
+        raise AssertionError(f"Unexpected network operation in offline tests: {event}")
+
+
+# Spawned multiprocessing workers also import this module as __mp_main__.
+if __name__ in {"__main__", "__mp_main__"}:
+    sys.addaudithook(forbid_network)
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.discover(".")
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    if blocked_events:
+        sys.exit(f"Blocked network attempts during offline audit: {sorted(blocked_events)}")
+    if not result.testsRun or not result.wasSuccessful() or result.skipped:
+        sys.exit("Offline audit requires a non-empty suite with no failures or skips.")
