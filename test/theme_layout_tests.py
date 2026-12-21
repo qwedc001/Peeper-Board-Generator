@@ -27,8 +27,12 @@ from peeper.views.fonts import (
     SOURCE_HAN_SERIF_CN,
     FontFamily,
 )
-from peeper.views.footer import CompactLayout, Footer
-from peeper.views.misc.sections import _RankSection, _SimpleTextSection
+from peeper.views.footer import CompactLayout, Footer, FooterContent
+from peeper.views.misc.sections import (
+    _RankSection,
+    _SimpleTextSection,
+    _SubmitDetailSection,
+)
 from peeper.views.misc.user_card import _MetricsSection, _RatingSection
 from peeper.views.typography import Line, draw_text
 from test.offline_hydro import OfflineHydro
@@ -186,16 +190,19 @@ class MiscLayoutTests(OfflineHydro):
                 data, self.config, target=date.today(), mode="rank", theme="misc"
             )
         choose.assert_called_once_with(self.config)
-        self.assertEqual((image.width, image.height), (1312, 1032))
+        self.assertEqual((image.width, image.height), (1312, 1211))
         marks = [
             (t.content, x, y)
             for _, t, x, y in (call.args for call in text.call_args_list)
         ]
         self.assertEqual(marks[0], ("当前题数排名", 260, 168))
         self.assertEqual(marks[1][1:], (128, 307))
-        self.assertIn(("Ocean", 128, 753), [row[:3] for row in drawn])
-        self.assertIn(("Tips:", 128, 802), [row[:3] for row in drawn])
-        self.assertIn(("一条测试提示", 240, 805), [row[:3] for row in drawn])
+        positions = {label: (x, y) for label, x, y, _ in drawn}
+        self.assertEqual(positions["Tips:"], (128, 765))
+        self.assertEqual(positions["一条测试提示"], (240, 768))
+        generator = positions[f"Peeper Board Generator {VERSION_INFO}"]
+        self.assertEqual(generator[1] - positions["Tips:"][1], 120)
+        self.assertEqual(positions["Ocean"], (image.width - 128, generator[1] + 100))
         self.assertIn("Data cutoff 2026/12/21 00:05:12", [row[0] for row in drawn])
         credit = next(row for row in drawn if row[0] == IMAGE_COPYRIGHT)
         self.assertEqual(credit[1], image.width - 128)
@@ -226,13 +233,62 @@ class MiscLayoutTests(OfflineHydro):
         first, second = section.section_render_materials
         self.assertEqual(first["str_uname"].lines[0].text, narrow)
         name, = second["str_uname"].lines
-        self.assertTrue(name.text.endswith("…"))
+        self.assertIn("…", name.text[1:-1])
         width = sum(second[key].lines[0].width for key in ("str_rank", "str_uname", "str_value"))
         self.assertLessEqual(width + 32 + 28 + 36, 1248 - 2 * 128)
         title = _SimpleTextSection(self.config, "最受欢迎的题目", wide).str_title
         self.assertEqual(len(title.lines), 2)
         self.assertTrue(title.lines[-1].text.endswith("…"))
         self.assertTrue(all(line.width <= 1024 for line in title.lines))
+
+    def test_long_usernames_preserve_distinct_suffixes(self):
+        prefix = "LiHua_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        rows = [
+            {"user": prefix + suffix, "rank": rank, "Accepted": 100 - rank}
+            for rank, suffix in enumerate(("01", "02"), 1)
+        ]
+        section = _RankSection(self.config, "训练", "过题", rows)
+        for row, suffix in zip(section.section_render_materials, ("01", "02"), strict=True):
+            line, = row["str_uname"].lines
+            self.assertTrue(line.text.startswith("LiHua_"))
+            self.assertTrue(line.text.endswith("_" + suffix))
+            self.assertEqual(line.text.count("…"), 1)
+            self.assertLessEqual(line.width + row["str_rank"].lines[0].width
+                                 + row["str_value"].lines[0].width, 896)
+
+    def test_submit_detail_height_matches_painted_end(self):
+        for verdicts in (None, {"Accepted": 9, "Wrong Answer": 3}):
+            for average in (-1, 75):
+                with self.subTest(verdicts=verdicts, average=average):
+                    section = _SubmitDetailSection(
+                        self.config, 12, 0.75, 5, verdicts, avg_score=average
+                    )
+                    end = section.render(pixie.Image(1312, 520), 128, 73)
+                    self.assertEqual(section.get_height(), end - 73)
+                    self.assertEqual(section.get_height(), 211 if verdicts else 158)
+
+    def test_palette_follows_wrapped_source_and_star_note_clears_tip(self):
+        source = "线上评测系统" * 15
+        layout = CompactLayout(
+            1056, "#111", "#555", "#123", stars=True, stars_with_tip=True, caption="Ocean"
+        )
+        for tip in ("", "测试" * 40):
+            with self.subTest(tip=tip), capture_text(self) as drawn:
+                footer = layout(FooterContent(source, "Generated at", tip))
+                footer.draw(Canvas(1312, footer.height), 128, 0)
+                star = next(row for row in drawn if row[0] == "* 不计入排名")
+                if tip:
+                    lines = [row for row in drawn if row[1] == 240]
+                    self.assertEqual("".join(row[0] for row in lines), tip)
+                    self.assertEqual(star[2], lines[0][2])
+                    self.assertLess(lines[0][1] + lines[0][3], star[1] - star[3])
+                else:
+                    self.assertNotIn("Tips:", [row[0] for row in drawn])
+                    self.assertGreater(drawn[1][2], star[2])
+                last_source, caption = drawn[-2:]
+                self.assertEqual(caption[0], "Ocean")
+                self.assertEqual(caption[2] - last_source[2], 34)
+                self.assertEqual(caption[3], DEFAULT.layout("Ocean", "M", 20).width)
 
     def test_misc_card_numbers_keep_digits_and_shared_size(self):
         digits = "1234567890" * 2

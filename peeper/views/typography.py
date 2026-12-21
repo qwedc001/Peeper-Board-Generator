@@ -141,12 +141,38 @@ def _prefix(family, text, start, width, size, weight, suffix=""):
     return lo, best
 
 
-def wrap(family, text, width, size, weight, *, max_lines=None):
+def _middle_ellipsis(family, text, width, size, weight, prefix_length):
+    """Keep both ends of an identifier, giving the suffix the odd character."""
+    best = family.layout("…", weight, size)
+    if best.width > width:
+        return Line("", 0, ())
+    # The retained left half cannot exceed the measured prefix.
+    lo, hi = 0, min(len(text) - 1, 2 * prefix_length + 1)
+    while lo < hi:
+        count = (lo + hi + 1) // 2
+        left = count // 2
+        label = text[:left] + "…" + text[-(count - left) :]
+        trial = family.layout(label, weight, size)
+        if trial.width > width:
+            hi = count - 1
+        else:
+            lo, best = count, trial
+    return best
+
+
+def wrap(family, text, width, size, weight, *, max_lines=None, middle_ellipsis=False):
     """Keep Latin words intact where possible and split oversized tokens."""
     start = 0
     while start < len(text):
         if max_lines == 1:
-            yield fit(family, text[start:], weight, size, width)[0]
+            yield fit(
+                family,
+                text[start:],
+                weight,
+                size,
+                width,
+                middle_ellipsis=middle_ellipsis,
+            )[0]
             return
         if max_lines is not None:
             max_lines -= 1
@@ -168,7 +194,17 @@ def wrap(family, text, width, size, weight, *, max_lines=None):
         start = end
 
 
-def fit(family, text, weight, size, width, *, number=False, min_size=1):
+def fit(
+    family,
+    text,
+    weight,
+    size,
+    width,
+    *,
+    number=False,
+    min_size=1,
+    middle_ellipsis=False,
+):
     if width is None:
         return family.layout(text, weight, size), size
     if number:
@@ -183,6 +219,8 @@ def fit(family, text, weight, size, width, *, number=False, min_size=1):
     end, line = _prefix(family, text, 0, width, size, weight)
     if end == len(text):
         return line, size
+    if middle_ellipsis:
+        return _middle_ellipsis(family, text, width, size, weight, end), size
     _, line = _prefix(family, text, 0, width, size, weight, "…")
     return (line if line.width <= width else Line("", 0, ())), size
 
@@ -209,6 +247,7 @@ def block(
     font_color=(0, 0, 0, 255),
     max_width=1024,
     max_lines=None,
+    middle_ellipsis=False,
     min_size=None,
     line_multiplier=1.0,
     padding_bottom=0,
@@ -225,7 +264,15 @@ def block(
     for paragraph in text.split("\n"):
         if paragraph:
             rows.extend(
-                wrap(family, paragraph, max_width, size, weight, max_lines=max_lines)
+                wrap(
+                    family,
+                    paragraph,
+                    max_width,
+                    size,
+                    weight,
+                    max_lines=max_lines,
+                    middle_ellipsis=middle_ellipsis,
+                )
             )
         else:
             rows.append(Line("", 0, ()))

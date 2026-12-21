@@ -20,7 +20,7 @@ from peeper.views.base import (
     RoundedRenderer,
 )
 from peeper.views.canvas import Canvas
-from peeper.views.footer import CompactLayout, Footer
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing
 
 from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 from .sections import (
@@ -93,7 +93,9 @@ class MiscBoardView(RoundedRenderer):
             config, self._cache_fresh_time,
             CompactLayout(
                 span, FOOTER_INK, FOOTER_MUTED, FOOTER_ACCENT,
-                note=self._gradient_color.name,
+                caption=self._gradient_color.name,
+                spacing=FooterSpacing(top=40, tip_line=49, after_tip=68, details=66, bottom=194),
+                stars_with_tip=True,
                 stars=any(
                     section.has_stars for section in self.section_content.section_bundle
                     if isinstance(section, _RankSection)

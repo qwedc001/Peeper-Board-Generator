@@ -299,7 +299,7 @@ class _RankSection(RenderableSection):
                 render_material.append({
                     'str_rank': rank,
                     'str_uname': DEFAULT.styled(
-                        str(entry.user), 'B', 36, max_width=name_width, max_lines=1,
+                        str(entry.user), 'B', 36, max_width=name_width, max_lines=1, middle_ellipsis=True,
                         font_color=color
                     ),
                     'str_value': value,
@@ -535,7 +535,8 @@ class _SubmitDetailSection(RenderableSection):
         return current_y
 
     def get_height(self):
-        return calculate_height([self.str_total_header, self.str_total_val,
+        # The percentage suffix includes the gap before the verdict breakdown.
+        return calculate_height([self.str_prop_header, self.str_prop_val_suf,
                                  self.str_verdict_detail])
 
 

@@ -77,6 +77,15 @@ class Footer:
 
 
 @dataclass(frozen=True)
+class FooterSpacing:
+    top: int = 25
+    tip_line: int = 42
+    after_tip: int = 22
+    details: int = 53
+    bottom: int = 78
+
+
+@dataclass(frozen=True)
 class CompactLayout:
     width: int
     ink: str
@@ -85,25 +94,39 @@ class CompactLayout:
     note: str = ""
     stars: bool = False
     fonts: FontFamily = DEFAULT
+    spacing: FooterSpacing = FooterSpacing()
+    caption: str = ""
+    stars_with_tip: bool = False
 
     def __call__(self, content: FooterContent) -> Footer:
+        gap = self.spacing
         source = content.source or content.platform
-        lines = self.fonts.wrap_lines([content.tip], self.width - 112, 28)
+        inline = (
+            self.stars
+            and self.stars_with_tip
+            and not self.note
+            and bool(content.tip.strip())
+        )
+        note_height = 52 if self.note or (self.stars and not inline) else 0
+        tip_width = self.width - 112 - (220 if inline else 0)
+        lines = self.fonts.wrap_lines([content.tip], tip_width, 28)
         sources = (
             self.fonts.wrap_lines([f"From {source}"], self.width - 470, 24)
-            if source else []
+            if source
+            else []
         )
-        height = (
-            156 + (52 if self.note or self.stars else 0) + max(0, len(sources) - 1) * 34
-        )
-        if lines:
-            height += 42 * len(lines) + 22
+        tip_height = len(lines) * gap.tip_line + gap.after_tip if lines else 0
+        generator_y = gap.top + note_height + tip_height
+        details_y = generator_y + gap.details
+        caption_y = details_y + max(1, len(sources)) * 34
+        last_y = caption_y if self.caption else caption_y - 34
+        height = last_y + gap.bottom
 
         def paint(c: Canvas, x: int, top: int) -> None:
             ink, muted, accent = self.ink, self.muted, self.accent
             right = c.image.width - x
-            y = top + 25
-            if self.note or self.stars:
+            y = top + gap.top
+            if self.note:
                 c.text(
                     x,
                     y,
@@ -112,19 +135,30 @@ class CompactLayout:
                     muted,
                     width=right - x - (220 if self.stars else 0),
                 )
-                if self.stars:
-                    c.text(right, y, "* 不计入排名", 27, muted, align="right")
-                y += 52
+            if self.stars:
+                c.text(right, y, "* 不计入排名", 27, muted, align="right")
+            y += note_height
             if lines:
                 c.text(x, y - 3, "Tips:", 32, accent, "H")
                 for line in lines:
                     c.text(x + 112, y, line, 28, ink)
-                    y += 42
-                y += 22
+                    y += gap.tip_line
+            y = top + generator_y
             c.text(x, y, f"{content.generator} {content.version}", 32, ink, "B")
             c.text(right, y + 8, content.copyright, 23, muted, "B", align="right")
-            c.text(x, y + 53, content.time, 24, muted)
+            c.text(x, top + details_y, content.time, 24, muted)
             for i, line in enumerate(sources):
-                c.text(right, y + 53 + i * 34, line, 24, muted, align="right")
+                c.text(right, top + details_y + i * 34, line, 24, muted, align="right")
+
+            if self.caption:
+                c.text(
+                    right,
+                    top + caption_y,
+                    self.caption,
+                    20,
+                    muted,
+                    width=self.width,
+                    align="right",
+                )
 
         return Footer(height, paint)

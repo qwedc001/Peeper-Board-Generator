@@ -56,6 +56,16 @@ class TypographyTests(unittest.TestCase):
         self.assertLessEqual(line.width, 800)
         self.assertEqual(fit(DEFAULT, handle * 100, "H", 63, 800)[0].text, line.text)
 
+    def test_middle_ellipsis_respects_tiny_widths_and_full_fit(self):
+        text = "李华" * 12 + "_02"
+        full = DEFAULT.layout(text, "B", 36).width
+        dots = DEFAULT.layout("…", "B", 36).width
+        for width, expected in ((0, ""), (dots - 1, ""), (dots, "…"), (full, text)):
+            with self.subTest(width=width):
+                line, _ = fit(DEFAULT, text, "B", 36, width, middle_ellipsis=True)
+                self.assertEqual(line.text, expected)
+                self.assertLessEqual(line.width, width)
+
     def test_wrap_keeps_words_and_newlines(self):
         block = DEFAULT.styled(
             "继续挑战 Dynamic Programming 练习赛。\n\n李华", "M", 32, max_width=260
