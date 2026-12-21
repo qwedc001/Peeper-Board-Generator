@@ -25,15 +25,18 @@ from peeper.views.fonts import (
     RESOURCE_HAN_ROUNDED_CN,
     SARASA_UI_SC,
     SOURCE_HAN_SERIF_CN,
+    Font,
     FontFamily,
 )
 from peeper.views.footer import CompactLayout, Footer, FooterContent
+from peeper.views.garden import FONTS as GARDEN_FONTS
 from peeper.views.misc.sections import (
     _RankSection,
     _SimpleTextSection,
     _SubmitDetailSection,
 )
 from peeper.views.misc.user_card import _MetricsSection, _RatingSection
+from peeper.views.press import FONTS as PRESS_FONTS
 from peeper.views.typography import Line, draw_text
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board, profile
@@ -67,23 +70,24 @@ def capture_text(case):
 
 def check_credit(case, text):
     case.assertEqual(text.count(IMAGE_COPYRIGHT), 1)
-    case.assertIn(f"Peeper Board Generator {VERSION_INFO}", text)
+    case.assertIn("Peeper Board Generator", text)
+    case.assertIn(VERSION_INFO, text)
     for label in ("赛点晨报", "夜航", "苔庭", "NIGHT", "G A R D E N"):
         case.assertNotIn(label, text)
 
 
 class FontTests(OfflineHydro):
     def test_board_and_card_share_one_family(self):
-        layout = FontFamily.layout
-        for theme, family in (
-            ("press", SOURCE_HAN_SERIF_CN), ("night", DEFAULT),
-            ("garden", RESOURCE_HAN_ROUNDED_CN), ("misc", DEFAULT),
+        layout = Font.layout
+        for theme, fonts in (
+            ("press", PRESS_FONTS), ("night", DEFAULT),
+            ("garden", GARDEN_FONTS), ("misc", DEFAULT),
         ):
             for kind in ("daily", "rank", "user"):
                 with (
                     self.subTest(theme=theme, kind=kind),
                     patch.object(
-                        FontFamily, "layout", autospec=True, side_effect=layout
+                        Font, "layout", autospec=True, side_effect=layout
                     ) as calls,
                 ):
                     if kind == "user":
@@ -96,28 +100,33 @@ class FontTests(OfflineHydro):
                         )
                     self.assertTrue(calls.called)
                     for call in calls.call_args_list:
-                        self.assertIs(call.args[0], family)
+                        actual = call.args[0]
+                        self.assertEqual(actual.primary.name, fonts.primary.name)
+                        self.assertIs(actual.latin, fonts.latin)
 
     def test_font_metrics_and_wrapping(self):
         text = "李华 ABC 0123456789" * 4
-        for family in (SOURCE_HAN_SERIF_CN, RESOURCE_HAN_ROUNDED_CN):
+        for fonts, family in ((PRESS_FONTS, SOURCE_HAN_SERIF_CN), (GARDEN_FONTS, RESOURCE_HAN_ROUNDED_CN)):
+            self.assertIs(fonts.primary, family)
+            self.assertIsNone(fonts.latin)
             for weight in ("M", "H"):
                 path = family.path(weight)
                 self.assertNotIn(" ", path.parent.name)
                 with self.subTest(weight=weight, path=path):
-                    run = family.layout("中文", weight, 32).runs[0]
+                    run = fonts.layout("中文", weight, 32).runs[0]
                     self.assertEqual(run.face.file_path, str(path))
                     self.assertLess(run.y, 0)
-                    lines = family.wrap_lines([text], 213, 32, weight)
+                    lines = fonts.wrap_lines([text], 213, 32, weight)
                     self.assertEqual("".join(lines), text)
                     for line in lines:
-                        self.assertLessEqual(family.layout(line, weight, 32).width, 213)
+                        self.assertLessEqual(fonts.layout(line, weight, 32).width, 213)
 
     def test_default_files_and_weights(self):
-        self.assertIs(DEFAULT, SARASA_UI_SC)
+        self.assertIs(DEFAULT.primary, SARASA_UI_SC)
+        self.assertIs(DEFAULT.latin, OUTFIT)
         for weight in "LRMBH":
             line = DEFAULT.layout("榜A", weight, 32)
-            for run, family in zip(line.runs, (DEFAULT, OUTFIT), strict=True):
+            for run, family in zip(line.runs, (SARASA_UI_SC, OUTFIT), strict=True):
                 self.assertEqual(run.face.file_path, str(family.path(weight)))
                 self.assertTrue(family.path(weight).is_file())
 
@@ -125,8 +134,8 @@ class FontTests(OfflineHydro):
         family = FontFamily("Missing", "body.ttf", "heading.ttf")
         for weight in ("M", "H"):
             with self.assertLogs("peeper.views.fonts", "WARNING"):
-                face = family.face(weight)
-            self.assertEqual(face.file_path, str(DEFAULT.path(weight)))
+                face = Font(family).face(weight)
+            self.assertEqual(face.file_path, str(DEFAULT.primary.path(weight)))
 
 
 class FrameTests(OfflineHydro):
@@ -138,7 +147,7 @@ class FrameTests(OfflineHydro):
         for x, y in [(0, 0), (32, 32), (31, h // 2), (w // 2, 31)]:
             for col in (x, w - 1 - x):
                 for row in (y, h - 1 - y):
-                    self.assertEqual(png.get_color(col, row).a, 0)
+                    self.assertEqual(png.get_color(col, row).a, int(radius == 0 and x == y == 32))
         for x, y in [(32, h // 2), (w - 33, h // 2), (w // 2, 32), (w // 2, h - 33)]:
             self.assertEqual(png.get_color(x, y).a, 1)
         # The diagonal crosses the circular edge at r * (1 - 1/sqrt(2)).
@@ -198,14 +207,15 @@ class MiscLayoutTests(OfflineHydro):
         self.assertEqual(marks[0], ("当前题数排名", 260, 168))
         self.assertEqual(marks[1][1:], (128, 307))
         positions = {label: (x, y) for label, x, y, _ in drawn}
-        self.assertEqual(positions["Tips:"], (128, 765))
-        self.assertEqual(positions["一条测试提示"], (240, 768))
-        generator = positions[f"Peeper Board Generator {VERSION_INFO}"]
+        self.assertEqual(positions["Tips:"], (128, 728))
+        self.assertEqual(positions["一条测试提示"], (234, 736))
+        generator = positions["Peeper Board Generator"]
+        self.assertEqual(positions[VERSION_INFO], (622, 864))
         self.assertEqual(generator[1] - positions["Tips:"][1], 120)
-        self.assertEqual(positions["Ocean"], (image.width - 128, generator[1] + 100))
-        self.assertIn("Data cutoff 2026/12/21 00:05:12", [row[0] for row in drawn])
+        self.assertEqual(positions["Ocean."], (128, generator[1] + 134))
+        self.assertIn("Data cutoff 2026/12/21 00:05:12.", [row[0] for row in drawn])
         credit = next(row for row in drawn if row[0] == IMAGE_COPYRIGHT)
-        self.assertEqual(credit[1], image.width - 128)
+        self.assertEqual(credit[1:3], (image.width - 128, 1000))
         self.assertFalse(any(mark[0] == IMAGE_COPYRIGHT for mark in marks))
 
     def test_card_platform_fallback_and_spacing(self):
@@ -216,11 +226,11 @@ class MiscLayoutTests(OfflineHydro):
             info = UserCardInfo("Hydro", "Alice")
             image = get_view("misc", "user")(self.config, info).render()
         choose.assert_not_called()
-        self.assertEqual((image.width, image.height), (1536, 688))
+        self.assertEqual((image.width, image.height), (1472, 813))
         stamp = next(row for row in drawn if row[0].startswith("Generated at"))
         source = next(row for row in drawn if row[0] == "From Hydro")
-        self.assertEqual(stamp[1:3], (160, 578))
-        self.assertEqual(source[1:3], (image.width - 160, stamp[2]))
+        self.assertEqual(stamp[1:3], (128, 568))
+        self.assertEqual(source[1:3], (128, stamp[2] + 34))
 
     def test_misc_labels_fit_by_pixel_width(self):
         narrow = "i" * 32
@@ -267,25 +277,22 @@ class MiscLayoutTests(OfflineHydro):
                     self.assertEqual(section.get_height(), end - 73)
                     self.assertEqual(section.get_height(), 211 if verdicts else 158)
 
-    def test_palette_follows_wrapped_source_and_star_note_clears_tip(self):
+    def test_palette_follows_wrapped_source_without_star_note(self):
         source = "线上评测系统" * 15
         layout = CompactLayout(
-            1056, "#111", "#555", "#123", stars=True, stars_with_tip=True, caption="Ocean"
+            1056, "#111", "#555", "#123", caption="Ocean"
         )
         for tip in ("", "测试" * 40):
             with self.subTest(tip=tip), capture_text(self) as drawn:
                 footer = layout(FooterContent(source, "Generated at", tip))
                 footer.draw(Canvas(1312, footer.height), 128, 0)
-                star = next(row for row in drawn if row[0] == "* 不计入排名")
+                self.assertNotIn("* 不计入排名", [r[0] for r in drawn])
                 if tip:
                     lines = [row for row in drawn if row[1] == 240]
                     self.assertEqual("".join(row[0] for row in lines), tip)
-                    self.assertEqual(star[2], lines[0][2])
-                    self.assertLess(lines[0][1] + lines[0][3], star[1] - star[3])
                 else:
                     self.assertNotIn("Tips:", [row[0] for row in drawn])
-                    self.assertGreater(drawn[1][2], star[2])
-                last_source, caption = drawn[-2:]
+                last_source, caption = drawn[-3:-1]
                 self.assertEqual(caption[0], "Ocean")
                 self.assertEqual(caption[2] - last_source[2], 34)
                 self.assertEqual(caption[3], DEFAULT.layout("Ocean", "M", 20).width)
@@ -311,9 +318,9 @@ class MiscLayoutTests(OfflineHydro):
                 self.config.get_config()["show_unrated"] = show
                 render_daily(data, self.config, target=date.today(), mode="rank", theme="misc")
                 labels = [row[0] for row in drawn]
-                self.assertEqual("* 不计入排名" in labels, show)
+                self.assertNotIn("* 不计入排名", labels)
 
-    def test_misc_wraps_tip_to_actual_width(self):
+    def test_misc_wraps_tip_in_first_column(self):
         tip = "换行测试" * 20
         counts = []
         for separate in (False, True):
@@ -325,13 +332,12 @@ class MiscLayoutTests(OfflineHydro):
                     long_board(36), self.config, target=date.today(), mode="rank",
                     theme="misc", limit=36, separate_columns=separate,
                 )
-            lines = [row for row in drawn if row[1] == 240]
+            lines = [row for row in drawn if row[1] == 234]
             self.assertEqual("".join(row[0] for row in lines), tip)
             for _, x, _, width in lines:
                 self.assertLessEqual(x + width, image.width - 128)
             counts.append(len(lines))
-        self.assertGreater(counts[0], counts[1])
-        self.assertEqual(counts[1], 1)
+        self.assertEqual(counts, [3, 3])
 
 
 class FooterTests(OfflineHydro):
@@ -392,17 +398,48 @@ class FooterTests(OfflineHydro):
                     text = "".join(labels)
                     check_credit(self, text)
                     self.assertIn(
-                        "From " + self.config.get_config()["board_name"], labels
+                        "From " + self.config.get_config()["board_name"], [label.removesuffix(".") for label in labels]
                     )
                     self.assertIn(
                         "Tips:" + tip.replace("\n", "") + "Peeper Board Generator", text
                     )
                     if mode == "full":
-                        self.assertIn("Data cutoff 2026/12/21 00:05:12", labels)
+                        self.assertIn("Data cutoff 2026/12/21 00:05:12", [label.removesuffix(".") for label in labels])
                         self.assertNotIn("Generated at", text)
                     else:
                         self.assertIn("Generated at", text)
                         self.assertNotIn("Data cutoff", text)
+
+    def test_board_tip_wraps_without_star_note(self):
+        data = long_board(4)
+        data.rankings[1].unrated = True
+        self.config.get_config()["show_unrated"] = True
+        tip = "长提示换行" * 12
+        for theme in REGISTERED_THEMES:
+            with (
+                self.subTest(theme=theme),
+                patch("peeper.views.footer.rand_tips", return_value=tip),
+                capture_text(self) as drawn,
+            ):
+                render_daily(data, self.config, target=date.today(), theme=theme, mode="rank")
+                self.assertNotIn("* 不计入排名", [r[0] for r in drawn])
+                start = next(i for i, row in enumerate(drawn) if row[0] == "Tips:")
+                end = next(i for i, row in enumerate(drawn) if row[0].startswith("Peeper Board"))
+                lines = drawn[start + 1:end]
+                self.assertEqual("".join(row[0] for row in lines), tip)
+                self.assertGreater(len(lines), 1)
+                step, gap = (48, 64) if theme == "misc" else (46, 42)
+                self.assertEqual(lines[1][2] - lines[0][2], step)
+                self.assertEqual(drawn[end][2] - lines[-1][2], step + gap)
+
+    def test_note_keeps_star_out_of_tip_row(self):
+        layout = CompactLayout(1056, "#111", "#555", "#123", note="估算值")
+        with capture_text(self) as drawn:
+            footer = layout(FooterContent("OJ", "Generated at", "测试提示"))
+            footer.draw(Canvas(1312, footer.height), 128, 0)
+        positions = {text: y for text, _, y, _ in drawn}
+        self.assertNotIn("* 不计入排名", positions)
+        self.assertEqual(positions["测试提示"] - positions["估算值"], 52)
 
     def test_card_copyright_drawn_once_in_every_theme(self):
         # Both Canvas and Misc text blocks ultimately paint positioned lines.
@@ -419,6 +456,14 @@ class FooterTests(OfflineHydro):
                     check_credit(self, text)
                     self.assertIn("Generated at", text)
                     self.assertNotIn("Tips:", text)
+                    generator_y = next(r[3] for r in rows if r[0].text.startswith("Peeper Board"))
+                    timestamp_y = next(r[3] for r in rows if r[0].text.startswith("Generated at"))
+                    self.assertEqual(timestamp_y - generator_y, 60)
+                    if not source:
+                        # Misc paints in the padded frame. Other cards add it after layout.
+                        view = get_view(theme, "user")
+                        inset = view.padding if view.includes_padding else 0
+                        self.assertEqual(rows[-1][1].height - inset - timestamp_y, {"misc": 213, "night": 213, "garden": 173, "press": 177}[theme])
                     credit, _, x, y, _ = next(r for r in rows if r[0].text == IMAGE_COPYRIGHT)
                     self.assertGreaterEqual(x, 0)
                     self.assertLessEqual(x + credit.width, image.width)
@@ -438,7 +483,7 @@ class FooterTests(OfflineHydro):
                 self.assertIn("From " + source, text)
                 stamp = next(row for row in drawn if row[0].startswith("Generated at"))
                 first = next(row for row in drawn if row[0].startswith("From "))
-                self.assertLess(stamp[1] + stamp[3], first[1] - first[3])
+                self.assertEqual(first[1:3], (stamp[1], stamp[2] + 34))
 
     def test_no_tip_file_retains_credit(self):
         (self.root / "data/tips.json").unlink()
@@ -522,9 +567,9 @@ class ColumnTests(OfflineHydro):
                         self.assertGreater(image.height, 0)
                         del image
 
-    def test_split_daily_and_verdict_ties_do_not_lose_entries(self):
+    def test_ties_fold_before_column_selection(self):
         data = long_board(31)
-        # A tie at first place crosses both column breaks, even with the verdict top-10 limit.
+        # A 31-way tie should fit one column, including the omitted count.
         for mode, verdict in [
             ("full", "Accepted"),
             ("now", "Accepted"),
@@ -563,9 +608,10 @@ class ColumnTests(OfflineHydro):
                         start = next(
                             i
                             for i, row in enumerate(drawn)
-                            if row[0] in ("当日过题", "WA 提交")
+                            if row[0] in ("当日 OJ 总榜", "今日过题数", "WA 排行榜")
                         )
-                        self.check_order(drawn[start:], names, 3 if enabled else 1)
+                        self.check_order(drawn[start:], names[:2] + names[-2:], 1)
+                        self.assertIn("省略 27 人", "".join(r[0] for r in drawn[start:]))
                         cumulative = [
                             row[0] for row in drawn if row[0].startswith("训练")
                         ]
@@ -575,6 +621,37 @@ class ColumnTests(OfflineHydro):
                             if verdict != "Accepted"
                             else (10 if mode == "full" else 5),
                         )
+
+    def test_fold_boundaries_in_all_themes(self):
+        for n, limit, hidden in ((5, 10, 0), (6, 10, 2), (4, 5, 0), (5, 5, 1)):
+            start = 4 if limit == 5 else 0
+            data = long_board(start + n)
+            for row in data.rankings[start:]:
+                row.accepted = "12"
+            names = [row.user.name for row in data.rankings]
+            expected = names if not hidden else (names[:8] if limit == 5 else names[:2] + names[-2:])
+            for theme in REGISTERED_THEMES:
+                with (
+                    self.subTest(theme=theme, n=n, limit=limit),
+                    patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draws,
+                ):
+                    render_daily(data, self.config, target=date.today(), theme=theme, mode="rank", limit=limit)
+                    labels = [call.args[0].text for call in draws.call_args_list]
+                    self.assertEqual([label for label in labels if label in names], expected)
+                    markers = [label for label in labels if "省略" in label and "人" in label]
+                    self.assertEqual(len(markers), int(hidden > 0))
+                    if hidden:
+                        self.assertIn(f"省略 {hidden} 人", markers[0])
+
+    def test_table_cap_counts_raw_rows_after_folding(self):
+        data = long_board(110)
+        for row in data.rankings[:10]:
+            row.unrated = True
+        model = build_board(data, date.today(), "rank", "Accepted", 100, True)
+        for theme in THEMES:
+            table, = get_view(theme, "rank")(self.config, model, "").tables
+            self.assertEqual(table.omitted, 10)
+            self.assertEqual([row.rank for row in table.rows], list(range(1, 101)))
 
     def test_stars_filtered_before_column_selection(self):
         data = long_board(15)
@@ -588,7 +665,7 @@ class ColumnTests(OfflineHydro):
                 self.assertEqual(view.tables[0].columns, 2 if show else 1)
                 labels = [r[0] for r in drawn]
                 self.assertEqual("*" in labels, show)
-                self.assertEqual("* 不计入排名" in labels, show)
+                self.assertNotIn("* 不计入排名", labels)
 
 
 class CardTests(OfflineHydro):

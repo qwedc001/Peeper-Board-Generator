@@ -14,6 +14,8 @@
 | 渲染字重 | L | R | M | B | H |
 | --- | --- | --- | --- | --- | --- |
 | Sarasa UI SC | Regular | Regular | Regular | SemiBold | Bold |
-| Outfit | Light | Regular | Regular | Medium | SemiBold |
+| Outfit | Light | Regular | Light | Regular | SemiBold |
+
+为平衡西文放大后的笔画粗细，正文（M）使用 Outfit Light，强调文字（B）使用 Outfit Regular。Misc 的排名用户名和折叠提示均使用 B。
 
 思源宋体 © 2017–2024 Adobe，保留字体名称 Source。资源圆体 © 2018–2019 Cyano Hao，部分字形 © 2014、2015、2018 Adobe。各字体使用各自的许可证。

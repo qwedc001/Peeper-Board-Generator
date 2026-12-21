@@ -20,23 +20,22 @@ from easy_pixie import (
 
 from peeper.config import Config
 from peeper.models import UserCardInfo, UserCardSection
-from peeper.views.base import RenderableSection
+from peeper.views.base import MISC_MARGIN, VERTICAL_MARGIN, RenderableSection
 from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.fonts import DEFAULT
-from peeper.views.footer import CompactLayout, Footer
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing
 from peeper.views.typography import (
     calculate_height,
     calculate_width,
     draw_text,
-    fit,
 )
 
 from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 
 _CONTENT_WIDTH = 1216
-_SIDE_PADDING = 128
-_TOP_PADDING = 168
+_SIDE_PADDING = MISC_MARGIN
+_TOP_PADDING = VERTICAL_MARGIN - 8  # Leading above the platform label.
 _SECTION_PADDING = 108
 
 _AVATAR_SIZE = 176
@@ -100,8 +99,9 @@ class _IdentitySection(RenderableSection):
         self.img_icon = icon
 
         head_width = _CONTENT_WIDTH - (_AVATAR_SIZE + _AVATAR_GAP if self._avatar else 0)
+        platform_width = head_width - (_ICON_SIZE + _ICON_GAP if icon else 0)
         self.str_platform = DEFAULT.styled(
-            f"{info.platform_name} ID", 'H', 36, font_color=text_color, max_width=head_width
+            f"{info.platform_name} ID", 'H', 36, font_color=text_color, max_width=platform_width
         )
         self.str_handle = DEFAULT.styled(
             info.handle, 'H', 92, font_color=text_color, max_width=head_width
@@ -128,11 +128,11 @@ class _IdentitySection(RenderableSection):
         current_x = x
         if self._avatar:
             avatar_y = y + (self._head_height - _AVATAR_SIZE) // 2
-            draw_mask_rect(img, Loc(x - _AVATAR_RING, avatar_y - _AVATAR_RING,
+            draw_mask_rect(img, Loc(x, avatar_y - _AVATAR_RING,
                                     _AVATAR_SIZE + _AVATAR_RING * 2,
                                     _AVATAR_SIZE + _AVATAR_RING * 2),
                            self._ring_color, _AVATAR_RADIUS + _AVATAR_RING)
-            draw_img(img, self._avatar, Loc(x, avatar_y, _AVATAR_SIZE, _AVATAR_SIZE))
+            draw_img(img, self._avatar, Loc(x + _AVATAR_RING, avatar_y, _AVATAR_SIZE, _AVATAR_SIZE))
             current_x = x + _AVATAR_SIZE + _AVATAR_GAP
 
         head_text_height = calculate_height([self.str_platform, self.str_handle]) + _HANDLE_GAP
@@ -211,8 +211,8 @@ class _MetricsSection(RenderableSection):
 
         # Keep the same size in every cell, including the widest percentage.
         value_size = min((
-            fit(DEFAULT, value, 'H', _CELL_VALUE_SIZE, inner_width,
-                number=True, min_size=_CELL_VALUE_MIN_SIZE)[1]
+            DEFAULT.fit(value, 'H', _CELL_VALUE_SIZE, inner_width,
+                        number=True, min_size=_CELL_VALUE_MIN_SIZE)[1]
             for _, value in metrics
         ), default=_CELL_VALUE_SIZE)
         self._cells = [
@@ -301,19 +301,26 @@ class UserCardGenerator(CardView):
         ]
         if info.rating:
             self.sections.append(_RatingSection(config, info, self._text_color))
-        if info.metrics:
-            self.sections.append(_MetricsSection(config, info.metrics))
+        metrics = info.metrics
+        if info.rank and not info.rating:
+            metrics = [("排名", info.rank), *metrics]
+        if metrics:
+            self.sections.append(_MetricsSection(config, metrics))
         self.sections.extend(_DetailSection(config, section, self._accent_color)
                              for section in info.sections)
         self.footer = Footer.card(
-            info, CompactLayout(_CONTENT_WIDTH, FOOTER_INK, FOOTER_MUTED, FOOTER_ACCENT)
+            info, CompactLayout(
+                _CONTENT_WIDTH, FOOTER_INK, FOOTER_MUTED, FOOTER_ACCENT,
+                spacing=FooterSpacing(bottom=VERTICAL_MARGIN + 27),
+            )
         )
 
     def _render_content(self) -> pixie.Image:
         width = _CONTENT_WIDTH + _SIDE_PADDING * 2
+        top_padding = VERTICAL_MARGIN if self.avatar else _TOP_PADDING
         height = (sum(section.get_height() for section in self.sections) +
                   _SECTION_PADDING * len(self.sections) + self.footer.height +
-                  _TOP_PADDING)
+                  top_padding)
 
         canvas = Canvas(width + 2 * self.padding, height + 2 * self.padding)
         img = canvas.image
@@ -322,13 +329,12 @@ class UserCardGenerator(CardView):
                            GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
         draw_mask_rect(img, background_loc, (255, 255, 255, 152))
 
-        current_y = self.padding + _TOP_PADDING - _SECTION_PADDING
+        current_y = self.padding + top_padding - _SECTION_PADDING
         for section in self.sections:
             current_y += _SECTION_PADDING
             current_y = section.render(img, self.padding + _SIDE_PADDING, current_y)
         x = self.padding + _SIDE_PADDING
         top = height + self.padding - self.footer.height
-        canvas.line(x, top, img.width - x, top, FOOTER_MUTED)
         self.footer.draw(canvas, x, top)
         return img
 

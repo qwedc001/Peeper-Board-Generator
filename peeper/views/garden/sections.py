@@ -3,6 +3,8 @@
 from itertools import pairwise
 from math import cos, pi, sin, tau
 
+from peeper.views.base import CONTENT_MARGIN, Frame
+
 PAPER = "#FAF6E9"
 INK = "#183D32"
 FERN = "#41654E"
@@ -11,8 +13,11 @@ SAGE = "#C2D296"
 RUST = "#B6422D"
 RULE = "#D6DBC4"
 GOLD = "#F6BF54"
+FRAME = Frame(INK, 112)
 CORNER_RADIUS = 88
-WIDTH, LEFT, RIGHT = 1120, 60, 1060
+WIDTH = 1120
+LEFT = TOP = CONTENT_MARGIN
+RIGHT = WIDTH - LEFT
 ROW = 76
 
 

@@ -8,7 +8,7 @@ import pixie
 from peeper import aio, generate_full, generate_now
 from peeper.views.card import download_image
 from peeper.views.fonts import DEFAULT
-from peeper.views.misc.sections import _TitleSection
+from peeper.views.misc.sections import _RankSection, _TitleSection
 from peeper.views.misc.user_card import (
     UserCardGenerator,
     UserCardInfo,
@@ -27,6 +27,37 @@ class GenerateTest(OfflineHydro):
         self.assertEqual((decoded.width, decoded.height), (image.width, image.height))
         self.assertGreater(decoded.width * decoded.height, 0)
 
+    def test_default_logo_matches_title_strokes(self):
+        logo = pixie.read_image(str(self.root / "data/logo.png")).resize(140, 140)
+        for center in (35, 70, 105):
+            coverage = sum(logo.get_color(x, 84).a for x in range(center - 12, center + 12))
+            self.assertAlmostEqual(coverage, 13, delta=0.6)
+
+    def test_misc_rank_name_uses_balanced_bold(self):
+        section = _RankSection(
+            self.config, "训练", "过题",
+            [{"user": "李华 / Li Hua", "rank": 1, "Accepted": 100}],
+        )
+        line = section.section_render_materials[0]["str_uname"].lines[0]
+        self.assertEqual(
+            {(os.path.basename(run.face.file_path), run.size) for run in line.runs},
+            {("SarasaUiSC-SemiBold.ttf", 36), ("Outfit-Regular.ttf", 41)},
+        )
+        self.assertEqual(round(line.width), 221)
+        self.assertTrue(DEFAULT.face("B").file_path.endswith("SarasaUiSC-SemiBold.ttf"))
+
+    def test_misc_folded_count_uses_regular_digits(self):
+        section = _RankSection(
+            self.config, "训练", "过题",
+            [{"user": f"李华{i}", "rank": 1, "Accepted": 100} for i in range(10)],
+        )
+        folded = next(row for row in section.section_render_materials if row.get("ellipsis"))
+        line = folded["str_uname"].lines[0]
+        self.assertEqual(line.text, "省略 6 人")
+        digit = next(run for run in line.runs if run.text == "6")
+        self.assertEqual(os.path.basename(digit.face.file_path), "Outfit-Regular.ttf")
+        self.assertEqual(digit.size, 41)
+
     def test_misc_header_tracks_section_origin(self):
         section = _TitleSection(
             self.config, "#0072ff", str(self.root / "data/logo.png"),
@@ -35,7 +66,7 @@ class GenerateTest(OfflineHydro):
         for x, y in [(128, 168), (96, 136)]:
             with (
                 self.subTest(x=x, y=y),
-                patch("peeper.views.misc.sections.draw_img") as logo,
+                patch("peeper.views.base.draw_img") as logo,
                 patch("peeper.views.misc.sections.draw_text") as text,
             ):
                 section.render(pixie.Image(1200, 400), x, y)

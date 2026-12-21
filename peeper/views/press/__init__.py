@@ -1,5 +1,5 @@
 """赛点晨报 — a two-ink sports daily printed on warm newsprint."""
 
-from peeper.views.fonts import SOURCE_HAN_SERIF_CN
+from peeper.views.fonts import SOURCE_HAN_SERIF_CN, Font
 
-FONTS = SOURCE_HAN_SERIF_CN
+FONTS = Font(SOURCE_HAN_SERIF_CN)

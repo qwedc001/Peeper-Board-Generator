@@ -15,48 +15,33 @@ from easy_pixie import (
 )
 
 from peeper.config import Config
-from peeper.models.verdict import ALIAS_MAP
 from peeper.views import base
 from peeper.views.base import (
     RenderableSection,
     Renderer,
 )
+from peeper.views.folding import Omitted, fold_rows
 from peeper.views.fonts import DEFAULT
+from peeper.views.highlights import peak_hour, verdict_counts
 from peeper.views.typography import (
     calculate_height,
     calculate_width,
     draw_text,
 )
 
-_CONTENT_WIDTH = 1248
+_CONTENT_WIDTH = 1024
 _RANK_TILE_BASE_WIDTH = 360
 _RANK_TILE_STRETCH_WIDTH = 480
 _RANK_TILE_HEIGHT = 52
-_ELLIPSIS_STAR_MAX = 5  # 同一档连续打星最多显示数量
-_ELLIPSIS_TIE_OVERFLOW = 3  # Top N 上限处的并列数量
 _ELLIPSIS_SEGMENT_TARGET = 96
 _ELLIPSIS_SEGMENT_GAP = 18
 _HISTOGRAM_TILE_BASE_HEIGHT = 22
 _HISTOGRAM_TILE_STRETCH_HEIGHT = 198
-_TOP_PADDING = 168
-_SIDE_PADDING = 128
+# Misc paints directly into the framed image. Its 96px headline has 16px of leading.
+_SIDE_PADDING = base.RoundedRenderer.padding + base.MISC_MARGIN
+_TOP_PADDING = base.RoundedRenderer.padding + base.VERTICAL_MARGIN - 16
 _COLUMN_PADDING = 32
 _SECTION_PADDING = 108
-
-
-def _check_parallel_play_of_the_oj(data: list) -> bool:
-    if len(data) == 0:
-        return False
-    top1_cnt = data[0]['Accepted'][1]
-    parallel = False
-    for i, item in enumerate(data):
-        if i == 0:
-            continue
-        if item['Accepted'][1] == top1_cnt:
-            parallel = True
-        break
-
-    return parallel
 
 
 @dataclass
@@ -73,83 +58,28 @@ class _RankRow:
     def rank_text(self) -> str:
         return "*" if self.unrated else str(self.rank)
 
-    @property
-    def raw_count(self) -> int:
-        return 1
-
 
 @dataclass
 class _RankEllipsis:
-    """连续相同行折叠出的省略条，raw_count 即被隐藏的行数"""
     unrated: bool
     hidden: int
     tile_width: float
 
-    @property
-    def raw_count(self) -> int:
-        return self.hidden
-
 
 def _collapse_identical_rows(entries: list[_RankRow],
                              top_count: int) -> list[_RankRow | _RankEllipsis]:
-    """折叠非重点展示的行"""
-
-    # 连续打星折叠（打星行显示的都是 "*"，且条长随分数变化，整档取上下均值）
-    collapsed: list[_RankRow | _RankEllipsis] = []
-    index = 0
-    while index < len(entries):
-        entry = entries[index]
-        if not (isinstance(entry, _RankRow) and entry.unrated):
-            collapsed.append(entry)
-            index += 1
-            continue
-        end = index
-        while end + 1 < len(entries):
-            following = entries[end + 1]
-            if not (isinstance(following, _RankRow) and following.unrated):
-                break
-            end += 1
-        block = entries[index:end + 1]
-        if len(block) > _ELLIPSIS_STAR_MAX:
-            collapsed.extend(block[:2])
-            collapsed.append(_RankEllipsis(
-                unrated=True,
-                hidden=sum(item.raw_count for item in block[2:-2]),
-                tile_width=(block[1].tile_width + block[-2].tile_width) / 2,
-            ))
-            collapsed.extend(block[-2:])
+    result = []
+    folded = fold_rows(entries, top_count)
+    for i, item in enumerate(folded):
+        if isinstance(item, Omitted):
+            previous = folded[i - 1]
+            width = previous.tile_width
+            if previous.unrated:
+                width = (width + folded[i + 1].tile_width) / 2
+            result.append(_RankEllipsis(previous.unrated, item.count, width))
         else:
-            collapsed.extend(block)
-        index = end + 1
-
-    # 上限处并列折叠
-    if top_count > 0:
-        cap_index = next((idx for idx, entry in enumerate(collapsed)
-                          if isinstance(entry, _RankRow) and not entry.unrated
-                          and entry.rank == top_count), None)
-        if cap_index is not None:
-            overflow = collapsed[cap_index + 1:]
-            if len(overflow) > _ELLIPSIS_TIE_OVERFLOW:
-                kept = overflow[:_ELLIPSIS_TIE_OVERFLOW]
-                removed = overflow[_ELLIPSIS_TIE_OVERFLOW:]
-                collapsed = collapsed[:cap_index + 1] + kept + [_RankEllipsis(
-                    unrated=False,
-                    hidden=sum(item.raw_count for item in removed),
-                    # 并列时省略条与并列行等长
-                    tile_width=collapsed[cap_index].tile_width,
-                )]
-
-    # 相邻省略条合并
-    merged: list[_RankRow | _RankEllipsis] = []
-    for entry in collapsed:
-        previous = merged[-1] if merged else None
-        if isinstance(entry, _RankEllipsis) and isinstance(previous, _RankEllipsis):
-            previous.hidden += entry.hidden
-            if not entry.unrated:
-                previous.unrated = False
-        else:
-            merged.append(entry)
-    return merged
+            result.append(item)
+    return result
 
 
 class _TitleSection(RenderableSection):
@@ -170,9 +100,8 @@ class _TitleSection(RenderableSection):
 
     def render(self, img: pixie.Image, x: int, y: int) -> int:
         # Compensate for the transparent inset in the logo artwork.
-        logo = Loc(x - 20, y - 8, 140, 140)
-        draw_img(img, self.img_logo, logo)
-        title_x = logo.x + logo.width + 12
+        base.draw_title_logo(img, self.img_logo, x - 20, y - 8, 96)
+        title_x = x + 132
         subtitle_y = draw_text(img, self.str_title, title_x, y)
         return draw_text(img, self.str_subtitle, x, subtitle_y)
 
@@ -235,7 +164,6 @@ class _RankSection(RenderableSection):
                       rank_data[-1][rank_key])
         pre_rank = ""
         entries = []
-
         for top in rank_data:
             unrated = bool(top.get('unrated'))
             if unrated and not show_unrated:  # 不显示的话不画
@@ -263,7 +191,6 @@ class _RankSection(RenderableSection):
         render_material = []
 
         entries = self._decode_rank_entries(rank_data, rank_key)
-        self.has_stars = any(entry.unrated for entry in entries)
         for entry in entries:
             # 文字颜色与上下文行一致：打星行用打星透明度，并列行用正常文字色
             text_alpha = 80 if entry.unrated else 255
@@ -294,7 +221,7 @@ class _RankSection(RenderableSection):
                 color = change_alpha(color_black, text_alpha)
                 value = DEFAULT.styled(str(entry.value), 'H', 36, font_color=color, padding_bottom=32)
                 # Reserve the rank, score and gaps inside a single column.
-                name_width = (_CONTENT_WIDTH - 2 * _SIDE_PADDING - 32 - 28 - 36
+                name_width = (_CONTENT_WIDTH - _COLUMN_PADDING - 32 - 28 - 36
                               - calculate_width(rank) - calculate_width(value))
                 render_material.append({
                     'str_rank': rank,
@@ -308,6 +235,14 @@ class _RankSection(RenderableSection):
                         entry.unrated, entry.same_rank),
                 })
 
+        # The largest number need not have the widest glyphs. Shrink all bars
+        # together so a wide score cannot spill into the following column.
+        widest = max((calculate_width(item['str_value']) for item in render_material), default=0)
+        available = _CONTENT_WIDTH - 36 - widest
+        full = _RANK_TILE_BASE_WIDTH + _RANK_TILE_STRETCH_WIDTH
+        if available < full:
+            for item in render_material:
+                item['tile_width'] *= max(1, available) / full
         return render_material
 
     def _draw_ellipsis_row(self, img: pixie.Image, x: int, y: int, item: dict):
@@ -321,7 +256,7 @@ class _RankSection(RenderableSection):
             draw_rect(img, paint,
                       Loc(round(x + index * (segment_width + _ELLIPSIS_SEGMENT_GAP)), y + 38,
                           round(segment_width), _RANK_TILE_HEIGHT),
-                      _RANK_TILE_HEIGHT // 2)
+                      base.rank_bar_radius(round(segment_width), _RANK_TILE_HEIGHT))
 
         current_x = x + 32
         draw_text(img, item['str_rank'], current_x, y + 8)
@@ -352,7 +287,8 @@ class _RankSection(RenderableSection):
             temp_img = pixie.Image(tile_width, _RANK_TILE_HEIGHT)
             draw_gradient_rect(temp_img, Loc(0, 0, tile_width, _RANK_TILE_HEIGHT),
                                GradientColor(list(color_list), list(pos_list), ''),
-                               GradientDirection.HORIZONTAL, _RANK_TILE_HEIGHT // 2)
+                               GradientDirection.HORIZONTAL,
+                               base.rank_bar_radius(tile_width, _RANK_TILE_HEIGHT))
             for tile in tiles:
                 tile_x, tile_y = tile
                 draw_img(img, temp_img, Loc(tile_x, tile_y, tile_width, _RANK_TILE_HEIGHT))
@@ -447,15 +383,30 @@ class _RankSection(RenderableSection):
         return height
 
 
-class _SubmitDetailSection(RenderableSection):
+def _verdict_summary(users: int, counts: dict):
+    # Keep each count, verdict and trailing comma together inside the gutter.
+    width = _CONTENT_WIDTH - base.MISC_MARGIN
+    results = verdict_counts(counts)
+    row = f"收到 {users} 个人的提交"
+    if results:
+        row += "，其中包含"
+    lines = []
+    for index, result in enumerate(results):
+        part = result + ("," if index + 1 < len(results) else "")
+        candidate = f"{row} {part}"
+        if DEFAULT.layout(candidate, "M", 28).width > width:
+            lines.append(row)
+            row = part
+        else:
+            row = candidate
+    text = "\n".join([*lines, row])
+    return DEFAULT.styled(
+        text, "M", 28, max_width=width, font_color=(0, 0, 0, 136),
+        line_multiplier=1.2 if lines else 1.0,
+    )
 
-    @classmethod
-    def _pack_verdict_detail(cls, verdict_data: dict) -> str:
-        return ', '.join([
-            str(verdict_data[full]) + alias
-            for alias, full in ALIAS_MAP.items()
-            if full in verdict_data
-        ])
+
+class _SubmitDetailSection(RenderableSection):
 
     def __init__(self, config: Config, total_submits: int, verdict_prop: float,
                  users_submitted: int = -1, verdict_data: dict | None = None,
@@ -467,7 +418,7 @@ class _SubmitDetailSection(RenderableSection):
             "提交总数", 'B', 36, padding_bottom=16
         )
         self.str_total_val = DEFAULT.styled(
-            str(total_submits), 'H', 72
+            str(total_submits), 'H', 72, max_width=360, min_size=24
         )
 
         if avg_score != -1:
@@ -497,22 +448,29 @@ class _SubmitDetailSection(RenderableSection):
             font_color=(0, 0, 0, 64), padding_bottom=(16 if has_verdict_data else 0)
         )
 
-        if has_verdict_data:
-            verdict_detail = self._pack_verdict_detail(verdict_data)
-            self.str_verdict_detail = DEFAULT.styled(
-                f'收到 {users_submitted} 个人的提交，其中包含 {verdict_detail}', 'M', 28,
-                font_color=(0, 0, 0, 136)
-            )
-        else:
-            self.str_verdict_detail = None
+        # Preserve the original spacing unless a wide metric would cross the gutter.
+        widths = [
+            max(calculate_width(self.str_total_header), calculate_width(self.str_total_val)),
+            max(calculate_width(self.str_prop_header),
+                calculate_width([self.str_prop_val_main, self.str_prop_val_suf])),
+        ]
+        if self.str_avg_header:
+            widths.insert(1, max(calculate_width(self.str_avg_header),
+                                 calculate_width([self.str_avg_val_main, self.str_avg_val_suf])))
+        self._gap = min(132, max(16, (_CONTENT_WIDTH - sum(widths)) // (len(widths) - 1)))
+        self._total_width = widths[0]
+        self._avg_width = widths[1] if self.str_avg_header else 0
+
+        self.str_verdict_detail = (
+            _verdict_summary(users_submitted, verdict_data) if has_verdict_data else None
+        )
 
     def render(self, img: pixie.Image, x: int, y: int) -> int:
         current_x, current_y = x, y
 
         current_y = draw_text(img, self.str_total_header, x, current_y)
         draw_text(img, self.str_total_val, x, current_y)
-        current_x += max(calculate_width(self.str_total_header),
-                         calculate_width(self.str_total_val)) + 132
+        current_x += self._total_width + self._gap
         current_y = y
 
         if self.str_avg_header:
@@ -520,8 +478,7 @@ class _SubmitDetailSection(RenderableSection):
             draw_text(img, self.str_avg_val_main, current_x, current_y)
             draw_text(img, self.str_avg_val_suf,
                       current_x + calculate_width(self.str_avg_val_main), current_y)
-            current_x += max(calculate_width(self.str_avg_header),
-                             calculate_width([self.str_avg_val_main, self.str_avg_val_suf])) + 132
+            current_x += self._avg_width + self._gap
             current_y = y
 
         current_y = draw_text(img, self.str_prop_header, current_x, current_y)
@@ -600,17 +557,13 @@ class _HourlyDistributionSection(RenderableSection):
         if len(hourly_data) == 0:
             return hourly_detail
 
-        max_hourly_submit = max(hourly[1] for (time, hourly) in hourly_data.items())
-        for time, hourly in hourly_data.items():
+        hour, count, rate = peak_hour(hourly_data)
+        hourly_detail.update(hot_time=hour, hot_count=count, hot_ac=rate)
+        for accepted, total in hourly_data.values():
             hourly_detail['distribution'].append({
-                'hot_prop': hourly[1] / max_hourly_submit,  # 这个用来画柱状图
-                'ac_prop': hourly[0]
+                'hot_prop': total / count if count else 0,
+                'ac_prop': accepted
             })
-            if hourly[1] == max_hourly_submit:
-                hourly_detail['hot_time'] = int(time)
-                hourly_detail['hot_count'] = hourly[1]
-                hourly_detail['hot_ac'] = max(hourly_detail['hot_ac'], hourly[0])
-
         return hourly_detail
 
     def __init__(self, config: Config, hourly_data: dict):

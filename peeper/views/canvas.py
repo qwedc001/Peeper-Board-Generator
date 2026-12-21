@@ -1,7 +1,7 @@
 """Shared data labels and single-line drawing primitives for board themes."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from functools import cached_property
 
 import pixie
 from easy_pixie import hex_to_color
@@ -12,8 +12,9 @@ from peeper.models.verdict import VERDICT_ALIASES
 from peeper.statistics.ranking import slice_rank_data
 from peeper.views import base
 from peeper.views.base import RoundedRenderer
-from peeper.views.fonts import DEFAULT, FontFamily
-from peeper.views.typography import fit
+from peeper.views.folding import Omitted, fold_rows
+from peeper.views.fonts import DEFAULT, Font
+from peeper.views.highlights import board_title, day_label
 
 
 @dataclass(frozen=True)
@@ -27,10 +28,17 @@ class Row:
 @dataclass(frozen=True)
 class Table:
     title: str
-    unit: str
-    rows: list[Row]
+    rows: list[Row | Omitted]
     omitted: int
     columns: int
+
+    @cached_property
+    def maximum(self) -> int:
+        return max((row.value for row in self.rows if isinstance(row, Row)), default=0)
+
+    def progress(self, row: Row, width: float) -> float:
+        """Scale every column against the same visible table."""
+        return width * max(0, row.value) / max(1, self.maximum)
 
     @property
     def depth(self) -> int:
@@ -38,22 +46,13 @@ class Table:
 
 
 def _table(
-    title: str, data: list[dict], separate: bool, verdict: str | None = None
+    title: str,
+    data: list[dict],
+    separate: bool,
+    verdict: str | None = None,
+    limit: int = -1,
 ) -> Table:
     # Daily values include the first submission time. Cumulative counts are plain strings.
-    # Keep the image bounded without letting starred accounts crowd out ranked rows.
-    visible = data
-    if len(data) > 100:
-        slots = max(0, 100 - sum(not item.get("unrated") for item in data))
-        visible = []
-        for item in data:
-            if item.get("unrated"):
-                if not slots:
-                    continue
-                slots -= 1
-            visible.append(item)
-            if len(visible) == 100:
-                break
     rows = [
         Row(
             item["rank"],
@@ -61,14 +60,28 @@ def _table(
             int(item[verdict][1] if verdict else item["Accepted"]),
             item.get("unrated", False),
         )
-        for item in visible
+        for item in data
     ]
+    folded = fold_rows(rows, limit)
+    # Keep the image bounded without letting starred accounts crowd out ranked rows.
+    rated = sum(isinstance(row, Row) and not row.unrated for row in folded)
+    slots = max(0, 100 - rated)
+    visible = []
+    omitted = len(rows)
+    for row in folded:
+        if isinstance(row, Omitted) or row.unrated:
+            if not slots:
+                continue
+            slots -= 1
+        visible.append(row)
+        omitted -= row.count if isinstance(row, Omitted) else 1
+        if len(visible) == 100:
+            break
     return Table(
         title,
-        "次" if verdict and verdict != "Accepted" else "题",
-        rows,
-        len(data) - len(rows),
-        base.rank_columns(len(rows), separate),
+        visible,
+        omitted,
+        base.rank_columns(len(visible), separate),
     )
 
 
@@ -82,6 +95,7 @@ class BoardView(RoundedRenderer):
     ):
         super().__init__(config)
         self.model = model
+        self.img_path = img_path
         self.separate_columns = separate_columns
         self.name = config.get_config()["board_name"]
         self.alias = VERDICT_ALIASES[model.verdict]
@@ -91,25 +105,27 @@ class BoardView(RoundedRenderer):
         elif model.estimated:
             self.note = "累计过题数为估算值"
 
-        cumulative = _table("累计过题", model.rankings, separate_columns)
+        cumulative = _table(
+            "题数排名", model.rankings, separate_columns, limit=model.limit
+        )
+        self.title = board_title(model, self.alias)
         if model.mode == "rank":
-            self.title = "过题数排行"
             self.tables = [cumulative]
             return
 
-        period = "今日" if model.target == date.today() else "历史"
-        if model.mode == "full" and model.target == date.today() - timedelta(days=1):
-            period = "昨日"
         if self.alias == "AC":
-            self.title = f"{period}榜单"
             self.tables = [
                 _table(
-                    "当日过题", model.stats.total_board, separate_columns, model.verdict
+                    f"{day_label(model)} OJ 总榜"
+                    if model.mode == "full"
+                    else "今日过题数",
+                    model.stats.total_board,
+                    separate_columns,
+                    model.verdict,
                 ),
                 cumulative,
             ]
         else:
-            self.title = f"{period} {self.alias} 榜"
             matches = model.stats.verdict_data.get("verdicts", {}).get(model.verdict, 0)
             total = model.stats.total_submits
             self.note = f"{self.alias} · 共 {matches} 次提交"
@@ -117,10 +133,11 @@ class BoardView(RoundedRenderer):
                 self.note += f" · 占全部提交的 {matches / total:.2%}"
             self.tables = [
                 _table(
-                    f"{self.alias} 提交",
+                    f"{self.alias} 排行榜",
                     slice_rank_data(model.stats.total_board, 10),
                     separate_columns,
                     model.verdict,
+                    limit=10,
                 )
             ]
 
@@ -131,13 +148,22 @@ class BoardView(RoundedRenderer):
 
     @property
     def has_stars(self):
-        return any(row.unrated for table in self.tables for row in table.rows)
+        return any(
+            row.unrated
+            for table in self.tables
+            for row in table.rows
+            if isinstance(row, Row)
+        )
 
 
 class Canvas:
     def __init__(
-        self, width: int, height: int, background: str | None = None,
-        *, fonts: FontFamily = DEFAULT,
+        self,
+        width: int,
+        height: int,
+        background: str | None = None,
+        *,
+        fonts: Font = DEFAULT,
     ):
         self.fonts = fonts
         self.image = pixie.Image(int(width), int(height))
@@ -145,14 +171,19 @@ class Canvas:
             self.image.fill(hex_to_color(background))
         self._paints = {}
 
-    def right_art(self, draw, width, height, background):
+    def right_art(self, draw, width, height, background, *, inset=0, top=0, scale=1):
         """Anchor fixed-size header artwork to the right edge of a wider board."""
-        if self.image.width == width:
+        if self.image.width == width and not inset and not top and scale == 1:
             draw(self)
         else:
             art = Canvas(width, height, background, fonts=self.fonts)
             draw(art)
-            self.image.draw(art.image, pixie.translate(self.image.width - width, 0))
+            image = art.image
+            if scale != 1:
+                image = image.resize(round(width * scale), round(height * scale))
+            self.image.draw(
+                image, pixie.translate(self.image.width - inset - image.width, top)
+            )
 
     def _paint(self, color):
         if color not in self._paints:
@@ -171,6 +202,14 @@ class Canvas:
         else:
             path.rect(x, y, w, h)
         self.image.fill_path(path, self._paint(color))
+
+    def rank_bar(
+        self, table: Table, row: Row, x, y, width, height, color, *, rounded=True
+    ):
+        length = table.progress(row, width)
+        if length > 0:
+            radius = base.rank_bar_radius(length, height) if rounded else 0
+            self.rect(x, y, length, height, color, radius)
 
     def circle(self, x, y, r, color):
         path = pixie.Path()
@@ -191,10 +230,28 @@ class Canvas:
         path.close_path()
         self.image.fill_path(path, self._paint(color))
 
+    def top_label(self, x, top, value, size, color, weight="H", *, width):
+        """Place ink at the top guide and return its bottom for the next line."""
+        line, _ = self.fonts.fit(value, weight, size, width, number=True)
+        start, end = line.ink_bounds()
+        y = top - round(start)
+        self._paint_line(line, x, y, color, "left")
+        return y + round(end)
+
+    def centered_label(
+        self, x, center_y, value, size, color, weight="H", *, width, align="left"
+    ):
+        """Center the fitted glyphs vertically, including mixed-family offsets."""
+        line, _ = self.fonts.fit(value, weight, size, width, number=True)
+        top, bottom = line.ink_bounds()
+        return self._paint_line(
+            line, x, round(center_y - (top + bottom) / 2), color, align
+        )
+
     def number(self, x, y, value, size, color, weight="H", *, width, align="left"):
         """Fit the whole score into its slot, including the decimal and percentage sign."""
         text = " ".join(str(value).split())
-        line, fitted = fit(self.fonts, text, weight, size, width, number=True)
+        line, fitted = self.fonts.fit(text, weight, size, width, number=True)
         return self._paint_line(line, x, y + (size - fitted) / 2, color, align)
 
     def text(
@@ -203,13 +260,11 @@ class Canvas:
         text = " ".join(str(value).split())
         if not text:
             return 0
-        line, _ = fit(self.fonts, text, weight, int(size), width)
+        line, _ = self.fonts.fit(text, weight, int(size), width)
         return self._paint_line(line, x, y, color, align)
 
     def _paint_line(self, line, x, y, color, align):
-        offset = {"left": 0, "right": line.width, "center": line.width / 2}[align]
-        line.draw(self.image, round(x - offset), round(y), hex_to_color(color))
-        return round(line.width)
+        return self.fonts.draw(self.image, line, x, y, hex_to_color(color), align)
 
 
 wrap_lines = DEFAULT.wrap_lines

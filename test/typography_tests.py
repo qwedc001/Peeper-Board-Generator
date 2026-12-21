@@ -1,18 +1,85 @@
 """Regression cases shared by the board and user-card renderers."""
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pixie
 
 from peeper.views.canvas import Canvas
-from peeper.views.fonts import DEFAULT, OUTFIT, RESOURCE_HAN_ROUNDED_CN
-from peeper.views.typography import calculate_width, draw_text, fit
+from peeper.views.fonts import (
+    DEFAULT,
+    OUTFIT,
+    RESOURCE_HAN_ROUNDED_CN,
+    SARASA_UI_SC,
+    Font,
+)
+from peeper.views.typography import calculate_width, draw_text
 
 
 class TypographyTests(unittest.TestCase):
+    def test_font_composition_does_not_mutate_family_or_default(self):
+        # Changing one weight on a new family cannot affect the global presets.
+        family = replace(SARASA_UI_SC, bold=SARASA_UI_SC.heading)
+        plain = Font(primary=family)
+        mixed = Font(primary=family, latin=OUTFIT)
+        self.assertFalse(hasattr(family, "latin"))
+        self.assertEqual(len(plain.layout("中A", "B", 36).runs), 1)
+        chinese, latin = mixed.layout("中A", "B", 36).runs
+        self.assertEqual(chinese.face.file_path, str(SARASA_UI_SC.path("H")))
+        self.assertEqual(latin.face.file_path, str(OUTFIT.path("B")))
+        self.assertNotEqual(chinese.face.file_path, DEFAULT.face("B").file_path)
+
+    def test_mixed_font_uses_primary_for_whole_word_with_missing_glyph(self):
+        primary = DEFAULT.face("M")
+        companion = Mock(spec=pixie.Typeface)
+        companion.has_glyph.side_effect = lambda code: code != ord("x")
+        with patch.object(Font, "faces", return_value=(primary, companion)):
+            line = DEFAULT.layout("中文Ax", "M", 40)
+        self.assertEqual([run.text for run in line.runs], ["中", "文", "Ax"])
+        self.assertTrue(all(run.face is primary for run in line.runs))
+        self.assertEqual(
+            [call.args[0] for call in companion.has_glyph.call_args_list],
+            [ord("A"), ord("x")],
+        )
+
+    def test_missing_companion_uses_theme_primary(self):
+        family = RESOURCE_HAN_ROUNDED_CN
+        mixed = Font(family, replace(OUTFIT, bold="missing-bold.ttf"))
+        with self.assertLogs("peeper.views.fonts", "WARNING"):
+            line = mixed.layout("榜A", "B", 36)
+        self.assertEqual(len(line.runs), 1)
+        self.assertEqual(line.runs[0].face.file_path, str(family.path("B")))
+        self.assertEqual(line.width, Font(family).layout("榜A", "B", 36).width)
+        self.assertEqual(len(mixed.layout("榜A", "M", 36).runs), 2)
+
+    def test_body_compensates_for_enlarged_latin_glyphs(self):
+        for size in (26, 28):
+            runs = DEFAULT.layout("收75AC", "M", size).runs
+            self.assertEqual(Path(runs[0].face.file_path).name, "SarasaUiSC-Regular.ttf")
+            for run in runs[1:]:
+                self.assertGreater(run.size, size)
+                self.assertEqual(Path(run.face.file_path).name, "Outfit-Light.ttf")
+        self.assertEqual(OUTFIT.path("R").name, "Outfit-Regular.ttf")
+        self.assertEqual(OUTFIT.path("H").name, "Outfit-SemiBold.ttf")
+
+    def test_bold_mixed_labels_keep_latin_and_cjk_weights(self):
+        for size, label in (
+            (20, "生成时间 12:00"),
+            (26, "过题 Top 5"),
+            (28, "排名 No. 1"),
+            (36, "WA 占比（322 次）"),
+            (40, "附加练习 4-1"),
+        ):
+            with self.subTest(label=label):
+                line = DEFAULT.layout(label, "B", size)
+                for run in line.runs:
+                    expected = "Outfit-Regular.ttf" if run.text.isascii() else "SarasaUiSC-SemiBold.ttf"
+                    self.assertEqual(Path(run.face.file_path).name, expected)
+                self.assertEqual(DEFAULT.fit(label, "B", size, line.width)[0].text, label)
+
     def test_mixed_ink_alignment(self):
         centres = []
         for char in "李3A":
@@ -51,10 +118,10 @@ class TypographyTests(unittest.TestCase):
         handle = "LiHua_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ"
         rows = DEFAULT.wrap_lines([handle], 992, 92, "H")
         self.assertEqual(rows, ["LiHua_0123456789_", "ABCDEFGHIJKLMN", "OPQRSTUVWXYZ"])
-        line, _ = fit(DEFAULT, handle, "H", 63, 800)
+        line, _ = DEFAULT.fit(handle, "H", 63, 800)
         self.assertEqual(line.text, "LiHua_0123456789_A…")
         self.assertLessEqual(line.width, 800)
-        self.assertEqual(fit(DEFAULT, handle * 100, "H", 63, 800)[0].text, line.text)
+        self.assertEqual(DEFAULT.fit(handle * 100, "H", 63, 800)[0].text, line.text)
 
     def test_middle_ellipsis_respects_tiny_widths_and_full_fit(self):
         text = "李华" * 12 + "_02"
@@ -62,7 +129,7 @@ class TypographyTests(unittest.TestCase):
         dots = DEFAULT.layout("…", "B", 36).width
         for width, expected in ((0, ""), (dots - 1, ""), (dots, "…"), (full, text)):
             with self.subTest(width=width):
-                line, _ = fit(DEFAULT, text, "B", 36, width, middle_ellipsis=True)
+                line, _ = DEFAULT.fit(text, "B", 36, width, middle_ellipsis=True)
                 self.assertEqual(line.text, expected)
                 self.assertLessEqual(line.width, width)
 
@@ -77,14 +144,14 @@ class TypographyTests(unittest.TestCase):
         self.assertLessEqual(calculate_width(block), 260)
 
     def test_percentage_fits_without_removing_digits(self):
-        line, size = fit(DEFAULT, "100.00%", "H", 56, 215, number=True)
+        line, size = DEFAULT.fit("100.00%", "H", 56, 215, number=True)
         self.assertEqual(size, 47)
         self.assertLessEqual(line.width, 215)
         self.assertGreater(DEFAULT.layout(line.text, "H", size + 1).width, 215)
         self.assertEqual("".join(run.text for run in line.runs), "100.00%")
 
     def test_garden_badge_normalizes_spaces_before_fitting(self):
-        c = Canvas(600, 100, fonts=RESOURCE_HAN_ROUNDED_CN)
+        c = Canvas(600, 100, fonts=Font(RESOURCE_HAN_ROUNDED_CN))
         with patch.object(c, "_paint_line", wraps=c._paint_line) as paint:
             c.number(
                 0, 0, "Rating   1842    ·    排名   No. 7", 34, "#000", "B", width=590
@@ -104,11 +171,11 @@ class TypographyTests(unittest.TestCase):
         face = DEFAULT.face("M")
         with patch(
             "peeper.views.fonts._load",
-            side_effect=lambda p: face if p == DEFAULT.path("M") else None,
+            side_effect=lambda p: face if p == DEFAULT.primary.path("M") else None,
         ):
             line = DEFAULT.layout("李华123", "H", 40)
             self.assertTrue(all(run.face is face for run in line.runs))
-            self.assertIs(OUTFIT.face("H"), face)
+            self.assertIs(Font(OUTFIT).face("H"), face)
         with (
             patch("peeper.views.fonts._load", return_value=None),
             self.assertRaises(FileNotFoundError),

@@ -6,12 +6,13 @@ import pixie
 
 from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
-from peeper.views.footer import CompactLayout, Footer
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing
 
 from . import FONTS
 from .sections import (
     CORNER_RADIUS,
     FERN,
+    FRAME,
     GOLD,
     INK,
     LEFT,
@@ -21,6 +22,7 @@ from .sections import (
     RULE,
     RUST,
     SAGE,
+    TOP,
     WIDTH,
     _bouquet,
     _flower,
@@ -51,23 +53,24 @@ def _metrics(c, y, items):
 
 class GardenCard(CardView):
     corner_radius = CORNER_RADIUS
+    frame = FRAME
 
     def _header(self, c):
         info = self.info
         c.rect(0, 0, WIDTH, HEADER, INK)
         _bouquet(c)
         if self.avatar is not None:
-            c.circle(882, 137, 113, INK)
-            c.circle(882, 137, 109, PAPER)
-            self.picture(c, self.avatar, 780, 35, 204, radius=102)
-            _flower(c, 968, 214, 42, "#F07750")
+            c.circle(882, TOP + 113, 113, INK)
+            c.circle(882, TOP + 113, 109, PAPER)
+            self.picture(c, self.avatar, 780, TOP + 11, 204, radius=102)
+            _flower(c, 968, TOP + 190, 42, "#F07750")
         offset = 56 if self.icon else 0
         if self.icon is not None:
-            c.rect(LEFT, 45, 40, 40, PAPER, 9)
-            self.picture(c, self.icon, LEFT + 3, 48, 34, radius=7)
+            c.rect(LEFT, TOP, 40, 40, PAPER, 9)
+            self.picture(c, self.icon, LEFT + 3, TOP + 3, 34, radius=7)
         c.text(
             LEFT + offset,
-            48,
+            TOP if self.icon else TOP - 6,
             info.platform_name or "选手名片",
             30,
             SAGE,
@@ -95,15 +98,22 @@ class GardenCard(CardView):
         height = HEADER + (56 + 48 * len(notes) if notes else 0) + rows * 147
         for section in info.sections:
             paragraphs = [
-                FONTS.wrap_lines([line], BODY - 65, 31)
-                for line in section.lines
+                FONTS.wrap_lines([line], BODY - 65, 31) for line in section.lines
             ]
             paragraphs = [p for p in paragraphs if p]
             if paragraphs:
                 details.append((section.title, paragraphs))
                 height += 114 + sum(48 * len(p) + 17 for p in paragraphs)
         footer = Footer.card(
-            self.info, CompactLayout(BODY, INK, FERN, RUST, fonts=FONTS)
+            self.info,
+            CompactLayout(
+                BODY,
+                INK,
+                FERN,
+                RUST,
+                fonts=FONTS,
+                spacing=FooterSpacing(bottom=FRAME.vertical + 27),
+            ),
         )
         c = Canvas(WIDTH, height + 32 + footer.height, PAPER, fonts=FONTS)
         self._header(c)

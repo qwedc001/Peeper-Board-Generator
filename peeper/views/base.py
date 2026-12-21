@@ -1,14 +1,31 @@
 import abc
 import os
+from dataclasses import dataclass
 from datetime import datetime
 from typing import final
 
 import pixie
-from easy_pixie import apply_tint, change_img_alpha, load_img
+from easy_pixie import Loc, apply_tint, change_img_alpha, draw_img, load_img
 
 from peeper.config import Config
 
+# Content is inset from the rounded background. The transparent frame is external.
+CONTENT_MARGIN = 60
+MISC_MARGIN = 96
+VERTICAL_MARGIN = 152
+
 _img_load_cache: dict[str, tuple[float, pixie.Image]] = {}
+
+
+def draw_title_logo(image: pixie.Image, logo: pixie.Image, x: int, y: int, size: int) -> None:
+    """Scale the padded 140px logo in proportion to the heading type size."""
+    side = round(140 * size / 96)
+    draw_img(image, logo, Loc(x, y, side, side))
+
+
+def rank_bar_radius(width: float, height: float) -> float:
+    """Round both ends without extending a short bar beyond its score."""
+    return min(width, height) / 2
 
 
 def rank_columns(row_count: int, separate_columns: bool) -> int:
@@ -71,6 +88,19 @@ class Renderer(abc.ABC):
         return img_loaded
 
 
+@dataclass(frozen=True)
+class Frame:
+    """Extend the theme background around fixed-size header artwork."""
+
+    color: str
+    vertical: int
+    side: int = 0
+
+    @property
+    def top(self):
+        return self.vertical - CONTENT_MARGIN
+
+
 class RoundedRenderer(Renderer):
     """Frame finished artwork once, independently of its layout or column count."""
 
@@ -78,6 +108,7 @@ class RoundedRenderer(Renderer):
     padding = 32
     # Misc draws in final canvas coordinates to preserve Pixie's text rasterization.
     includes_padding = False
+    frame: Frame | None = None
 
     @abc.abstractmethod
     def _render_content(self) -> pixie.Image:
@@ -90,14 +121,29 @@ class RoundedRenderer(Renderer):
         inset = self.padding if self.includes_padding else 0
         width = content.width - 2 * inset
         height = content.height - 2 * inset
-        mask_corners(content, self.corner_radius, inset)
         if self.includes_padding:
+            mask_corners(content, self.corner_radius, inset)
             return content
 
         # A new Pixie image starts transparent. Keep the margin clear on any chat background.
         pad = self.padding
-        output = pixie.Image(width + pad * 2, height + pad * 2)
-        output.draw(content, pixie.translate(pad, pad))
+        side = self.frame.side if self.frame else 0
+        top = self.frame.top if self.frame else 0
+        width += 2 * side
+        output = pixie.Image(width + pad * 2, height + top + pad * 2)
+        if self.frame:
+            # Only the new strips need a fill. Garden's header and body differ.
+            strips = pixie.Path()
+            strips.rect(pad, pad, width, top)
+            if side:
+                strips.rect(pad, pad + top, side, height)
+                strips.rect(pad + width - side, pad + top, side, height)
+            paint = pixie.Paint(pixie.SOLID_PAINT)
+            paint.color = pixie.parse_color(self.frame.color)
+            output.fill_path(strips, paint)
+        output.draw(content, pixie.translate(pad + side, pad + top))
+        if self.corner_radius:
+            mask_corners(output, self.corner_radius, pad)
         return output
 
 

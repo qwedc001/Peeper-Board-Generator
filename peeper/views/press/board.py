@@ -1,13 +1,14 @@
-from datetime import datetime
-
 import pixie
 
 from peeper.views.canvas import BoardView, Canvas
-from peeper.views.footer import CompactLayout, Footer
+from peeper.views.folding import Omitted
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing
+from peeper.views.highlights import highlights, spotlight
 
 from . import FONTS
 from .sections import (
     CORNER_RADIUS,
+    FRAME,
     GUTTER,
     INK,
     MARGIN,
@@ -25,23 +26,28 @@ from .sections import (
 
 class PressView(BoardView):
     corner_radius = CORNER_RADIUS
+    frame = FRAME
 
     def _masthead(self, c):
-        _rule(c, 32)
-        _sprinter(c, MARGIN, 70)
+        _rule(c, MARGIN)
+        _sprinter(c, MARGIN, MARGIN + 26)
         if self.expansion:
             for i in range(3):
                 c.rect(
-                    800, 124 + i * 18, self.expansion - 30, 6, RED if i == 1 else INK
+                    800, 142 + i * 18, self.expansion - 30, 6, RED if i == 1 else INK
                 )
-        c.number(254, 59, self.title, 124, INK, width=516)
-        c.rect(self.right - 346, 78, 3, 134, INK)
+        c.centered_label(MARGIN + 200, 163, self.title, 124, INK, width=516)
+        c.rect(self.right - 346, 96, 3, 134, INK)
         day = self.model.target
-        c.text(self.right, 76, day.strftime("%Y.%m.%d"), 51, INK, "H", align="right")
+        c.centered_label(
+            self.right, 128, day.strftime("%Y.%m.%d"), 51, INK, width=322, align="right"
+        )
         weekday = "一二三四五六日"[day.weekday()]
-        c.text(self.right, 157, f"星期{weekday}", 33, INK, "B", align="right")
-        c.rect(MARGIN, 248, self.span, 3, INK)
-        c.text(MARGIN, 263, self.name, 37, INK, "B", width=self.span - 130)
+        c.centered_label(
+            self.right, 202, f"星期{weekday}", 33, INK, "B", width=322, align="right"
+        )
+        c.rect(MARGIN, 253, self.span, 3, INK)
+        c.text(MARGIN, 270, self.name, 28, MUTED, "M", width=self.span - 130)
         _checkers(c, self.right - 96, 271)
         if self.model.stats:
             _rule(c, 326)
@@ -61,40 +67,34 @@ class PressView(BoardView):
             c.number(mid, 357, value, 55, INK, "H", width=248, align="center")
             c.text(mid, 437, label, 30, MUTED, "B", align="center")
         c.rect(MARGIN, 507, self.span, 3, INK)
-        c.rect(self.width // 2, 538, 2, 244, RULE)
-        first = stats.first_ac
-        accepted = bool(stats.verdict_data.get("verdicts", {}).get("Accepted"))
-        c.polygon([(54, 539), (234, 539), (213, 590), (54, 590)], RED)
-        c.text(69, 542, "最速 AC", 33, PAPER, "H")
-        if accepted:
-            clock = datetime.fromtimestamp(first.at).strftime("%H:%M:%S")
-            c.text(MARGIN + self.half, 539, clock, 38, RED, "B", align="right")
-        c.text(
-            MARGIN,
-            600,
-            first.user.name if accepted else "暂无通过",
-            57,
-            INK,
-            "H",
-            width=self.half,
-        )
-        c.text(
-            MARGIN,
-            689,
-            first.problem_name if accepted else "—",
-            35,
-            INK,
-            width=self.half,
-        )
-        c.text(self.half + MARGIN + GUTTER, 538, "分时提交量", 36, INK, "H")
+        feature_width = (self.span - GUTTER) * 2 // 5
+        chart_width = self.span - GUTTER - feature_width
+        c.rect(MARGIN + feature_width + GUTTER // 2, 538, 2, 244, RULE)
+        feature = spotlight(self.model)
+        if self.model.mode == "full" and stats.total_board:
+            c.polygon(
+                [
+                    (MARGIN, 539),
+                    (MARGIN + 196, 539),
+                    (MARGIN + 175, 590),
+                    (MARGIN, 590),
+                ],
+                RED,
+            )
+            c.text(MARGIN + 20, 542, feature.label, 33, PAPER, "H")
+            c.text(MARGIN, 720, feature.detail, 34, MUTED, "B")
+            c.text(MARGIN, 617, feature.name, 64, INK, "H", width=feature_width)
+        else:
+            c.text(MARGIN, 544, feature.label, 33, MUTED, "B")
+            c.text(MARGIN, 608, feature.name, 44, INK, "H", width=feature_width)
+            c.text(MARGIN, 689, feature.detail, 34, MUTED)
+        c.text(feature_width + MARGIN + GUTTER, 538, "分时提交量", 36, INK, "H")
         counts = [stats.hourly_data.get(str(hour), (0, 0))[1] for hour in range(24)]
         peak = max(counts)
-        if peak:
-            c.text(self.right, 542, f"峰值 {peak} 次", 30, MUTED, "B", align="right")
-        left = self.right - self.half
+        left = self.right - chart_width
         for y in (610, 666, 722):
-            c.rect(left, y, self.half, 2, RULE if y < 722 else INK)
-        step = self.half / 24
+            c.rect(left, y, chart_width, 2, RULE if y < 722 else INK)
+        step = chart_width / 24
         for hour, count in enumerate(counts):
             if count:
                 h = max(4, round(112 * count / peak))
@@ -103,21 +103,25 @@ class PressView(BoardView):
                     722 - h,
                     step - 6,
                     h,
-                    RED if count == peak else INK,
+                    INK,
                 )
+                rate = stats.hourly_data[str(hour)][0]
+                if rate:
+                    passed = max(1, round(h * rate))
+                    c.rect(left + hour * step + 3, 722 - passed, step - 6, passed, RED)
         for hour in range(0, 25, 6):
             align = "left" if hour == 0 else "right" if hour == 24 else "center"
             c.text(left + hour * step, 734, f"{hour:02d}", 28, MUTED, "M", align=align)
         c.rect(MARGIN, 808, self.span, 2, RULE)
         title, users = stats.popular_problem
-        c.text(MARGIN, 828, "热门题目", 34, INK, "H")
+        c.text(MARGIN, 828, feature.popular, 34, INK, "H")
         c.text(
-            MARGIN + 180,
+            MARGIN + 336,
             828,
             title if users else "暂无提交",
             34,
             INK,
-            width=self.span - 420,
+            width=self.span - 576,
         )
         if users:
             c.text(self.right, 828, f"{users} 人提交", 34, INK, "B", align="right")
@@ -126,22 +130,41 @@ class PressView(BoardView):
         c.rect(x, y, width, 7, INK)
         title = table.title + ("（续）" if continued else "")
         size = 36 if width < self.span else 42
-        c.text(x, y + 19, title, size, INK, "H", width=width - 106)
-        c.text(x + width, y + 24, table.unit, 30, MUTED, "B", width=95, align="right")
+        c.centered_label(x, y + 47, title, size, INK, width=width)
         c.rect(x, y + 88, width, 3, INK)
         top = y + 91
         if not rows:
             c.text(x, top + 9, "暂无记录", 34, MUTED)
         for i, row in enumerate(rows):
             y0 = top + i * ROW
-            if i:
-                c.rect(x, y0, width, 1, RULE)
+            if isinstance(row, Omitted):
+                c.text(
+                    x + width / 2,
+                    y0 + (ROW - 40) / 2,
+                    f"… 省略 {row.count} 人 …",
+                    28,
+                    MUTED,
+                    align="center",
+                )
+                continue
             leader = row.rank == 1 and not row.unrated
             color, weight = (RED, "H") if leader else (INK, "M")
+            c.rank_bar(
+                table,
+                row,
+                x,
+                y0,
+                width,
+                ROW,
+                RED + "19" if leader else INK + "0E",
+                rounded=False,
+            )
+            if i:
+                c.rect(x, y0, width, 1, RULE)
             rank = "*" if row.unrated else f"{row.rank:02d}"
-            c.text(x, y0 + 9, rank, 35, color, "H", width=73)
+            c.text(x + 8, y0 + 9, rank, 35, color, "H", width=73)
             value_width = c.number(
-                x + width,
+                x + width - 10,
                 y0 + 7,
                 str(row.value),
                 38,
@@ -151,13 +174,13 @@ class PressView(BoardView):
                 align="right",
             )
             c.text(
-                x + 86,
+                x + 90,
                 y0 + 9,
                 row.name,
                 35,
                 color,
                 weight,
-                width=width - 108 - value_width,
+                width=width - 122 - value_width,
             )
 
     def _layout(self):
@@ -181,9 +204,10 @@ class PressView(BoardView):
         self.width = WIDTH + self.expansion
         self.right = self.width - MARGIN
         self.span = self.right - MARGIN
-        self.half = (self.span - GUTTER) // 2
         groups = list(self._layout())
         top = 902 if self.model.stats else 326
+        details = highlights(self.model, self.span, FONTS)
+        top += details.height
         heights = [
             91
             + ROW * max(1, *(len(rows) for _, rows, _ in group))
@@ -195,8 +219,13 @@ class PressView(BoardView):
             self.config,
             self.model.snapshot_at,
             CompactLayout(
-                self.span, INK, MUTED, RED,
-                note=self.note, stars=self.has_stars, fonts=FONTS,
+                self.span,
+                INK,
+                MUTED,
+                RED,
+                note=self.note,
+                fonts=FONTS,
+                spacing=FooterSpacing(bottom=FRAME.vertical + 27),
             ),
         )
         height = top + sum(heights) + footer.height
@@ -204,6 +233,7 @@ class PressView(BoardView):
         self._masthead(c)
         if self.model.stats:
             self._daily(c, self.model.stats)
+            details.draw(c, MARGIN, 895, RED, INK)
         for group, height in zip(groups, heights, strict=True):
             width = (self.span - (len(group) - 1) * GUTTER) // len(group)
             for i, (table, rows, continued) in enumerate(group):

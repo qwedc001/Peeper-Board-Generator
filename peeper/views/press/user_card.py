@@ -4,11 +4,12 @@ import pixie
 
 from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
-from peeper.views.footer import CompactLayout, Footer
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing
 
 from . import FONTS
 from .sections import (
     CORNER_RADIUS,
+    FRAME,
     INK,
     MARGIN,
     MUTED,
@@ -29,16 +30,17 @@ BYLINE = MARGIN + PORTRAIT + 52
 
 class PressCard(CardView):
     corner_radius = CORNER_RADIUS
+    frame = FRAME
 
     def _header(self, c):
-        _rule(c, 32)
-        _sprinter(c, MARGIN, 70)
-        c.text(254, 59, "选手名片", 124, INK, "H")
-        c.rect(800, 78, 3, 134, INK)
-        c.text(RIGHT, 65, "人物专刊", 68, INK, "H", align="right")
-        _checkers(c, RIGHT - 96, 169)
-        c.text(RIGHT - 272, 165, "PEEPER", 36, INK, "H")
-        c.rect(MARGIN, 246, SPAN, 3, INK)
+        _rule(c, MARGIN)
+        _sprinter(c, MARGIN, MARGIN + 26)
+        c.centered_label(MARGIN + 200, 163, "选手名片", 124, INK, width=516)
+        c.rect(800, 94, 3, 134, INK)
+        c.text(RIGHT, 81, "人物专刊", 68, INK, "H", align="right")
+        _checkers(c, RIGHT - 96, 185)
+        c.text(RIGHT - 272, 181, "PEEPER", 36, INK, "H")
+        c.rect(MARGIN, 253, SPAN, 3, INK)
         x = MARGIN
         if self.icon is not None:
             self.picture(c, self.icon, x, 266, 46)
@@ -134,14 +136,20 @@ class PressCard(CardView):
         sections = [(part.title, part.lines) for part in info.sections]
         if info.social:
             sections.append(("联系方式", info.social))
-        blocks = [
-            (title, FONTS.wrap_lines(body, SPAN, 34)) for title, body in sections
-        ]
+        blocks = [(title, FONTS.wrap_lines(body, SPAN, 34)) for title, body in sections]
         top = 382 + profile_height + 40
         height = top + (len(info.metrics) + 3) // 4 * 160
         height += sum(123 + len(body) * 54 for _, body in blocks)
         footer = Footer.card(
-            self.info, CompactLayout(SPAN, INK, MUTED, RED, fonts=FONTS)
+            self.info,
+            CompactLayout(
+                SPAN,
+                INK,
+                MUTED,
+                RED,
+                fonts=FONTS,
+                spacing=FooterSpacing(bottom=FRAME.vertical + 27),
+            ),
         )
         c = Canvas(WIDTH, height + footer.height, PAPER, fonts=FONTS)
         self._header(c)
@@ -150,8 +158,18 @@ class PressCard(CardView):
         for index, (title, body) in enumerate(blocks, 1):
             c.rect(MARGIN, top, SPAN, 5, INK)
             y = top + 22
-            c.polygon([(54, y), (155, y), (131, y + 55), (54, y + 55)], RED)
-            c.number(92, y + 2, f"{index:02d}", 37, PAPER, width=68, align="center")
+            c.polygon(
+                [
+                    (MARGIN, y),
+                    (MARGIN + 101, y),
+                    (MARGIN + 77, y + 55),
+                    (MARGIN, y + 55),
+                ],
+                RED,
+            )
+            c.number(
+                MARGIN + 38, y + 2, f"{index:02d}", 37, PAPER, width=68, align="center"
+            )
             c.text(176, y, title, 40, INK, "H", width=RIGHT - 176)
             top += 96
             for line in body:

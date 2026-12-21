@@ -1,11 +1,13 @@
 """Palette, dimensions and artwork shared by the board and user card."""
 
+from peeper.views.base import CONTENT_MARGIN, Frame
 from peeper.views.canvas import Canvas
 
 PAPER, INK, RED = "#F8F3E6", "#191D20", "#BD3026"
 MUTED, RULE = "#605D55", "#BEB8A8"
-CORNER_RADIUS = 42
-WIDTH, MARGIN = 1200, 54
+FRAME = Frame(PAPER, 116, side=12)
+CORNER_RADIUS = 0
+WIDTH, MARGIN = 1200, CONTENT_MARGIN
 RIGHT = WIDTH - MARGIN
 SPAN = RIGHT - MARGIN
 GUTTER = 54

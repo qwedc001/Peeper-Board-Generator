@@ -9,8 +9,9 @@ from peeper.config import Config
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
 from peeper.models import UserCardInfo
 from peeper.utils import rand_tips
+from peeper.views.base import CONTENT_MARGIN
 from peeper.views.canvas import Canvas
-from peeper.views.fonts import DEFAULT, FontFamily
+from peeper.views.fonts import DEFAULT, Font
 
 GENERATOR_NAME = "Peeper Board Generator"
 
@@ -78,11 +79,29 @@ class Footer:
 
 @dataclass(frozen=True)
 class FooterSpacing:
-    top: int = 25
-    tip_line: int = 42
-    after_tip: int = 22
-    details: int = 53
-    bottom: int = 78
+    top: int = 32
+    tip_line: int = 46
+    after_tip: int = 42
+    tip_title_offset: int = -3
+    tip_offset: int = 0
+    tip_gap: int | None = None
+    credit_offset: int = 0
+    details: int = 60
+    bottom: int = CONTENT_MARGIN + 27
+
+
+@dataclass(frozen=True)
+class FooterTypography:
+    tip_title: int = 32
+    generator: int = 32
+    generator_weight: str = "B"
+    version: int | None = None
+    detail: int = 24
+    detail_weight: str = "M"
+    copyright: int = 20
+    copyright_weight: str = "B"
+    copyright_color: str | None = None
+    punctuation: str = ""
 
 
 @dataclass(frozen=True)
@@ -92,73 +111,112 @@ class CompactLayout:
     muted: str
     accent: str
     note: str = ""
-    stars: bool = False
-    fonts: FontFamily = DEFAULT
+    fonts: Font = DEFAULT
     spacing: FooterSpacing = FooterSpacing()
     caption: str = ""
-    stars_with_tip: bool = False
+    typography: FooterTypography = FooterTypography()
+    tip_span: int | None = None
 
     def __call__(self, content: FooterContent) -> Footer:
-        gap = self.spacing
+        gap, style = self.spacing, self.typography
         source = content.source or content.platform
-        inline = (
-            self.stars
-            and self.stars_with_tip
-            and not self.note
-            and bool(content.tip.strip())
+        note_height = 52 if self.note else 0
+        offset = (
+            self.fonts.layout("Tips:", "H", style.tip_title).width + gap.tip_gap
+            if gap.tip_gap is not None
+            else 112
         )
-        note_height = 52 if self.note or (self.stars and not inline) else 0
-        tip_width = self.width - 112 - (220 if inline else 0)
+        tip_width = min(self.tip_span or self.width, self.width) - offset
         lines = self.fonts.wrap_lines([content.tip], tip_width, 28)
+        suffix = style.punctuation
         sources = (
-            self.fonts.wrap_lines([f"From {source}"], self.width - 470, 24)
+            self.fonts.wrap_lines(
+                [f"From {source}{suffix}"],
+                self.width - 380,
+                style.detail,
+                style.detail_weight,
+            )
             if source
             else []
         )
         tip_height = len(lines) * gap.tip_line + gap.after_tip if lines else 0
         generator_y = gap.top + note_height + tip_height
         details_y = generator_y + gap.details
-        caption_y = details_y + max(1, len(sources)) * 34
+        caption_y = details_y + (1 + len(sources)) * 34
         last_y = caption_y if self.caption else caption_y - 34
-        height = last_y + gap.bottom
+        height = last_y + gap.bottom - (gap.tip_offset if lines else 0)
 
         def paint(c: Canvas, x: int, top: int) -> None:
-            ink, muted, accent = self.ink, self.muted, self.accent
+            ink, muted = self.ink, self.muted
             right = c.image.width - x
             y = top + gap.top
             if self.note:
-                c.text(
-                    x,
-                    y,
-                    self.note,
-                    27,
-                    muted,
-                    width=right - x - (220 if self.stars else 0),
-                )
-            if self.stars:
-                c.text(right, y, "* 不计入排名", 27, muted, align="right")
+                c.text(x, y, self.note, 27, muted, width=self.width)
             y += note_height
             if lines:
-                c.text(x, y - 3, "Tips:", 32, accent, "H")
+                c.text(
+                    x,
+                    y + gap.tip_title_offset,
+                    "Tips:",
+                    style.tip_title,
+                    self.accent,
+                    "H",
+                )
+                y += gap.tip_offset
                 for line in lines:
-                    c.text(x + 112, y, line, 28, ink)
+                    c.text(x + offset, y, line, 28, ink)
                     y += gap.tip_line
             y = top + generator_y
-            c.text(x, y, f"{content.generator} {content.version}", 32, ink, "B")
-            c.text(right, y + 8, content.copyright, 23, muted, "B", align="right")
-            c.text(x, top + details_y, content.time, 24, muted)
-            for i, line in enumerate(sources):
-                c.text(right, top + details_y + i * 34, line, 24, muted, align="right")
-
+            label = (
+                content.generator
+                if style.version
+                else f"{content.generator} {content.version}"
+            )
+            width = c.text(x, y, label, style.generator, ink, style.generator_weight)
+            if style.version:
+                c.text(
+                    x + width + 12,
+                    y + style.generator - style.version,
+                    content.version,
+                    style.version,
+                    ink,
+                    "B",
+                )
+            c.text(
+                x,
+                top + details_y,
+                content.time + suffix,
+                style.detail,
+                muted,
+                style.detail_weight,
+            )
+            for i, line in enumerate(sources, 1):
+                c.text(
+                    x,
+                    top + details_y + i * 34,
+                    line,
+                    style.detail,
+                    muted,
+                    style.detail_weight,
+                )
             if self.caption:
                 c.text(
-                    right,
+                    x,
                     top + caption_y,
-                    self.caption,
+                    self.caption + suffix,
                     20,
                     muted,
-                    width=self.width,
-                    align="right",
+                    style.detail_weight,
+                    width=self.width - 380,
                 )
+            c.text(
+                right,
+                top + last_y + gap.credit_offset,
+                content.copyright,
+                style.copyright,
+                style.copyright_color or muted,
+                style.copyright_weight,
+                align="right",
+            )
 
         return Footer(height, paint)

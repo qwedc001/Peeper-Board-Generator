@@ -1,5 +1,7 @@
 """Palette, dimensions and artwork shared by the board and user card."""
 
+from peeper.views.base import MISC_MARGIN, VERTICAL_MARGIN, Frame
+
 INK = "#0B1220"
 PANEL = "#111F32"
 RULE = "#253950"
@@ -7,10 +9,18 @@ WHITE = "#EAF2FF"
 MUTED = "#A3BAD0"
 MINT = "#52E5B7"
 AMBER = "#FFBB55"
+FRAME = Frame(INK, VERTICAL_MARGIN)
 CORNER_RADIUS = 88
-WIDTH, MARGIN = 1200, 60
+ART_WIDTH = 1200
+MARGIN = MISC_MARGIN
+WIDTH = 1080 + 2 * MARGIN
 SPAN = WIDTH - MARGIN * 2
 ROW = 79
+
+
+def draw_skyline(c, *, scale=0.74):
+    # The city occupies the right half of the original artwork.
+    c.right_art(_skyline, ART_WIDTH, 328, INK, inset=MARGIN, top=43, scale=scale)
 
 
 def _skyline(c):

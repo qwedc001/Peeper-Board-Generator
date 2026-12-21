@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import datetime
 
 import pixie
 from easy_pixie import (
@@ -20,16 +20,16 @@ from peeper.views.base import (
     RoundedRenderer,
 )
 from peeper.views.canvas import Canvas
-from peeper.views.footer import CompactLayout, Footer, FooterSpacing
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing, FooterTypography
+from peeper.views.highlights import board_title, tied_first
+from peeper.views.highlights import day_label as period_label
 
-from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 from .sections import (
     _COLUMN_PADDING,
     _CONTENT_WIDTH,
     _SECTION_PADDING,
     _SIDE_PADDING,
     _TOP_PADDING,
-    _check_parallel_play_of_the_oj,
     _HourlyDistributionSection,
     _RankSection,
     _SimpleTextSection,
@@ -48,7 +48,6 @@ class MiscBoardView(RoundedRenderer):
         self._board = model.stats
         self._rank_limit = model.limit
         self._date_string = model.target.isoformat()
-        self._is_past = model.target != date.today() - timedelta(days=1)
         self._separate_columns = separate_columns
         self._gradient_color = pick_gradient_color()
         self._cache_fresh_time = model.snapshot_at
@@ -56,57 +55,49 @@ class MiscBoardView(RoundedRenderer):
         eng_full_name = (f'{self._date_string.replace("-", ".")}  '
                          f'{config.get_config()["board_name"]} Rank List')
 
-        if board_type == "full":  # 对于 full 榜单的图形逻辑
-            self.section_title = _TitleSection(
-                config, self._gradient_color.color_list[0], img_path,
-                f"{'往期' if self._is_past else '昨日'}卷王天梯榜", eng_full_name
-            )
+        self.section_title = _TitleSection(
+            config, self._gradient_color.color_list[0], img_path,
+            board_title(model, VERDICT_ALIASES[verdict]), eng_full_name
+        )
+        if board_type == "full":
             self._collect_full_sections()
-
-        elif board_type == "now":  # 对于 now 榜单的图形逻辑
+        elif board_type == "now":
             self._verdict = verdict
             self._verdict_alias = VERDICT_ALIASES[verdict]
-            if self._verdict == "Accepted":
-                self.section_title = _TitleSection(
-                    config, self._gradient_color.color_list[0], img_path,
-                    "今日当前提交榜单", eng_full_name
-                )
+            if verdict == "Accepted":
                 self._collect_now_sections()
             else:
-                self.section_title = _TitleSection(
-                    config, self._gradient_color.color_list[0], img_path,
-                    f"今日当前{self._verdict_alias}榜单", eng_full_name
-                )
                 self._collect_verdict_sections()
-
-        else:  # if board_type == "rank"  对于 rank 榜单的图形逻辑
-            self.section_title = _TitleSection(
-                config, self._gradient_color.color_list[0], img_path,
-                "当前题数排名", eng_full_name
-            )
+        else:
             self._collect_rank_sections()
 
         columns = self.section_content.get_columns()
-        self._width = _CONTENT_WIDTH * columns + _COLUMN_PADDING * (columns - 1)
-        span = self._width + 2 * self.padding - 2 * _SIDE_PADDING
+        # The original grid includes a trailing gutter. Only the outer frame is shared.
+        span = (_CONTENT_WIDTH + _COLUMN_PADDING) * columns
+        self._width = span + 2 * (_SIDE_PADDING - self.padding)
         self.footer = Footer.board(
             config, self._cache_fresh_time,
             CompactLayout(
-                span, FOOTER_INK, FOOTER_MUTED, FOOTER_ACCENT,
+                span, "#000000D0", "#00000088", "#000000D0",
                 caption=self._gradient_color.name,
-                spacing=FooterSpacing(top=40, tip_line=49, after_tip=68, details=66, bottom=194),
-                stars_with_tip=True,
-                stars=any(
-                    section.has_stars for section in self.section_content.section_bundle
-                    if isinstance(section, _RankSection)
+                # Keep the original first-column measure even on three-column boards.
+                tip_span=_CONTENT_WIDTH + _COLUMN_PADDING,
+                spacing=FooterSpacing(
+                    top=0, tip_line=48, after_tip=72, tip_title_offset=0, tip_offset=8, tip_gap=12,
+                    details=66, bottom=205, credit_offset=18,
+                ),
+                typography=FooterTypography(
+                    tip_title=36, generator=36, generator_weight="H", version=20,
+                    detail=20, detail_weight="B", copyright=16,
+                    copyright_weight="H", copyright_color="#00000048", punctuation=".",
                 ),
             ),
         )
 
     def _collect_full_sections(self):
-        day_label = "当日" if self._is_past else "昨日"  # 往期榜单以「当日」指代榜单对应日期
+        day_label = period_label(self.model)
         rank_data = self.model.rankings
-        rank_hint = None
+        rank_hint = "累计过题数为估算值" if self.model.estimated else None
         if self.model.fallback_at:
             rank_hint = (f'{day_label}榜单数据过时，'
                          f'当前榜单取自次日本地缓存（{self.model.fallback_at:%Y-%m-%d %H:%M}）')
@@ -114,7 +105,7 @@ class MiscBoardView(RoundedRenderer):
 
         section_submission_none = _SimpleTextSection(self.config, f"{day_label}无AC提交", "记录为空")
         section_ranking_none = _SimpleTextSection(self.config, f"{day_label}排行榜为空", "暂无排行")
-        is_parallel = _check_parallel_play_of_the_oj(self._board.total_board)
+        is_parallel = tied_first(self._board.total_board)
         parallel_time = (datetime.fromtimestamp(self._board.total_board[0]["Accepted"][0])
                          .strftime("%H:%M:%S")) if len(self._board.total_board) > 0 else None
         parallel_text = f'于 {parallel_time} 率先通过，成为卷王中的卷王'
@@ -157,6 +148,8 @@ class MiscBoardView(RoundedRenderer):
         section_content: list[RenderableSection] = []
         if not has_ac_submission:
             section_content.append(section_submission_none)
+            if self._board.total_submits:
+                section_content.extend([section_submit_detail, section_hourly_distribution])
         else:
             section_content.extend([
                 section_play_of_the_oj, section_yesterday_top_5,
@@ -214,6 +207,8 @@ class MiscBoardView(RoundedRenderer):
         section_content: list[RenderableSection] = []
         if not has_ac_submission:
             section_content.append(section_submission_none)
+            if self._board.total_submits:
+                section_content.extend([section_submit_detail, section_hourly_distribution])
         else:
             section_content.extend([
                 section_today_tops,
@@ -236,12 +231,11 @@ class MiscBoardView(RoundedRenderer):
         section_ranking_none = _SimpleTextSection(
             self.config, "暂无排行", "当前排行榜为空"
         )
-        prop_val = (0.0 if self._board.total_submits == 0 else
-                    (sum(item[self._verdict][1] for item in self._board.total_board) /
-                     self._board.total_submits))
+        matches = self._board.verdict_data.get("verdicts", {}).get(self._verdict, 0)
+        prop_val = matches / self._board.total_submits if self._board.total_submits else 0.0
         section_submit_detail = _SubmitDetailSection(
             self.config, self._board.total_submits, prop_val,
-            verdict_prop_title=f"{self._verdict} 占比"
+            verdict_prop_title=f"{self._verdict_alias} 占比（{matches} 次）"
         )
         section_today_top_10 = _RankSection(
             self.config, "分类型提交榜单", f"{self._verdict_alias} 排行榜",
@@ -249,11 +243,10 @@ class MiscBoardView(RoundedRenderer):
             top_count=10, separate_columns=self._separate_columns
         )
 
-        section_content: list[RenderableSection] = []
-        if len(rank_data) == 0:
-            section_content.append(section_ranking_none)
-        else:
-            section_content.extend([section_submit_detail, section_today_top_10])
+        section_content = [
+            section_submit_detail,
+            section_today_top_10 if rank_data else section_ranking_none,
+        ]
 
         self.section_content = MultiColumnRenderableSection(
             self.config, section_content, _CONTENT_WIDTH, _SECTION_PADDING, _COLUMN_PADDING
@@ -297,7 +290,6 @@ class MiscBoardView(RoundedRenderer):
             current_y += _SECTION_PADDING
             current_y = section.render(img, current_x, current_y)
 
-        canvas.line(current_x, footer_top, img.width - current_x, footer_top, FOOTER_MUTED)
         self.footer.draw(canvas, current_x, footer_top)
 
         return img

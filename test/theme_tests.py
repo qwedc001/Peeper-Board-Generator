@@ -64,7 +64,7 @@ class ThemeTests(unittest.TestCase):
         model = build_board(self.data, self.day, "full", "Accepted", 10, True)
         for theme in THEMES:
             view = get_view(theme, "daily")(self.cfg, model, "")
-            self.assertEqual(view.title, "昨日榜单")
+            self.assertEqual(view.title, "昨日卷王天梯榜")
             self.assertIn("次日快照", view.note)
             daily, cumulative = view.tables
             self.assertEqual([row.rank for row in daily.rows[:6]], [1, 2, 3, 4, 4, 6])
@@ -81,10 +81,10 @@ class ThemeTests(unittest.TestCase):
         for theme in THEMES:
             view = get_view(theme, "daily")(self.cfg, model, "")
             self.assertEqual(len(view.tables), 1)
-            self.assertEqual(view.tables[0].unit, "次")
+            self.assertEqual(view.tables[0].title, "WA 排行榜")
             self.assertIn("100.00%", view.note)
             self.assertIn(str(len(self.data.submissions)), view.note)
-            self.assertEqual(view.title, "今日 WA 榜")
+            self.assertEqual(view.title, "今日当前WA榜单")
             self.assertGreater(view.render().height, 0)
 
     def test_empty_and_full_png(self):
@@ -109,12 +109,13 @@ class ThemeTests(unittest.TestCase):
         for theme in THEMES:
             view = get_view(theme, "rank")(self.cfg, model, "")
             (table,) = view.tables
-            self.assertEqual(table.omitted, 120)
-            self.assertEqual(len(table.rows), 100)
-            self.assertTrue(all(not r.unrated and r.rank == 1 for r in table.rows))
-            split_height = view.render().height
-            single = get_view(theme, "rank")(self.cfg, model, "", separate_columns=False)
-            self.assertGreater(single.render().height, split_height)
+            self.assertEqual(table.omitted, 0)
+            self.assertEqual(len(table.rows), 10)
+            self.assertEqual([table.rows[i].count for i in (2, 7)], [106, 106])
+            self.assertEqual(table.columns, 1)
+            self.assertTrue(table.rows[0].unrated)
+            self.assertFalse(table.rows[-1].unrated)
+            self.assertGreater(view.render().height, 0)
 
     def test_full_percentage_is_not_truncated(self):
         c = Canvas(240, 120, "#fff")

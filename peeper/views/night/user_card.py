@@ -4,13 +4,15 @@ from math import cos, radians, sin
 
 import pixie
 
+from peeper.views.base import CONTENT_MARGIN
 from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
-from peeper.views.footer import CompactLayout, Footer
+from peeper.views.footer import CompactLayout, Footer, FooterSpacing
 
 from .sections import (
     AMBER,
     CORNER_RADIUS,
+    FRAME,
     INK,
     MARGIN,
     MINT,
@@ -20,7 +22,7 @@ from .sections import (
     SPAN,
     WHITE,
     WIDTH,
-    _skyline,
+    draw_skyline,
 )
 
 
@@ -46,13 +48,14 @@ def _instruments(c, top, values, featured):
 
 class NightCard(CardView):
     corner_radius = CORNER_RADIUS
+    frame = FRAME
 
     def _header(self, c):
-        _skyline(c)
+        draw_skyline(c)
         for i in range(24):
             c.rect(
                 MARGIN + i * 15,
-                48,
+                CONTENT_MARGIN,
                 4,
                 24 if i % 4 == 0 else 12,
                 MINT if i % 4 == 0 else MUTED,
@@ -65,7 +68,7 @@ class NightCard(CardView):
             x += 96
         name = self.info.data_source or self.info.platform_name
         show_platform = self.info.platform_name and name != self.info.platform_name
-        c.text(x, 219 if show_platform else 240, name, 34, WHITE, "B", width=560 - x)
+        c.text(x, 219 if show_platform else 240, name, 28, MUTED, "M", width=560 - x)
         if show_platform:
             c.text(x, 265, self.info.platform_name, 27, MUTED, width=560 - x)
 
@@ -126,16 +129,25 @@ class NightCard(CardView):
                 y += len(lines) * 50 + (20 if recent else 4)
             sections.append((top, section.title, recent, rows))
             y += 28
-        footer = Footer.card(self.info, CompactLayout(SPAN, WHITE, MUTED, MINT))
+        footer = Footer.card(
+            self.info,
+            CompactLayout(
+                SPAN,
+                WHITE,
+                MUTED,
+                MINT,
+                spacing=FooterSpacing(bottom=FRAME.vertical + 27),
+            ),
+        )
         c = Canvas(WIDTH, y + footer.height, INK)
         self._header(c)
         self._portrait(c, 482)
         top = 357 + max(0, (250 - block) // 2)
-        c.text(336, top, info.handle, 63, WHITE, "H", width=800)
+        c.text(MARGIN + 276, top, info.handle, 63, WHITE, "H", width=800)
         top += 93
         for lines, color in [(profile, MUTED), (contacts, MINT)]:
             for line in lines:
-                c.text(338, top, line, 31, color)
+                c.text(MARGIN + 276, top, line, 31, color)
                 top += 45
 
         for pos, values, featured in panels:
