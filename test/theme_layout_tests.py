@@ -7,7 +7,7 @@ from datetime import date, datetime
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import GradientColor
+from easy_pixie import GradientColor, Line, draw_text
 
 from peeper import aio, generate_user_card, render_daily
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
@@ -37,7 +37,6 @@ from peeper.views.misc.sections import (
 )
 from peeper.views.misc.user_card import _MetricsSection, _RatingSection
 from peeper.views.press import FONTS as PRESS_FONTS
-from peeper.views.typography import Line, draw_text
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board, profile
 from test.theme_tests import THEMES
@@ -130,10 +129,16 @@ class FontTests(OfflineHydro):
                 self.assertEqual(run.face.file_path, str(family.path(weight)))
                 self.assertTrue(family.path(weight).is_file())
 
+    def test_theme_baselines_and_empty_tips(self):
+        for fonts, expected in ((PRESS_FONTS, -5), (GARDEN_FONTS, -6)):
+            self.assertEqual(fonts.layout("文", "M", 36).runs[0].y, expected)
+        for fonts in (DEFAULT, PRESS_FONTS, GARDEN_FONTS):
+            self.assertEqual(fonts.wrap_lines([""], 640, 28), [])
+
     def test_missing_font_preserves_default_weight(self):
         family = FontFamily("Missing", "body.ttf", "heading.ttf")
         for weight in ("M", "H"):
-            with self.assertLogs("peeper.views.fonts", "WARNING"):
+            with self.assertLogs("easy_pixie.font", "WARNING"):
                 face = Font(family).face(weight)
             self.assertEqual(face.file_path, str(DEFAULT.primary.path(weight)))
 
@@ -250,6 +255,14 @@ class MiscLayoutTests(OfflineHydro):
         self.assertEqual(len(title.lines), 2)
         self.assertTrue(title.lines[-1].text.endswith("…"))
         self.assertTrue(all(line.width <= 1024 for line in title.lines))
+
+    def test_external_labels_keep_both_sides_of_a_newline(self):
+        rows = [{"user": "李华\r\n007", "rank": 1, "Accepted": 1}]
+        section = _RankSection(self.config, "训练", "过题", rows)
+        name = section.section_render_materials[0]["str_uname"]
+        self.assertEqual([row.text for row in name.lines], ["李华 007"])
+        title = _SimpleTextSection(self.config, "热门", "A\nB\nC").str_title
+        self.assertEqual([row.text for row in title.lines], ["A B C"])
 
     def test_long_usernames_preserve_distinct_suffixes(self):
         prefix = "LiHua_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_"

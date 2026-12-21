@@ -98,23 +98,10 @@ def highlights(model: BoardModel, width: int, fonts: Font = DEFAULT) -> Highligh
     available = width - 184
 
     def add(label, parts):
-        line = ""
-        for part in parts:
-            part = " ".join(part.split())
-            candidate = f"{line} · {part}" if line else part
-            if line and (
-                len(candidate) > 256
-                or fonts.layout(candidate, "M", 26).width > available
-            ):
-                rows.append((label, line))
-                label, line = "", ""
-            line = (
-                f"{line} · {part}"
-                if line
-                else fonts.fit(part, "M", 26, available)[0].text
-            )
-        if line:
+        values = (" ".join(part.split()) for part in parts)
+        for line in fonts.wrap_items(values, available, 26, separator=" · "):
             rows.append((label, line))
+            label = ""
 
     first = stats.first_ac
     day = day_label(model)

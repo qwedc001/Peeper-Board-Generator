@@ -5,6 +5,8 @@ from datetime import date, timedelta
 from itertools import pairwise
 from unittest.mock import patch
 
+from easy_pixie import Line
+
 from peeper import render_daily
 from peeper.config import Config
 from peeper.models import DailyJson, UserCardInfo
@@ -18,7 +20,6 @@ from peeper.views.highlights import highlights, peak_hour, spotlight
 from peeper.views.misc.sections import _HourlyDistributionSection, _SubmitDetailSection
 from peeper.views.night.board import _curves, _hourly_chart, _plot
 from peeper.views.press import FONTS as PRESS_FONTS
-from peeper.views.typography import Line
 from test.lihua import lihua_sample
 from test.preview import ROOT
 from test.theme_tests import THEMES

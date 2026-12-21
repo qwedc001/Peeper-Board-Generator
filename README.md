@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-需要 Python 3.11+ 和 uv。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、Git 和 uv。当前锁定了 [Easy-Pixie 的混排版本](https://github.com/Floating-Ocean/Easy-Pixie/pull/1)，首次安装需要访问 GitHub。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
 uv sync --frozen

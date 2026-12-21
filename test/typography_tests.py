@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 import pixie
+from easy_pixie import calculate_width, draw_text
 
 from peeper.views.canvas import Canvas
 from peeper.views.fonts import (
@@ -16,7 +17,6 @@ from peeper.views.fonts import (
     SARASA_UI_SC,
     Font,
 )
-from peeper.views.typography import calculate_width, draw_text
 
 
 class TypographyTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class TypographyTests(unittest.TestCase):
     def test_missing_companion_uses_theme_primary(self):
         family = RESOURCE_HAN_ROUNDED_CN
         mixed = Font(family, replace(OUTFIT, bold="missing-bold.ttf"))
-        with self.assertLogs("peeper.views.fonts", "WARNING"):
+        with self.assertLogs("easy_pixie.font", "WARNING"):
             line = mixed.layout("榜A", "B", 36)
         self.assertEqual(len(line.runs), 1)
         self.assertEqual(line.runs[0].face.file_path, str(family.path("B")))
@@ -170,14 +170,14 @@ class TypographyTests(unittest.TestCase):
     def test_local_fallback_and_missing_default(self):
         face = DEFAULT.face("M")
         with patch(
-            "peeper.views.fonts._load",
+            "peeper.views.fonts.Font.load",
             side_effect=lambda p: face if p == DEFAULT.primary.path("M") else None,
         ):
             line = DEFAULT.layout("李华123", "H", 40)
             self.assertTrue(all(run.face is face for run in line.runs))
             self.assertIs(Font(OUTFIT).face("H"), face)
         with (
-            patch("peeper.views.fonts._load", return_value=None),
+            patch("peeper.views.fonts.Font.load", return_value=None),
             self.assertRaises(FileNotFoundError),
         ):
             DEFAULT.styled("李华", "M", 32)

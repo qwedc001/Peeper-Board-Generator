@@ -4,7 +4,7 @@ from datetime import date
 from itertools import pairwise
 from unittest.mock import patch
 
-from easy_pixie import GradientColor
+from easy_pixie import GradientColor, Line
 
 from peeper import render_daily
 from peeper.constants import IMAGE_COPYRIGHT
@@ -14,7 +14,6 @@ from peeper.views.canvas import Canvas
 from peeper.views.fonts import DEFAULT
 from peeper.views.misc.sections import _SubmitDetailSection
 from peeper.views.night.sections import PANEL
-from peeper.views.typography import Line
 from test.lihua import lihua_sample
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board

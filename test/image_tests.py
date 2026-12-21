@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 import pixie
+from easy_pixie import draw_text
 
 from peeper import aio, generate_full, generate_now
 from peeper.views.card import download_image
@@ -15,7 +16,6 @@ from peeper.views.misc.user_card import (
     UserCardSection,
     render_user_notice,
 )
-from peeper.views.typography import draw_text
 from test.offline_hydro import OfflineHydro
 
 

@@ -8,11 +8,14 @@ from easy_pixie import (
     GradientDirection,
     Loc,
     apply_tint,
+    calculate_height,
+    calculate_width,
     change_alpha,
     darken_color,
     draw_gradient_rect,
     draw_img,
     draw_mask_rect,
+    draw_text,
     hex_to_color,
     lighten_color,
     pick_gradient_color,
@@ -25,11 +28,6 @@ from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.fonts import DEFAULT
 from peeper.views.footer import CompactLayout, Footer, FooterSpacing
-from peeper.views.typography import (
-    calculate_height,
-    calculate_width,
-    draw_text,
-)
 
 from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 

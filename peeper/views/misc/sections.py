@@ -5,11 +5,14 @@ from easy_pixie import (
     GradientColor,
     GradientDirection,
     Loc,
+    calculate_height,
+    calculate_width,
     change_alpha,
     darken_color,
     draw_gradient_rect,
     draw_img,
     draw_rect,
+    draw_text,
     hex_to_color,
     tuple_to_color,
 )
@@ -23,11 +26,6 @@ from peeper.views.base import (
 from peeper.views.folding import Omitted, fold_rows
 from peeper.views.fonts import DEFAULT
 from peeper.views.highlights import peak_hour, verdict_counts
-from peeper.views.typography import (
-    calculate_height,
-    calculate_width,
-    draw_text,
-)
 
 _CONTENT_WIDTH = 1024
 _RANK_TILE_BASE_WIDTH = 360
@@ -117,7 +115,8 @@ class _SimpleTextSection(RenderableSection):
             header, 'B', 36, padding_bottom=16
         )
         self.str_title = DEFAULT.styled(
-            str(title), 'H', 72, max_lines=2, padding_bottom=(16 if hint else 0)
+            " ".join(str(title).split()), 'H', 72, max_lines=2,
+            padding_bottom=(16 if hint else 0)
         )
         self.str_hint = DEFAULT.styled(
             hint, 'M', 28, font_color=(0, 0, 0, 136)
@@ -226,7 +225,8 @@ class _RankSection(RenderableSection):
                 render_material.append({
                     'str_rank': rank,
                     'str_uname': DEFAULT.styled(
-                        str(entry.user), 'B', 36, max_width=name_width, max_lines=1, middle_ellipsis=True,
+                        " ".join(str(entry.user).split()), 'B', 36, max_width=name_width,
+                        max_lines=1, middle_ellipsis=True,
                         font_color=color
                     ),
                     'str_value': value,
@@ -390,19 +390,12 @@ def _verdict_summary(users: int, counts: dict):
     row = f"收到 {users} 个人的提交"
     if results:
         row += "，其中包含"
-    lines = []
-    for index, result in enumerate(results):
-        part = result + ("," if index + 1 < len(results) else "")
-        candidate = f"{row} {part}"
-        if DEFAULT.layout(candidate, "M", 28).width > width:
-            lines.append(row)
-            row = part
-        else:
-            row = candidate
-    text = "\n".join([*lines, row])
+    items = [row, *(part + "," for part in results[:-1]), *results[-1:]]
+    lines = DEFAULT.wrap_items(items, width, 28)
+    text = "\n".join(lines)
     return DEFAULT.styled(
         text, "M", 28, max_width=width, font_color=(0, 0, 0, 136),
-        line_multiplier=1.2 if lines else 1.0,
+        line_multiplier=1.2 if len(lines) > 1 else 1.0,
     )
 
 

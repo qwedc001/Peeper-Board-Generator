@@ -5,6 +5,7 @@ from pathlib import Path
 from threading import RLock
 
 import pixie
+from easy_pixie import layout_cache
 
 from .config import Config
 from .errors import ErrorCode, PeeperError, wrap_errors
@@ -89,7 +90,7 @@ def _generate(
         model = build_board(
             daily, target, mode, verdict, max(5, min(100, limit)), config.get_config()["show_unrated"]
         )
-    with _render_lock, wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
+    with _render_lock, layout_cache(), wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
         return view(config, model, _logo(config), separate_columns=separate_columns).render()
 
 
@@ -134,5 +135,5 @@ def generate_user_card(
             timeline=[f"未找到用户 {uid or name}"],
             data_source=config.get_config().get("board_name", config.handler),
         )
-    with _render_lock, wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
+    with _render_lock, layout_cache(), wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
         return view(config, info, _logo(config)).render()
