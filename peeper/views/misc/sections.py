@@ -5,14 +5,11 @@ from easy_pixie import (
     GradientColor,
     GradientDirection,
     Loc,
-    calculate_height,
-    calculate_width,
     change_alpha,
     darken_color,
     draw_gradient_rect,
     draw_img,
     draw_rect,
-    draw_text,
     hex_to_color,
     tuple_to_color,
 )
@@ -27,6 +24,11 @@ from peeper.views.base import (
 from peeper.views.canvas import Canvas
 from peeper.views.fonts import DEFAULT
 from peeper.views.footer import Footer, FooterContent
+from peeper.views.typography import (
+    calculate_height,
+    calculate_width,
+    draw_text,
+)
 
 _CONTENT_WIDTH = 1248
 _RANK_TILE_BASE_WIDTH = 360
@@ -190,7 +192,7 @@ class _TitleSection(RenderableSection):
 
 class _SimpleTextSection(RenderableSection):
 
-    def __init__(self, config: Config, header: str, title: str, hint: str = None):
+    def __init__(self, config: Config, header: str, title: str, hint: str | None = None):
         super().__init__(config)
         self.str_header = DEFAULT.styled(
             header, 'B', 36, padding_bottom=16
@@ -245,7 +247,7 @@ class _RankSection(RenderableSection):
         entries = []
 
         for top in rank_data:
-            unrated = True if top.get('unrated') else False
+            unrated = bool(top.get('unrated'))
             if unrated and not show_unrated:  # 不显示的话不画
                 continue
 
@@ -364,7 +366,7 @@ class _RankSection(RenderableSection):
 
     def __init__(self, config: Config, header: str, title: str,
                  rank_data: list[dict], rank_key: str = "Accepted",
-                 hint: str = None, top_count: int = -1,
+                 hint: str | None = None, top_count: int = -1,
                  separate_columns: bool = True):
         super().__init__(config)
         self._separate_columns = separate_columns
@@ -463,7 +465,7 @@ class _SubmitDetailSection(RenderableSection):
         ])
 
     def __init__(self, config: Config, total_submits: int, verdict_prop: float,
-                 users_submitted: int = -1, verdict_data: dict = None,
+                 users_submitted: int = -1, verdict_data: dict | None = None,
                  verdict_prop_title: str = "提交通过率", avg_score: float = -1):
         super().__init__(config)
         has_verdict_data = users_submitted != -1 and verdict_data is not None

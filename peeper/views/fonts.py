@@ -1,69 +1,93 @@
-"""Theme-local type choices shared by measurement, wrapping and painting."""
+"""Bundled typefaces and per-theme font choices."""
 
 import logging
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import pixie
-from easy_pixie import StyledString
+
+from peeper.views import typography
 
 _ROOT = Path(__file__).resolve().parents[1] / "fonts"
 
 
+@lru_cache(maxsize=32)
+def _load(path: Path) -> pixie.Typeface | None:
+    try:
+        return pixie.read_typeface(str(path))
+    except (OSError, pixie.PixieError):
+        logging.getLogger(__name__).warning("字体加载失败：%s", path)
+        return None
+
+
 @dataclass(frozen=True)
 class FontFamily:
-    body: Path | None = None
-    heading: Path | None = None
+    name: str
+    body: str
+    heading: str
+    light: str | None = None
+    regular: str | None = None
+    bold: str | None = None
+    latin: "FontFamily | None" = None
 
-    def styled(self, text: str, weight: str, size: int, **kwargs) -> StyledString:
-        """Use easy-pixie's typeface cache, never share mutable font instances."""
-        path = self.heading if weight in ("H", "B") else self.body
-        if path is not None:
-            try:
-                return StyledString(
-                    text, weight, size, custom_font_path=str(path), **kwargs
-                )
-            except (OSError, pixie.PixieError):
-                logging.getLogger(__name__).warning(
-                    "字体 %s 加载失败，使用默认字体", path
-                )
-        return StyledString(text, weight, size, **kwargs)
+    def path(self, weight: str) -> Path:
+        filename = {
+            "L": self.light or self.body,
+            "R": self.regular or self.body,
+            "M": self.body,
+            "B": self.bold or self.heading,
+            "H": self.heading,
+        }[weight]
+        return _ROOT / self.name.replace(" ", "") / filename
 
-    def font(self, weight: str, size: int) -> pixie.Font:
-        return self.styled("A", weight, size).font
+    def face(self, weight: str) -> pixie.Typeface:
+        """Keep fallback local, including when a particular weight is missing."""
+        for family, key in ((self, weight), (DEFAULT, weight), (DEFAULT, "M")):
+            face = _load(family.path(key))
+            if face is not None:
+                return face
+        raise FileNotFoundError(f"无法加载默认字体 {DEFAULT.path('M')}")
 
-    @staticmethod
-    def baseline_offset(font: pixie.Font) -> int:
-        # Theme coordinates assume the default font's ascent of one em.
-        return round(font.size - font.typeface.ascent() * font.scale())
+    def layout(self, text: str, weight: str, size: int) -> typography.Line:
+        return typography.layout(self, text, weight, size)
+
+    def styled(
+        self, text: str, weight: str, size: int, **kwargs
+    ) -> typography.TextBlock:
+        return typography.block(self, text, weight, size, **kwargs)
 
     def wrap_lines(
         self, lines: list[str], width: int, size: int, weight: str = "M"
     ) -> list[str]:
-        """Wrap explicit lines by measured glyph width, including unbroken CJK and URLs."""
-        font = self.font(weight, size)
-        result = []
-        for value in lines:
-            for text in value.splitlines():
-                start = 0
-                while start < len(text):
-                    # Grow the search interval locally, keeping long paragraphs inexpensive.
-                    lo, hi = start + 1, min(len(text), start + 32)
-                    while (
-                        hi < len(text) and font.layout_bounds(text[start:hi]).x <= width
-                    ):
-                        lo, hi = hi, min(len(text), start + 2 * (hi - start))
-                    while lo < hi:
-                        mid = (lo + hi + 1) // 2
-                        if font.layout_bounds(text[start:mid]).x <= width:
-                            lo = mid
-                        else:
-                            hi = mid - 1
-                    result.append(text[start:lo])
-                    start = lo
-        return result
+        return [
+            row.text
+            for value in lines
+            for paragraph in value.splitlines()
+            for row in typography.wrap(self, paragraph, width, size, weight)
+        ]
 
 
-DEFAULT = FontFamily()
-SERIF = FontFamily(_ROOT / "serif/Medium.otf", _ROOT / "serif/Heavy.otf")
-ROUNDED = FontFamily(_ROOT / "rounded/Medium.ttf", _ROOT / "rounded/Heavy.ttf")
+OUTFIT = FontFamily(
+    "Outfit",
+    "Outfit-Regular.ttf",
+    "Outfit-SemiBold.ttf",
+    light="Outfit-Light.ttf",
+    bold="Outfit-Medium.ttf",
+)
+SARASA_UI_SC = FontFamily(
+    "Sarasa UI SC",
+    "SarasaUiSC-Regular.ttf",
+    "SarasaUiSC-Bold.ttf",
+    bold="SarasaUiSC-SemiBold.ttf",
+    latin=OUTFIT,
+)
+DEFAULT = SARASA_UI_SC
+SOURCE_HAN_SERIF_CN = FontFamily(
+    "Source Han Serif CN", "SourceHanSerifCN-Medium.otf", "SourceHanSerifCN-Heavy.otf"
+)
+RESOURCE_HAN_ROUNDED_CN = FontFamily(
+    "Resource Han Rounded CN",
+    "ResourceHanRoundedCN-Medium.ttf",
+    "ResourceHanRoundedCN-Heavy.ttf",
+)

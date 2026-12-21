@@ -118,11 +118,12 @@ class ThemeTests(unittest.TestCase):
 
     def test_full_percentage_is_not_truncated(self):
         c = Canvas(240, 120, "#fff")
-        with patch.object(c, "text", wraps=c.text) as label:
+        with patch.object(c, "_paint_line", wraps=c._paint_line) as label:
             drawn = c.number(0, 0, "100.00%", 56, "#111", width=232)
         self.assertLessEqual(drawn, 232)
-        self.assertEqual(label.call_args.args[2], "100.00%")
-        self.assertLess(label.call_args.args[3], 56)
+        line = label.call_args.args[0]
+        self.assertEqual("".join(run.text for run in line.runs), "100.00%")
+        self.assertGreater(label.call_args.args[2], 0)
 
     def test_text_respects_pixel_budget(self):
         c = Canvas(240, 120, "#ffffff")

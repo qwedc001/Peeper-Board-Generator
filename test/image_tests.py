@@ -3,12 +3,11 @@ import os
 import unittest
 from unittest.mock import patch
 
-import easy_pixie
 import pixie
-from easy_pixie import StyledString
 
 from peeper import aio, generate_full, generate_now
 from peeper.views.card import download_image
+from peeper.views.fonts import DEFAULT
 from peeper.views.misc.sections import _TitleSection
 from peeper.views.misc.user_card import (
     UserCardGenerator,
@@ -16,6 +15,7 @@ from peeper.views.misc.user_card import (
     UserCardSection,
     render_user_notice,
 )
+from peeper.views.typography import draw_text
 from test.offline_hydro import OfflineHydro
 
 
@@ -69,8 +69,8 @@ class GenerateTest(OfflineHydro):
             self.check_png(image, f"concurrent-{index}.png")
 
     def test_load(self):
-        styled_string = StyledString("Hello, world!", "B", 24)
-        self.assertIsNotNone(styled_string.font)
+        styled_string = DEFAULT.styled("Hello, world!", "B", 24)
+        self.assertTrue(styled_string.lines[0].runs)
 
     def test_gen_full(self):
         output_img = generate_full(self.config)
@@ -114,21 +114,11 @@ class GenerateTest(OfflineHydro):
     def test_font(self):
         output_img = pixie.Image(400, 200)
         output_img.fill(pixie.Color(1, 1, 1, 1))
-        # 字体已随 easy_pixie 一起分发，不再放在项目的 data/ 目录下
-        font = pixie.read_font(os.path.join(
-            os.path.dirname(easy_pixie.__file__), 'data', 'font', 'OPPOSans-B.ttf'))
-        font.size = 20
-        font.paint.color = pixie.Color(0, 0, 0, 0.5)
-
         text = ("Typesetting is the arrangement and composition of text in graphic design and publishing in both "
                 "digital and traditional medias. π 錩 旸 堉 峣 垚 鋆 旻 淏 珺 玥 炘.")
 
-        output_img.fill_text(
-            font,
-            text,
-            bounds=pixie.Vector2(360, 180),
-            transform=pixie.translate(10, 10)
-        )
+        block = DEFAULT.styled(text, "B", 20, max_width=360, font_color=(0, 0, 0, 128))
+        draw_text(output_img, block, 10, 10)
 
         self.check_png(output_img, "test_font.png")
         self.assertIsNotNone(output_img)

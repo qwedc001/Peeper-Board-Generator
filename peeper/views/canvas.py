@@ -13,6 +13,7 @@ from peeper.statistics.ranking import slice_rank_data
 from peeper.views import base
 from peeper.views.base import RoundedRenderer
 from peeper.views.fonts import DEFAULT, FontFamily
+from peeper.views.typography import fit
 
 
 @dataclass(frozen=True)
@@ -192,12 +193,9 @@ class Canvas:
 
     def number(self, x, y, value, size, color, weight="H", *, width, align="left"):
         """Fit the whole score into its slot, including the decimal and percentage sign."""
-        text = str(value)
-        length = self.fonts.font(weight, size).layout_bounds(text).x
-        fitted = max(1, int(size * width / length)) if length > width else size
-        return self.text(
-            x, y + (size - fitted) / 2, text, fitted, color, weight, align=align
-        )
+        text = " ".join(str(value).split())
+        line, fitted = fit(self.fonts, text, weight, size, width, number=True)
+        return self._paint_line(line, x, y + (size - fitted) / 2, color, align)
 
     def text(
         self, x, y, value, size, color, weight="M", *, width=None, align="left"
@@ -205,25 +203,13 @@ class Canvas:
         text = " ".join(str(value).split())
         if not text:
             return 0
-        font = self.fonts.font(weight, int(size))
-        font.paint.color = hex_to_color(color)
-        length = font.layout_bounds(text).x
-        if width is not None and length > width:
-            if font.layout_bounds("…").x > width:
-                return 0
-            lo, hi = 0, len(text)
-            while hi - lo > 1:
-                mid = (lo + hi) // 2
-                if font.layout_bounds(text[:mid] + "…").x <= width:
-                    lo = mid
-                else:
-                    hi = mid
-            text = text[:lo] + "…"
-            length = font.layout_bounds(text).x
-        offset = {"left": 0, "right": length, "center": length / 2}[align]
-        y += self.fonts.baseline_offset(font)
-        self.image.fill_text(font, text, pixie.translate(round(x - offset), round(y)))
-        return round(length)
+        line, _ = fit(self.fonts, text, weight, int(size), width)
+        return self._paint_line(line, x, y, color, align)
+
+    def _paint_line(self, line, x, y, color, align):
+        offset = {"left": 0, "right": line.width, "center": line.width / 2}[align]
+        line.draw(self.image, round(x - offset), round(y), hex_to_color(color))
+        return round(line.width)
 
 
 wrap_lines = DEFAULT.wrap_lines

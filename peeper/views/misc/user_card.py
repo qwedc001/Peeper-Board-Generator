@@ -7,16 +7,12 @@ from easy_pixie import (
     GradientColor,
     GradientDirection,
     Loc,
-    StyledString,
     apply_tint,
-    calculate_height,
-    calculate_width,
     change_alpha,
     darken_color,
     draw_gradient_rect,
     draw_img,
     draw_mask_rect,
-    draw_text,
     hex_to_color,
     lighten_color,
     pick_gradient_color,
@@ -29,6 +25,12 @@ from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.fonts import DEFAULT
 from peeper.views.footer import Footer, FooterContent
+from peeper.views.typography import (
+    TextBlock,
+    calculate_height,
+    calculate_width,
+    draw_text,
+)
 
 _CONTENT_WIDTH = 1216
 _SIDE_PADDING = 128
@@ -68,14 +70,13 @@ _MUTED_COLOR = (0, 0, 0, 116)
 
 
 def _fit_styled_string(content: str, weight: str, max_size: int, min_size: int,
-                       max_width: int, **kwargs) -> StyledString:
+                       max_width: int, **kwargs) -> TextBlock:
     size = max_size
     while size > min_size:
-        candidate = DEFAULT.styled(content, weight, size, **kwargs)
-        if calculate_width(candidate) <= max_width:
-            return candidate
+        if DEFAULT.layout(content, weight, size).width <= max_width:
+            return DEFAULT.styled(content, weight, size, max_width=max_width, **kwargs)
         size -= 2
-    return DEFAULT.styled(content, weight, min_size, **kwargs)
+    return DEFAULT.styled(content, weight, min_size, max_width=max_width, **kwargs)
 
 
 def _is_vivid(hex_str: str) -> bool:
@@ -219,7 +220,7 @@ class _MetricsSection(RenderableSection):
 
         value_size = _CELL_VALUE_SIZE
         while value_size > _CELL_VALUE_MIN_SIZE:
-            if all(calculate_width(DEFAULT.styled(value, 'H', value_size)) <= inner_width
+            if all(DEFAULT.layout(value, 'H', value_size).width <= inner_width
                    for _, value in metrics):
                 break
             value_size -= 2
