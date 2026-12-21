@@ -24,18 +24,19 @@ from peeper.views.base import RenderableSection
 from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.fonts import DEFAULT
-from peeper.views.footer import Footer, FooterContent
+from peeper.views.footer import CompactLayout, Footer
 from peeper.views.typography import (
-    TextBlock,
     calculate_height,
     calculate_width,
     draw_text,
+    fit,
 )
+
+from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 
 _CONTENT_WIDTH = 1216
 _SIDE_PADDING = 128
 _TOP_PADDING = 168
-_BOTTOM_PADDING = 158
 _SECTION_PADDING = 108
 
 _AVATAR_SIZE = 176
@@ -67,16 +68,6 @@ _CELL_LABEL_SIZE = 26
 _CONTENT_COLOR = (0, 0, 0, 208)
 _BODY_COLOR = (0, 0, 0, 172)
 _MUTED_COLOR = (0, 0, 0, 116)
-
-
-def _fit_styled_string(content: str, weight: str, max_size: int, min_size: int,
-                       max_width: int, **kwargs) -> TextBlock:
-    size = max_size
-    while size > min_size:
-        if DEFAULT.layout(content, weight, size).width <= max_width:
-            return DEFAULT.styled(content, weight, size, max_width=max_width, **kwargs)
-        size -= 2
-    return DEFAULT.styled(content, weight, min_size, max_width=max_width, **kwargs)
 
 
 def _is_vivid(hex_str: str) -> bool:
@@ -170,17 +161,17 @@ class _RatingSection(RenderableSection):
         self._pill_color = change_alpha(accent, alpha=48)
         self.str_label = DEFAULT.styled("Ranking Points", 'M', 30,
                                       font_color=_MUTED_COLOR, padding_bottom=10)
-        self.str_rank = (_fit_styled_string(info.rank, 'H', _RANK_SIZE, _RANK_MIN_SIZE,
-                                            _CONTENT_WIDTH // 2,
-                                            font_color=darken_color(accent, 0.5))
-                         if info.rank else None)
+        self.str_rank = DEFAULT.styled(
+            info.rank, 'H', _RANK_SIZE, min_size=_RANK_MIN_SIZE,
+            max_width=_CONTENT_WIDTH // 2, font_color=darken_color(accent, 0.5)
+        ) if info.rank else None
         self._rank_width = calculate_width(self.str_rank) if self.str_rank else 0
         self._rank_height = calculate_height(self.str_rank) if self.str_rank else 0
         self._pill_width = int(self._rank_width) + 56
         self._pill_height = int(self._rank_height) + 28
-        self.str_rating = _fit_styled_string(
-            info.rating, 'H', _RATING_SIZE, _RATING_MIN_SIZE,
-            max(256, _CONTENT_WIDTH - _BAND_SIDE_PADDING * 2 - self._pill_width - 72),
+        self.str_rating = DEFAULT.styled(
+            info.rating, 'H', _RATING_SIZE, min_size=_RATING_MIN_SIZE,
+            max_width=max(256, _CONTENT_WIDTH - _BAND_SIDE_PADDING * 2 - self._pill_width - 72),
             font_color=text_color
         )
         self._left_height = calculate_height([self.str_label, self.str_rating])
@@ -218,12 +209,12 @@ class _MetricsSection(RenderableSection):
                             if metrics else 0)
         inner_width = self._cell_width - _CELL_SIDE_PADDING * 2
 
-        value_size = _CELL_VALUE_SIZE
-        while value_size > _CELL_VALUE_MIN_SIZE:
-            if all(DEFAULT.layout(value, 'H', value_size).width <= inner_width
-                   for _, value in metrics):
-                break
-            value_size -= 2
+        # Keep the same size in every cell, including the widest percentage.
+        value_size = min((
+            fit(DEFAULT, value, 'H', _CELL_VALUE_SIZE, inner_width,
+                number=True, min_size=_CELL_VALUE_MIN_SIZE)[1]
+            for _, value in metrics
+        ), default=_CELL_VALUE_SIZE)
         self._cells = [
             (DEFAULT.styled(value, 'H', value_size, font_color=_CONTENT_COLOR,
                           max_width=inner_width, padding_bottom=6),
@@ -280,29 +271,6 @@ class _DetailSection(RenderableSection):
         return y + self.get_height()
 
 
-def _card_footer_layout(content: FooterContent) -> Footer:
-    note = DEFAULT.styled(
-        f"{content.time} · {content.generator} {content.version}.",
-        "B", 24, font_color=_MUTED_COLOR, line_multiplier=1.3, max_width=_CONTENT_WIDTH,
-    )
-    source = DEFAULT.styled(
-        f"Data from {content.source}", "B", 24,
-        font_color=_MUTED_COLOR, max_width=_CONTENT_WIDTH,
-    ) if content.source else None
-    height = 2 + 30 + calculate_height(note)
-    if source:
-        height += 12 + calculate_height(source)
-
-    def paint(canvas: Canvas, x: int, y: int) -> None:
-        img = canvas.image
-        draw_mask_rect(img, Loc(x, y, _CONTENT_WIDTH, 2), (0, 0, 0, 24), 1)
-        y = draw_text(img, note, x, y + 30)
-        if source:
-            draw_text(img, source, x, y + 12)
-
-    return Footer(height, paint)
-
-
 class UserCardGenerator(CardView):
     includes_padding = True
 
@@ -337,13 +305,15 @@ class UserCardGenerator(CardView):
             self.sections.append(_MetricsSection(config, info.metrics))
         self.sections.extend(_DetailSection(config, section, self._accent_color)
                              for section in info.sections)
-        self.footer = Footer.card(info, _card_footer_layout)
+        self.footer = Footer.card(
+            info, CompactLayout(_CONTENT_WIDTH, FOOTER_INK, FOOTER_MUTED, FOOTER_ACCENT)
+        )
 
     def _render_content(self) -> pixie.Image:
         width = _CONTENT_WIDTH + _SIDE_PADDING * 2
         height = (sum(section.get_height() for section in self.sections) +
                   _SECTION_PADDING * len(self.sections) + self.footer.height +
-                  _TOP_PADDING + _BOTTOM_PADDING)
+                  _TOP_PADDING)
 
         canvas = Canvas(width + 2 * self.padding, height + 2 * self.padding)
         img = canvas.image
@@ -356,7 +326,10 @@ class UserCardGenerator(CardView):
         for section in self.sections:
             current_y += _SECTION_PADDING
             current_y = section.render(img, self.padding + _SIDE_PADDING, current_y)
-        self.footer.draw(canvas, self.padding + _SIDE_PADDING, current_y + _SECTION_PADDING)
+        x = self.padding + _SIDE_PADDING
+        top = height + self.padding - self.footer.height
+        canvas.line(x, top, img.width - x, top, FOOTER_MUTED)
+        self.footer.draw(canvas, x, top)
         return img
 
 

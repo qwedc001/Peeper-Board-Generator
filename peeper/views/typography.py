@@ -141,10 +141,15 @@ def _prefix(family, text, start, width, size, weight, suffix=""):
     return lo, best
 
 
-def wrap(family, text, width, size, weight):
+def wrap(family, text, width, size, weight, *, max_lines=None):
     """Keep Latin words intact where possible and split oversized tokens."""
     start = 0
     while start < len(text):
+        if max_lines == 1:
+            yield fit(family, text[start:], weight, size, width)[0]
+            return
+        if max_lines is not None:
+            max_lines -= 1
         end, line = _prefix(family, text, start, width, size, weight)
         if end == start:
             end += 1
@@ -163,7 +168,7 @@ def wrap(family, text, width, size, weight):
         start = end
 
 
-def fit(family, text, weight, size, width, *, number=False):
+def fit(family, text, weight, size, width, *, number=False, min_size=1):
     if width is None:
         return family.layout(text, weight, size), size
     if number:
@@ -172,7 +177,7 @@ def fit(family, text, weight, size, width, *, number=False):
             end, line = _prefix(family, text, 0, width, size, weight)
             if end == len(text):
                 return line, size
-            if size <= 1:
+            if size <= min_size:
                 return Line("", 0, ()), size
             size -= 1
     end, line = _prefix(family, text, 0, width, size, weight)
@@ -203,13 +208,25 @@ def block(
     *,
     font_color=(0, 0, 0, 255),
     max_width=1024,
+    max_lines=None,
+    min_size=None,
     line_multiplier=1.0,
     padding_bottom=0,
 ):
+    if min_size is not None:
+        # At the readability limit, wrap the full value instead of dropping digits.
+        _, size = fit(
+            family, text, weight, size, max_width, number=True, min_size=min_size
+        )
+    if max_lines is not None:
+        # Bounded labels use the same whitespace rules as Canvas.text.
+        text = " ".join(text.split())
     rows = []
     for paragraph in text.split("\n"):
         if paragraph:
-            rows.extend(wrap(family, paragraph, max_width, size, weight))
+            rows.extend(
+                wrap(family, paragraph, max_width, size, weight, max_lines=max_lines)
+            )
         else:
             rows.append(Line("", 0, ()))
     height = int(round(size * _LINE_HEIGHT) * line_multiplier)

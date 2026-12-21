@@ -25,7 +25,7 @@ uv run python main.py --now --id demo --output today.png
 
 ## 榜单主题
 
-默认使用 `misc`。四套主题都支持榜单和用户名片，PNG 图片保留透明圆角。下图从左到右依次为 Misc、赛点晨报、夜航和苔庭。
+默认使用 `misc`。四套主题都支持榜单和用户名片，PNG 图片保留透明圆角。页脚统一显示生成器版本、版权、时间和数据来源。下图从左到右依次为 Misc、赛点晨报、夜航和苔庭。
 
 ![四个主题的三栏昨日榜单对照](docs/images/themes.png)
 

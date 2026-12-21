@@ -21,9 +21,7 @@ from peeper.views.base import (
     RenderableSection,
     Renderer,
 )
-from peeper.views.canvas import Canvas
 from peeper.views.fonts import DEFAULT
-from peeper.views.footer import Footer, FooterContent
 from peeper.views.typography import (
     calculate_height,
     calculate_width,
@@ -41,7 +39,6 @@ _ELLIPSIS_SEGMENT_GAP = 18
 _HISTOGRAM_TILE_BASE_HEIGHT = 22
 _HISTOGRAM_TILE_STRETCH_HEIGHT = 198
 _TOP_PADDING = 168
-_BOTTOM_PADDING = 158
 _SIDE_PADDING = 128
 _COLUMN_PADDING = 32
 _SECTION_PADDING = 108
@@ -60,13 +57,6 @@ def _check_parallel_play_of_the_oj(data: list) -> bool:
         break
 
     return parallel
-
-
-def _ellipsize_str(origin: any, limit: int) -> str:
-    data = str(origin)  # 自动转 str 并加省略号
-    if len(data) <= limit or limit <= 1:
-        return data
-    return data[:(limit - 1) // 2] + "..." + data[-((limit - 1) // 2):]
 
 
 @dataclass
@@ -198,7 +188,7 @@ class _SimpleTextSection(RenderableSection):
             header, 'B', 36, padding_bottom=16
         )
         self.str_title = DEFAULT.styled(
-            _ellipsize_str(title, 25), 'H', 72, padding_bottom=(16 if hint else 0)
+            str(title), 'H', 72, max_lines=2, padding_bottom=(16 if hint else 0)
         )
         self.str_hint = DEFAULT.styled(
             hint, 'M', 28, font_color=(0, 0, 0, 136)
@@ -272,7 +262,9 @@ class _RankSection(RenderableSection):
         color_black = tuple_to_color((0, 0, 0))
         render_material = []
 
-        for entry in self._decode_rank_entries(rank_data, rank_key):
+        entries = self._decode_rank_entries(rank_data, rank_key)
+        self.has_stars = any(entry.unrated for entry in entries)
+        for entry in entries:
             # 文字颜色与上下文行一致：打星行用打星透明度，并列行用正常文字色
             text_alpha = 80 if entry.unrated else 255
 
@@ -294,22 +286,23 @@ class _RankSection(RenderableSection):
                 })
 
             else:
+                rank = DEFAULT.styled(
+                    entry.rank_text, 'H', 64,
+                    font_color=change_alpha(
+                        color_black, 0 if not entry.unrated and entry.same_rank else text_alpha)
+                )
+                color = change_alpha(color_black, text_alpha)
+                value = DEFAULT.styled(str(entry.value), 'H', 36, font_color=color, padding_bottom=32)
+                # Reserve the rank, score and gaps inside a single column.
+                name_width = (_CONTENT_WIDTH - 2 * _SIDE_PADDING - 32 - 28 - 36
+                              - calculate_width(rank) - calculate_width(value))
                 render_material.append({
-                    'str_rank': DEFAULT.styled(
-                        entry.rank_text, 'H', 64,
-                        font_color=change_alpha(
-                            color_black,
-                            0 if not entry.unrated and entry.same_rank else text_alpha)
-                    ),
+                    'str_rank': rank,
                     'str_uname': DEFAULT.styled(
-                        _ellipsize_str(entry.user, 25), 'B', 36,
-                        font_color=change_alpha(color_black, text_alpha)
+                        str(entry.user), 'B', 36, max_width=name_width, max_lines=1,
+                        font_color=color
                     ),
-                    'str_value': DEFAULT.styled(
-                        str(entry.value), 'H', 36,
-                        font_color=change_alpha(color_black, text_alpha),
-                        padding_bottom=32
-                    ),
+                    'str_value': value,
                     'tile_width': entry.tile_width,
                     'tile_gradient_color': self._get_tile_gradient_color(
                         entry.unrated, entry.same_rank),
@@ -648,50 +641,3 @@ class _HourlyDistributionSection(RenderableSection):
     def get_height(self):
         return (calculate_height([self.str_header, self.str_hint]) +
                 self.section_histogram.get_height() + 40)
-
-
-@dataclass(frozen=True)
-class BoardFooterLayout:
-    gradient_name: str
-
-    def __call__(self, content: FooterContent) -> Footer:
-        ink = (0, 0, 0, 208)
-        title = DEFAULT.styled("Tips:", "H", 36, padding_bottom=64, font_color=ink)
-        offset = calculate_width(title) + 12
-        # Misc wraps tips to the first column even on a wide board.
-        tip = DEFAULT.styled(
-            content.tip, "M", 28, line_multiplier=1.32,
-            max_width=_CONTENT_WIDTH - _SIDE_PADDING - offset - 48,
-            padding_bottom=64, font_color=ink,
-        ) if content.tip else None
-        generator = DEFAULT.styled(content.generator, "H", 36, font_color=ink)
-        version = DEFAULT.styled(
-            content.version, "B", 20, font_color=ink, padding_bottom=24
-        )
-        details = DEFAULT.styled(
-            f"{content.time}.\nFrom {content.source}.\n{self.gradient_name}.",
-            "B", 20, line_multiplier=1.32, font_color=(0, 0, 0, 136),
-        )
-        watermark = DEFAULT.styled(
-            content.copyright, "H", 16, font_color=(0, 0, 0, 72)
-        )
-        height = calculate_height([generator, details])
-        if tip:
-            height += calculate_height(tip)
-
-        def paint(canvas: Canvas, x: int, y: int) -> None:
-            img = canvas.image
-            if tip:
-                draw_text(img, title, x, y)
-                y = draw_text(img, tip, x + offset, y + 8)
-            draw_text(img, generator, x, y)
-            version_x = x + calculate_width(generator) + 12
-            y = draw_text(img, version, version_x, y + 16)
-            draw_text(img, details, x, y)
-            draw_text(
-                img, watermark,
-                img.width - _SIDE_PADDING - calculate_width(watermark),
-                img.height - _BOTTOM_PADDING - calculate_height(watermark) - 32,
-            )
-
-        return Footer(height, paint)

@@ -20,16 +20,15 @@ from peeper.views.base import (
     RoundedRenderer,
 )
 from peeper.views.canvas import Canvas
-from peeper.views.footer import Footer
+from peeper.views.footer import CompactLayout, Footer
 
+from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 from .sections import (
-    _BOTTOM_PADDING,
     _COLUMN_PADDING,
     _CONTENT_WIDTH,
     _SECTION_PADDING,
     _SIDE_PADDING,
     _TOP_PADDING,
-    BoardFooterLayout,
     _check_parallel_play_of_the_oj,
     _HourlyDistributionSection,
     _RankSection,
@@ -87,8 +86,19 @@ class MiscBoardView(RoundedRenderer):
             )
             self._collect_rank_sections()
 
+        columns = self.section_content.get_columns()
+        self._width = _CONTENT_WIDTH * columns + _COLUMN_PADDING * (columns - 1)
+        span = self._width + 2 * self.padding - 2 * _SIDE_PADDING
         self.footer = Footer.board(
-            config, self._cache_fresh_time, BoardFooterLayout(self._gradient_color.name)
+            config, self._cache_fresh_time,
+            CompactLayout(
+                span, FOOTER_INK, FOOTER_MUTED, FOOTER_ACCENT,
+                note=self._gradient_color.name,
+                stars=any(
+                    section.has_stars for section in self.section_content.section_bundle
+                    if isinstance(section, _RankSection)
+                ),
+            ),
         )
 
     def _collect_full_sections(self):
@@ -266,12 +276,10 @@ class MiscBoardView(RoundedRenderer):
 
     def _render_content(self) -> pixie.Image:
         render_sections = [self.section_title, self.section_content]
-        max_column = max(section.get_columns() for section in render_sections)
-
-        width = _CONTENT_WIDTH * max_column + _COLUMN_PADDING * (max_column - 1)
-        height = (sum(section.get_height() for section in render_sections) +
-                  _SECTION_PADDING * len(render_sections) + self.footer.height +
-                  _TOP_PADDING + _BOTTOM_PADDING)
+        width = self._width
+        footer_top = (_TOP_PADDING + sum(section.get_height() for section in render_sections)
+                      + _SECTION_PADDING * len(render_sections))
+        height = footer_top + self.footer.height - self.padding
         canvas = Canvas(width + 2 * self.padding, height + 2 * self.padding)
         img = canvas.image
         background = Loc(self.padding, self.padding, width, height)
@@ -287,6 +295,7 @@ class MiscBoardView(RoundedRenderer):
             current_y += _SECTION_PADDING
             current_y = section.render(img, current_x, current_y)
 
-        self.footer.draw(canvas, current_x, current_y + _SECTION_PADDING)
+        canvas.line(current_x, footer_top, img.width - current_x, footer_top, FOOTER_MUTED)
+        self.footer.draw(canvas, current_x, footer_top)
 
         return img

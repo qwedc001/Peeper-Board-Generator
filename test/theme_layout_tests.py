@@ -27,9 +27,10 @@ from peeper.views.fonts import (
     SOURCE_HAN_SERIF_CN,
     FontFamily,
 )
-from peeper.views.footer import Footer
-from peeper.views.misc.sections import _RankSection
-from peeper.views.typography import calculate_height, calculate_width, draw_text
+from peeper.views.footer import CompactLayout, Footer
+from peeper.views.misc.sections import _RankSection, _SimpleTextSection
+from peeper.views.misc.user_card import _MetricsSection, _RatingSection
+from peeper.views.typography import Line, draw_text
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board, profile
 from test.theme_tests import THEMES
@@ -179,93 +180,102 @@ class MiscLayoutTests(OfflineHydro):
                 "peeper.views.footer.rand_tips", return_value="一条测试提示"
             ) as choose,
             patch("peeper.views.misc.sections.draw_text", wraps=draw_text) as text,
+            capture_text(self) as drawn,
         ):
             image = render_daily(
                 data, self.config, target=date.today(), mode="rank", theme="misc"
             )
         choose.assert_called_once_with(self.config)
-        self.assertEqual((image.width, image.height), (1312, 1211))
+        self.assertEqual((image.width, image.height), (1312, 1032))
         marks = [
             (t.content, x, y)
             for _, t, x, y in (call.args for call in text.call_args_list)
         ]
         self.assertEqual(marks[0], ("当前题数排名", 260, 168))
         self.assertEqual(marks[1][1:], (128, 307))
-        self.assertEqual(
-            marks[-6:-2],
-            [
-                ("Tips:", 128, 728),
-                ("一条测试提示", 234, 736),
-                ("Peeper Board Generator", 128, 848),
-                (VERSION_INFO, 622, 864),
-            ],
-        )
-        source = self.config.get_config()["board_name"]
-        self.assertEqual(
-            marks[-2],
-            (f"Data cutoff 2026/12/21 00:05:12.\nFrom {source}.\nOcean.", 128, 914),
-        )
-        self.assertEqual(marks[-1][0], IMAGE_COPYRIGHT)
-        watermark = text.call_args_list[-1].args[1]
-        self.assertEqual(marks[-1][1] + calculate_width(watermark), image.width - 128)
-        self.assertEqual(marks[-1][2] + calculate_height(watermark), image.height - 190)
+        self.assertIn(("Ocean", 128, 753), [row[:3] for row in drawn])
+        self.assertIn(("Tips:", 128, 802), [row[:3] for row in drawn])
+        self.assertIn(("一条测试提示", 240, 805), [row[:3] for row in drawn])
+        self.assertIn("Data cutoff 2026/12/21 00:05:12", [row[0] for row in drawn])
+        credit = next(row for row in drawn if row[0] == IMAGE_COPYRIGHT)
+        self.assertEqual(credit[1], image.width - 128)
+        self.assertFalse(any(mark[0] == IMAGE_COPYRIGHT for mark in marks))
 
-    def test_original_card_source_and_spacing(self):
-        for source in ("", "TEST", "数据来源" * 28):
-            with (
-                self.subTest(source=source),
-                patch("peeper.views.misc.user_card.draw_text", wraps=draw_text) as text,
-                patch("peeper.views.footer.rand_tips") as choose,
-            ):
-                info = UserCardInfo("Hydro", "Alice", data_source=source)
-                image = get_view("misc", "user")(self.config, info).render()
-                choose.assert_not_called()
-                stamp = text.call_args_list[-2 if source else -1].args
-                self.assertEqual(stamp[2:4], (160, 530))
-                self.assertTrue(stamp[1].content.startswith("Generated at "))
-                self.assertTrue(
-                    stamp[1].content.endswith(
-                        f" · Peeper Board Generator {VERSION_INFO}."
-                    )
-                )
-                if source:
-                    _, label, x, y = text.call_args_list[-1].args
-                    self.assertEqual(
-                        (label.content, x, y), ("Data from " + source, 160, 583)
-                    )
-                    self.assertEqual(image.height, y + calculate_height(label) + 192)
-                else:
-                    self.assertEqual((image.width, image.height), (1536, 763))
+    def test_card_platform_fallback_and_spacing(self):
+        with (
+            capture_text(self) as drawn,
+            patch("peeper.views.footer.rand_tips") as choose,
+        ):
+            info = UserCardInfo("Hydro", "Alice")
+            image = get_view("misc", "user")(self.config, info).render()
+        choose.assert_not_called()
+        self.assertEqual((image.width, image.height), (1536, 688))
+        stamp = next(row for row in drawn if row[0].startswith("Generated at"))
+        source = next(row for row in drawn if row[0] == "From Hydro")
+        self.assertEqual(stamp[1:3], (160, 578))
+        self.assertEqual(source[1:3], (image.width - 160, stamp[2]))
 
-    def test_misc_optional_tip_and_long_tip(self):
-        for tip in ("", "换行测试" * 40):
+    def test_misc_labels_fit_by_pixel_width(self):
+        narrow = "i" * 32
+        wide = "李华" * 32
+        rows = [
+            {"user": name, "rank": rank, "Accepted": 100 - rank}
+            for rank, name in enumerate((narrow, wide), 1)
+        ]
+        section = _RankSection(self.config, "训练", "过题", rows)
+        first, second = section.section_render_materials
+        self.assertEqual(first["str_uname"].lines[0].text, narrow)
+        name, = second["str_uname"].lines
+        self.assertTrue(name.text.endswith("…"))
+        width = sum(second[key].lines[0].width for key in ("str_rank", "str_uname", "str_value"))
+        self.assertLessEqual(width + 32 + 28 + 36, 1248 - 2 * 128)
+        title = _SimpleTextSection(self.config, "最受欢迎的题目", wide).str_title
+        self.assertEqual(len(title.lines), 2)
+        self.assertTrue(title.lines[-1].text.endswith("…"))
+        self.assertTrue(all(line.width <= 1024 for line in title.lines))
+
+    def test_misc_card_numbers_keep_digits_and_shared_size(self):
+        digits = "1234567890" * 2
+        info = UserCardInfo("Hydro", "Alice", rating=digits, rank="No. 12345",
+                            accent_color="#0072ff")
+        rating = _RatingSection(self.config, info, pixie.Color(0, 0, 0, 1))
+        self.assertGreater(len(rating.str_rating.lines), 1)
+        self.assertEqual("".join(line.text for line in rating.str_rating.lines), digits)
+        values = [("题数", "1"), ("提交", "12"), ("分数", "100.00"), ("通过率", "100.00%")]
+        cells = _MetricsSection(self.config, values)._cells
+        self.assertEqual(len({value.line_height for value, _ in cells}), 1)
+        for (block, _), (_, expected) in zip(cells, values, strict=True):
+            self.assertEqual([line.text for line in block.lines], [expected])
+
+    def test_misc_star_note_tracks_visible_rows(self):
+        data = long_board(3)
+        data.rankings[1].unrated = True
+        for show in (True, False):
+            with self.subTest(show=show), capture_text(self) as drawn:
+                self.config.get_config()["show_unrated"] = show
+                render_daily(data, self.config, target=date.today(), mode="rank", theme="misc")
+                labels = [row[0] for row in drawn]
+                self.assertEqual("* 不计入排名" in labels, show)
+
+    def test_misc_wraps_tip_to_actual_width(self):
+        tip = "换行测试" * 20
+        counts = []
+        for separate in (False, True):
             with (
-                self.subTest(tip=tip),
-                patch("peeper.views.misc.sections.draw_text", wraps=draw_text) as text,
-                patch(
-                    "peeper.views.footer.rand_tips",
-                    return_value=tip,
-                    side_effect=None if tip else FileNotFoundError,
-                ),
+                patch("peeper.views.footer.rand_tips", return_value=tip),
+                capture_text(self) as drawn,
             ):
                 image = render_daily(
-                    long_board(0),
-                    self.config,
-                    target=date.today(),
-                    mode="rank",
-                    theme="misc",
+                    long_board(36), self.config, target=date.today(), mode="rank",
+                    theme="misc", limit=36, separate_columns=separate,
                 )
-                labels = [call.args[1].content for call in text.call_args_list]
-                self.assertEqual(labels.count(IMAGE_COPYRIGHT), 1)
-                self.assertEqual("Tips:" in labels, bool(tip))
-                self.assertTrue(
-                    any(value.startswith("Generated at") for value in labels)
-                )
-                if tip:
-                    self.assertIn(tip, labels)
-                    self.assertGreater(image.height, 1211)
-                else:
-                    self.assertLess(image.height, 1211)
+            lines = [row for row in drawn if row[1] == 240]
+            self.assertEqual("".join(row[0] for row in lines), tip)
+            for _, x, _, width in lines:
+                self.assertLessEqual(x + width, image.width - 128)
+            counts.append(len(lines))
+        self.assertGreater(counts[0], counts[1])
+        self.assertEqual(counts[1], 1)
 
 
 class FooterTests(OfflineHydro):
@@ -296,12 +306,14 @@ class FooterTests(OfflineHydro):
                         )
                         board.assert_called_once()
                         card.assert_not_called()
+                    entry = card if kind == "user" else board
+                    self.assertIs(type(entry.call_args.args[-1]), CompactLayout)
                     draw.assert_called_once()
                     self.assertIs(type(draw.call_args.args[0]), Footer)
 
     def test_tip_wrap_credit_and_time_source(self):
         tip = "接下来请检查每一行的显示范围" * 8 + "\n最后一行"
-        for theme in REGISTERED_THEMES.keys() - {"misc"}:
+        for theme in REGISTERED_THEMES:
             for mode in ("full", "rank", "now"):
                 data = long_board(30)
                 if mode == "full":
@@ -336,9 +348,30 @@ class FooterTests(OfflineHydro):
                         self.assertIn("Generated at", text)
                         self.assertNotIn("Data cutoff", text)
 
-    def test_all_registered_cards_wrap_long_sources_and_credit_once(self):
+    def test_card_copyright_drawn_once_in_every_theme(self):
+        # Both Canvas and Misc text blocks ultimately paint positioned lines.
+        for theme in REGISTERED_THEMES:
+            for source in ("", "数据来源" * 28):
+                with (
+                    self.subTest(theme=theme, source=source),
+                    patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as paint,
+                ):
+                    info = UserCardInfo("Hydro", "Alice", data_source=source)
+                    image = get_view(theme, "user")(self.config, info).render()
+                    rows = [call.args for call in paint.call_args_list]
+                    text = "".join(row[0].text for row in rows)
+                    check_credit(self, text)
+                    self.assertIn("Generated at", text)
+                    self.assertNotIn("Tips:", text)
+                    credit, _, x, y, _ = next(r for r in rows if r[0].text == IMAGE_COPYRIGHT)
+                    self.assertGreaterEqual(x, 0)
+                    self.assertLessEqual(x + credit.width, image.width)
+                    self.assertGreaterEqual(y, 0)
+                    self.assertLess(y + max(run.size for run in credit.runs), image.height)
+
+    def test_compact_cards_wrap_long_sources_and_credit_once(self):
         source = "数据来源" * 28
-        for theme in REGISTERED_THEMES.keys() - {"misc"}:
+        for theme in REGISTERED_THEMES:
             with self.subTest(theme=theme), capture_text(self) as drawn:
                 info = UserCardInfo("Hydro", "Alice", data_source=source)
                 get_view(theme, "user")(self.config, info).render()
@@ -353,7 +386,7 @@ class FooterTests(OfflineHydro):
 
     def test_no_tip_file_retains_credit(self):
         (self.root / "data/tips.json").unlink()
-        for theme in REGISTERED_THEMES.keys() - {"misc"}:
+        for theme in REGISTERED_THEMES:
             with self.subTest(theme=theme), capture_text(self) as drawn:
                 render_daily(
                     long_board(1),
