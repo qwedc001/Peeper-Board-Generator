@@ -4,10 +4,11 @@ from math import ceil
 
 import pixie
 
-from peeper.views.canvas import Canvas, wrap_lines
+from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.footer import CompactLayout, Footer
 
+from . import FONTS
 from .sections import (
     CORNER_RADIUS,
     FERN,
@@ -87,19 +88,24 @@ class GardenCard(CardView):
         notes = []
         for items in (info.timeline, info.social):
             if items:
-                notes.extend(wrap_lines(["  ·  ".join(items)], BODY, 30))
+                notes.extend(FONTS.wrap_lines(["  ·  ".join(items)], BODY, 30))
         # Balance short final rows of measurements, e.g. 5 values become 3 + 2.
         rows = ceil(len(info.metrics) / 4)
         details = []
         height = HEADER + (56 + 48 * len(notes) if notes else 0) + rows * 147
         for section in info.sections:
-            paragraphs = [wrap_lines([line], BODY - 65, 31) for line in section.lines]
+            paragraphs = [
+                FONTS.wrap_lines([line], BODY - 65, 31)
+                for line in section.lines
+            ]
             paragraphs = [p for p in paragraphs if p]
             if paragraphs:
                 details.append((section.title, paragraphs))
                 height += 114 + sum(48 * len(p) + 17 for p in paragraphs)
-        footer = Footer.card(self.info, CompactLayout(BODY, INK, FERN, RUST))
-        c = Canvas(WIDTH, height + 32 + footer.height, PAPER)
+        footer = Footer.card(
+            self.info, CompactLayout(BODY, INK, FERN, RUST, fonts=FONTS)
+        )
+        c = Canvas(WIDTH, height + 32 + footer.height, PAPER, fonts=FONTS)
         self._header(c)
         y = HEADER
         if notes:

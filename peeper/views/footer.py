@@ -9,7 +9,8 @@ from peeper.config import Config
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
 from peeper.models import UserCardInfo
 from peeper.utils import rand_tips
-from peeper.views.canvas import Canvas, wrap_lines
+from peeper.views.canvas import Canvas
+from peeper.views.fonts import DEFAULT, FontFamily
 
 GENERATOR_NAME = "Peeper Board Generator"
 
@@ -83,11 +84,15 @@ class CompactLayout:
     accent: str
     note: str = ""
     stars: bool = False
+    fonts: FontFamily = DEFAULT
 
     def __call__(self, content: FooterContent) -> Footer:
         source = content.source or content.platform
-        lines = wrap_lines([content.tip], self.width - 112, 28)
-        sources = wrap_lines([f"From {source}"], self.width - 470, 24) if source else []
+        lines = self.fonts.wrap_lines([content.tip], self.width - 112, 28)
+        sources = (
+            self.fonts.wrap_lines([f"From {source}"], self.width - 470, 24)
+            if source else []
+        )
         height = (
             156 + (52 if self.note or self.stars else 0) + max(0, len(sources) - 1) * 34
         )

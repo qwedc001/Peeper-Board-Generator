@@ -5,6 +5,7 @@ import pixie
 from peeper.views.canvas import BoardView, Canvas
 from peeper.views.footer import CompactLayout, Footer
 
+from . import FONTS
 from .sections import (
     CORNER_RADIUS,
     GUTTER,
@@ -194,11 +195,12 @@ class PressView(BoardView):
             self.config,
             self.model.snapshot_at,
             CompactLayout(
-                self.span, INK, MUTED, RED, note=self.note, stars=self.has_stars
+                self.span, INK, MUTED, RED,
+                note=self.note, stars=self.has_stars, fonts=FONTS,
             ),
         )
         height = top + sum(heights) + footer.height
-        c = Canvas(self.width, height, PAPER)
+        c = Canvas(self.width, height, PAPER, fonts=FONTS)
         self._masthead(c)
         if self.model.stats:
             self._daily(c, self.model.stats)

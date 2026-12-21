@@ -5,7 +5,6 @@ from easy_pixie import (
     GradientColor,
     GradientDirection,
     Loc,
-    StyledString,
     calculate_height,
     calculate_width,
     change_alpha,
@@ -26,6 +25,7 @@ from peeper.views.base import (
     Renderer,
 )
 from peeper.views.canvas import Canvas
+from peeper.views.fonts import DEFAULT
 from peeper.views.footer import Footer, FooterContent
 
 _CONTENT_WIDTH = 1248
@@ -169,10 +169,10 @@ class _TitleSection(RenderableSection):
         accent_dark_color_tran = change_alpha(accent_dark_color, 136)
         self.img_logo = Renderer.load_img_resource(img_path, accent_dark_color)
 
-        self.str_title = StyledString(
+        self.str_title = DEFAULT.styled(
             title, 'H', 96, padding_bottom=12, font_color=accent_dark_color
         )
-        self.str_subtitle = StyledString(
+        self.str_subtitle = DEFAULT.styled(
             subtitle, 'H', 36, font_color=accent_dark_color_tran
         )
 
@@ -192,13 +192,13 @@ class _SimpleTextSection(RenderableSection):
 
     def __init__(self, config: Config, header: str, title: str, hint: str = None):
         super().__init__(config)
-        self.str_header = StyledString(
+        self.str_header = DEFAULT.styled(
             header, 'B', 36, padding_bottom=16
         )
-        self.str_title = StyledString(
+        self.str_title = DEFAULT.styled(
             _ellipsize_str(title, 25), 'H', 72, padding_bottom=(16 if hint else 0)
         )
-        self.str_hint = StyledString(
+        self.str_hint = DEFAULT.styled(
             hint, 'M', 28, font_color=(0, 0, 0, 136)
         ) if hint else None
 
@@ -277,15 +277,15 @@ class _RankSection(RenderableSection):
             if isinstance(entry, _RankEllipsis):
                 render_material.append({
                     'ellipsis': True,
-                    'str_rank': StyledString(
+                    'str_rank': DEFAULT.styled(
                         "…", 'H', 64,
                         font_color=change_alpha(color_black, text_alpha)
                     ),
-                    'str_uname': StyledString(
+                    'str_uname': DEFAULT.styled(
                         f"省略 {entry.hidden} 人", 'B', 36,
                         font_color=change_alpha(color_black, text_alpha)
                     ),
-                    'str_value': StyledString('', 'H', 36, padding_bottom=32),
+                    'str_value': DEFAULT.styled('', 'H', 36, padding_bottom=32),
                     'tile_width': entry.tile_width,
                     # 条颜色与上下文对齐：打星取打星条、并列取并列条
                     'tile_gradient_color': self._get_tile_gradient_color(entry.unrated, not entry.unrated),
@@ -293,17 +293,17 @@ class _RankSection(RenderableSection):
 
             else:
                 render_material.append({
-                    'str_rank': StyledString(
+                    'str_rank': DEFAULT.styled(
                         entry.rank_text, 'H', 64,
                         font_color=change_alpha(
                             color_black,
                             0 if not entry.unrated and entry.same_rank else text_alpha)
                     ),
-                    'str_uname': StyledString(
+                    'str_uname': DEFAULT.styled(
                         _ellipsize_str(entry.user, 25), 'B', 36,
                         font_color=change_alpha(color_black, text_alpha)
                     ),
-                    'str_value': StyledString(
+                    'str_value': DEFAULT.styled(
                         str(entry.value), 'H', 36,
                         font_color=change_alpha(color_black, text_alpha),
                         padding_bottom=32
@@ -369,16 +369,16 @@ class _RankSection(RenderableSection):
         super().__init__(config)
         self._separate_columns = separate_columns
         self._top_count = top_count
-        self.str_header = StyledString(
+        self.str_header = DEFAULT.styled(
             header, "B", 36, padding_bottom=16
         )
-        self.str_title = StyledString(
+        self.str_title = DEFAULT.styled(
             title, "H", 72, padding_bottom=(32 if hint else 16)
         )
-        self.str_hint = StyledString(
+        self.str_hint = DEFAULT.styled(
             hint, 'M', 28, font_color=(0, 0, 0, 136), padding_bottom=16
         ) if hint else None
-        self.str_tops = StyledString(
+        self.str_tops = DEFAULT.styled(
             f"Top {top_count}th", "H", 48, padding_bottom=(24 if hint else 16)
         ) if top_count != -1 else None
         self.section_render_materials = self._decode_rank_data(rank_data, rank_key)
@@ -468,22 +468,22 @@ class _SubmitDetailSection(RenderableSection):
         super().__init__(config)
         has_verdict_data = users_submitted != -1 and verdict_data is not None
 
-        self.str_total_header = StyledString(
+        self.str_total_header = DEFAULT.styled(
             "提交总数", 'B', 36, padding_bottom=16
         )
-        self.str_total_val = StyledString(
+        self.str_total_val = DEFAULT.styled(
             str(total_submits), 'H', 72
         )
 
         if avg_score != -1:
             ave_score_split = format(avg_score, '.2f').split('.')  # 分割小数
-            self.str_avg_header = StyledString(
+            self.str_avg_header = DEFAULT.styled(
                 "提交平均分", 'B', 36, padding_bottom=16
             )
-            self.str_avg_val_main = StyledString(
+            self.str_avg_val_main = DEFAULT.styled(
                 ave_score_split[0], 'H', 72
             )
-            self.str_avg_val_suf = StyledString(
+            self.str_avg_val_suf = DEFAULT.styled(
                 "." + ave_score_split[1], 'H', 72,
                 font_color=(0, 0, 0, 64)
             )
@@ -491,20 +491,20 @@ class _SubmitDetailSection(RenderableSection):
             self.str_avg_header, self.str_avg_val_main, self.str_avg_val_suf = None, None, None
 
         verdict_prop_split = format(verdict_prop * 100, '.2f').split('.')
-        self.str_prop_header = StyledString(
+        self.str_prop_header = DEFAULT.styled(
             verdict_prop_title, 'B', 36, padding_bottom=16
         )
-        self.str_prop_val_main = StyledString(
+        self.str_prop_val_main = DEFAULT.styled(
             verdict_prop_split[0], 'H', 72
         )
-        self.str_prop_val_suf = StyledString(
+        self.str_prop_val_suf = DEFAULT.styled(
             "." + verdict_prop_split[1], 'H', 72,
             font_color=(0, 0, 0, 64), padding_bottom=(16 if has_verdict_data else 0)
         )
 
         if has_verdict_data:
             verdict_detail = self._pack_verdict_detail(verdict_data)
-            self.str_verdict_detail = StyledString(
+            self.str_verdict_detail = DEFAULT.styled(
                 f'收到 {users_submitted} 个人的提交，其中包含 {verdict_detail}', 'M', 28,
                 font_color=(0, 0, 0, 136)
             )
@@ -625,10 +625,10 @@ class _HourlyDistributionSection(RenderableSection):
             f'提交高峰时段为 {hourly_detail["hot_time"]:02d}:00 - {hourly_detail["hot_time"]:02d}:59. '
             f'在 {hourly_detail["hot_count"]} 份提交中，通过率为 {hourly_detail["hot_ac"] * 100:.2f}%.')
 
-        self.str_header = StyledString(
+        self.str_header = DEFAULT.styled(
             "提交时间分布", 'B', 36, padding_bottom=24
         )
-        self.str_hint = StyledString(
+        self.str_hint = DEFAULT.styled(
             hourly_text, 'M', 28, font_color=(0, 0, 0, 136)
         )
         self.section_histogram = _HistogramSection(config, hourly_detail['distribution'])
@@ -654,23 +654,23 @@ class BoardFooterLayout:
 
     def __call__(self, content: FooterContent) -> Footer:
         ink = (0, 0, 0, 208)
-        title = StyledString("Tips:", "H", 36, padding_bottom=64, font_color=ink)
+        title = DEFAULT.styled("Tips:", "H", 36, padding_bottom=64, font_color=ink)
         offset = calculate_width(title) + 12
         # Misc wraps tips to the first column even on a wide board.
-        tip = StyledString(
+        tip = DEFAULT.styled(
             content.tip, "M", 28, line_multiplier=1.32,
             max_width=_CONTENT_WIDTH - _SIDE_PADDING - offset - 48,
             padding_bottom=64, font_color=ink,
         ) if content.tip else None
-        generator = StyledString(content.generator, "H", 36, font_color=ink)
-        version = StyledString(
+        generator = DEFAULT.styled(content.generator, "H", 36, font_color=ink)
+        version = DEFAULT.styled(
             content.version, "B", 20, font_color=ink, padding_bottom=24
         )
-        details = StyledString(
+        details = DEFAULT.styled(
             f"{content.time}.\nFrom {content.source}.\n{self.gradient_name}.",
             "B", 20, line_multiplier=1.32, font_color=(0, 0, 0, 136),
         )
-        watermark = StyledString(
+        watermark = DEFAULT.styled(
             content.copyright, "H", 16, font_color=(0, 0, 0, 72)
         )
         height = calculate_height([generator, details])

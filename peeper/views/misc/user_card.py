@@ -27,6 +27,7 @@ from peeper.models import UserCardInfo, UserCardSection
 from peeper.views.base import RenderableSection
 from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
+from peeper.views.fonts import DEFAULT
 from peeper.views.footer import Footer, FooterContent
 
 _CONTENT_WIDTH = 1216
@@ -70,11 +71,11 @@ def _fit_styled_string(content: str, weight: str, max_size: int, min_size: int,
                        max_width: int, **kwargs) -> StyledString:
     size = max_size
     while size > min_size:
-        candidate = StyledString(content, weight, size, **kwargs)
+        candidate = DEFAULT.styled(content, weight, size, **kwargs)
         if calculate_width(candidate) <= max_width:
             return candidate
         size -= 2
-    return StyledString(content, weight, min_size, **kwargs)
+    return DEFAULT.styled(content, weight, min_size, **kwargs)
 
 
 def _is_vivid(hex_str: str) -> bool:
@@ -107,17 +108,17 @@ class _IdentitySection(RenderableSection):
         self.img_icon = icon
 
         head_width = _CONTENT_WIDTH - (_AVATAR_SIZE + _AVATAR_GAP if self._avatar else 0)
-        self.str_platform = StyledString(
+        self.str_platform = DEFAULT.styled(
             f"{info.platform_name} ID", 'H', 36, font_color=text_color, max_width=head_width
         )
-        self.str_handle = StyledString(
+        self.str_handle = DEFAULT.styled(
             info.handle, 'H', 92, font_color=text_color, max_width=head_width
         )
-        self.str_social = StyledString(
+        self.str_social = DEFAULT.styled(
             ' · '.join(info.social), 'B', 28, font_color=_MUTED_COLOR,
             line_multiplier=1.3, padding_bottom=10, max_width=_CONTENT_WIDTH
         )
-        self.str_timeline = StyledString(
+        self.str_timeline = DEFAULT.styled(
             ' · '.join(info.timeline), 'B', 28, font_color=_MUTED_COLOR,
             line_multiplier=1.3, max_width=_CONTENT_WIDTH
         )
@@ -166,7 +167,7 @@ class _RatingSection(RenderableSection):
         accent = hex_to_color(info.accent_color)
         self._panel_color = change_alpha(accent, alpha=36)
         self._pill_color = change_alpha(accent, alpha=48)
-        self.str_label = StyledString("Ranking Points", 'M', 30,
+        self.str_label = DEFAULT.styled("Ranking Points", 'M', 30,
                                       font_color=_MUTED_COLOR, padding_bottom=10)
         self.str_rank = (_fit_styled_string(info.rank, 'H', _RANK_SIZE, _RANK_MIN_SIZE,
                                             _CONTENT_WIDTH // 2,
@@ -218,14 +219,14 @@ class _MetricsSection(RenderableSection):
 
         value_size = _CELL_VALUE_SIZE
         while value_size > _CELL_VALUE_MIN_SIZE:
-            if all(calculate_width(StyledString(value, 'H', value_size)) <= inner_width
+            if all(calculate_width(DEFAULT.styled(value, 'H', value_size)) <= inner_width
                    for _, value in metrics):
                 break
             value_size -= 2
         self._cells = [
-            (StyledString(value, 'H', value_size, font_color=_CONTENT_COLOR,
+            (DEFAULT.styled(value, 'H', value_size, font_color=_CONTENT_COLOR,
                           max_width=inner_width, padding_bottom=6),
-             StyledString(label, 'B', _CELL_LABEL_SIZE, font_color=_MUTED_COLOR,
+             DEFAULT.styled(label, 'B', _CELL_LABEL_SIZE, font_color=_MUTED_COLOR,
                           max_width=inner_width))
             for label, value in metrics
         ]
@@ -260,9 +261,9 @@ class _DetailSection(RenderableSection):
     def __init__(self, config: Config, section: UserCardSection, accent_color: pixie.Color):
         super().__init__(config)
         self._bar_color = change_alpha(accent_color, alpha=108)
-        self.str_title = StyledString(section.title, 'H', 34,
+        self.str_title = DEFAULT.styled(section.title, 'H', 34,
                                       font_color=_CONTENT_COLOR, padding_bottom=26)
-        self.str_lines = [StyledString(line, 'M', 30, font_color=_BODY_COLOR,
+        self.str_lines = [DEFAULT.styled(line, 'M', 30, font_color=_BODY_COLOR,
                                        line_multiplier=1.3, padding_bottom=10,
                                        max_width=_CONTENT_WIDTH - 28)
                           for line in section.lines]
@@ -279,11 +280,11 @@ class _DetailSection(RenderableSection):
 
 
 def _card_footer_layout(content: FooterContent) -> Footer:
-    note = StyledString(
+    note = DEFAULT.styled(
         f"{content.time} · {content.generator} {content.version}.",
         "B", 24, font_color=_MUTED_COLOR, line_multiplier=1.3, max_width=_CONTENT_WIDTH,
     )
-    source = StyledString(
+    source = DEFAULT.styled(
         f"Data from {content.source}", "B", 24,
         font_color=_MUTED_COLOR, max_width=_CONTENT_WIDTH,
     ) if content.source else None

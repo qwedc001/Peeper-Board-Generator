@@ -25,6 +25,7 @@ from peeper.statistics.board import build_board
 from peeper.views import base
 from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
+from peeper.views.fonts import DEFAULT, ROUNDED, SERIF, FontFamily
 from peeper.views.footer import Footer
 from peeper.views.misc.sections import _RankSection
 from test.offline_hydro import OfflineHydro
@@ -61,6 +62,57 @@ def check_credit(case, text):
     case.assertIn(f"Peeper Board Generator {VERSION_INFO}", text)
     for label in ("赛点晨报", "夜航", "苔庭", "NIGHT", "G A R D E N"):
         case.assertNotIn(label, text)
+
+
+class FontTests(OfflineHydro):
+    def test_board_and_card_share_one_family(self):
+        styled = FontFamily.styled
+        for theme, family in (
+            ("press", SERIF), ("night", DEFAULT),
+            ("garden", ROUNDED), ("misc", DEFAULT),
+        ):
+            for kind in ("daily", "rank", "user"):
+                with (
+                    self.subTest(theme=theme, kind=kind),
+                    patch.object(
+                        FontFamily, "styled", autospec=True, side_effect=styled
+                    ) as calls,
+                ):
+                    if kind == "user":
+                        info = UserCardInfo("Hydro", "李华", timeline=["简介"])
+                        get_view(theme, kind)(self.config, info).render()
+                    else:
+                        render_daily(
+                            long_board(15), self.config, target=date.today(),
+                            theme=theme, mode="now" if kind == "daily" else kind,
+                        )
+                    self.assertTrue(calls.called)
+                    for call in calls.call_args_list:
+                        self.assertIs(call.args[0], family)
+
+    def test_font_metrics_and_wrapping(self):
+        text = "李华 ABC 0123456789" * 4
+        for family in (SERIF, ROUNDED):
+            for weight, path in (("M", family.body), ("H", family.heading)):
+                with self.subTest(weight=weight, path=path):
+                    font = family.font(weight, 32)
+                    self.assertEqual(font.typeface.file_path, str(path))
+                    self.assertIsNot(font, family.font(weight, 32))
+                    self.assertLess(family.baseline_offset(font), 0)
+                    lines = family.wrap_lines([text], 213, 32, weight)
+                    self.assertEqual("".join(lines), text)
+                    for line in lines:
+                        self.assertLessEqual(font.layout_bounds(line).x, 213)
+
+    def test_missing_font_preserves_default_weight_and_metrics(self):
+        missing = self.root / "missing.ttf"
+        family = FontFamily(missing, missing)
+        for weight in ("M", "H"):
+            with self.assertLogs("peeper.views.fonts", "WARNING"):
+                font = family.font(weight, 40)
+            expected = DEFAULT.font(weight, 40)
+            self.assertEqual(font.typeface.file_path, expected.typeface.file_path)
+            self.assertEqual(family.baseline_offset(font), 0)
 
 
 class FrameTests(OfflineHydro):

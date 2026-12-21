@@ -5,6 +5,7 @@ import pixie
 from peeper.views.canvas import BoardView, Canvas
 from peeper.views.footer import CompactLayout, Footer
 
+from . import FONTS
 from .sections import (
     CORNER_RADIUS,
     FERN,
@@ -167,10 +168,14 @@ class GardenView(BoardView):
             self.config,
             self.model.snapshot_at,
             CompactLayout(
-                right_edge - LEFT, INK, FERN, RUST, note=self.note, stars=self.has_stars
+                right_edge - LEFT, INK, FERN, RUST,
+                note=self.note, stars=self.has_stars, fonts=FONTS,
             ),
         )
-        c = Canvas(WIDTH + self.expansion, bottom + 24 + footer.height, PAPER)
+        c = Canvas(
+            WIDTH + self.expansion, bottom + 24 + footer.height,
+            PAPER, fonts=FONTS,
+        )
         c.rect(0, 0, c.image.width, 328, INK)
         c.right_art(_bouquet, WIDTH, 328, INK)
         c.text(LEFT, 46, self.name, 32, SAGE, "B", width=560 + self.expansion)

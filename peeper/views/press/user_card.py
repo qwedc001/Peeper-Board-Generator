@@ -2,10 +2,11 @@
 
 import pixie
 
-from peeper.views.canvas import Canvas, wrap_lines
+from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.footer import CompactLayout, Footer
 
+from . import FONTS
 from .sections import (
     CORNER_RADIUS,
     INK,
@@ -125,7 +126,7 @@ class PressCard(CardView):
 
     def _render_content(self) -> pixie.Image:
         info = self.info
-        lines = wrap_lines(info.timeline, RIGHT - BYLINE, 34)
+        lines = FONTS.wrap_lines(info.timeline, RIGHT - BYLINE, 34)
         scores = [
             (k, v) for k, v in (("Rating", info.rating), ("排名", info.rank)) if v
         ]
@@ -133,12 +134,16 @@ class PressCard(CardView):
         sections = [(part.title, part.lines) for part in info.sections]
         if info.social:
             sections.append(("联系方式", info.social))
-        blocks = [(title, wrap_lines(body, SPAN, 34)) for title, body in sections]
+        blocks = [
+            (title, FONTS.wrap_lines(body, SPAN, 34)) for title, body in sections
+        ]
         top = 382 + profile_height + 40
         height = top + (len(info.metrics) + 3) // 4 * 160
         height += sum(123 + len(body) * 54 for _, body in blocks)
-        footer = Footer.card(self.info, CompactLayout(SPAN, INK, MUTED, RED))
-        c = Canvas(WIDTH, height + footer.height, PAPER)
+        footer = Footer.card(
+            self.info, CompactLayout(SPAN, INK, MUTED, RED, fonts=FONTS)
+        )
+        c = Canvas(WIDTH, height + footer.height, PAPER, fonts=FONTS)
         self._header(c)
         self._profile(c, lines, scores, profile_height)
         top = self._metrics(c, top)

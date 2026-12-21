@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 import pixie
-from easy_pixie import StyledString, hex_to_color
+from easy_pixie import hex_to_color
 
 from peeper.config import Config
 from peeper.models import BoardModel
@@ -12,6 +12,7 @@ from peeper.models.verdict import VERDICT_ALIASES
 from peeper.statistics.ranking import slice_rank_data
 from peeper.views import base
 from peeper.views.base import RoundedRenderer
+from peeper.views.fonts import DEFAULT, FontFamily
 
 
 @dataclass(frozen=True)
@@ -133,7 +134,11 @@ class BoardView(RoundedRenderer):
 
 
 class Canvas:
-    def __init__(self, width: int, height: int, background: str | None = None):
+    def __init__(
+        self, width: int, height: int, background: str | None = None,
+        *, fonts: FontFamily = DEFAULT,
+    ):
+        self.fonts = fonts
         self.image = pixie.Image(int(width), int(height))
         if background is not None:
             self.image.fill(hex_to_color(background))
@@ -144,7 +149,7 @@ class Canvas:
         if self.image.width == width:
             draw(self)
         else:
-            art = Canvas(width, height, background)
+            art = Canvas(width, height, background, fonts=self.fonts)
             draw(art)
             self.image.draw(art.image, pixie.translate(self.image.width - width, 0))
 
@@ -188,7 +193,7 @@ class Canvas:
     def number(self, x, y, value, size, color, weight="H", *, width, align="left"):
         """Fit the whole score into its slot, including the decimal and percentage sign."""
         text = str(value)
-        length = StyledString("0", weight, size).font.layout_bounds(text).x
+        length = self.fonts.font(weight, size).layout_bounds(text).x
         fitted = max(1, int(size * width / length)) if length > width else size
         return self.text(
             x, y + (size - fitted) / 2, text, fitted, color, weight, align=align
@@ -200,7 +205,8 @@ class Canvas:
         text = " ".join(str(value).split())
         if not text:
             return 0
-        font = StyledString("A", weight, int(size), font_color=hex_to_color(color)).font
+        font = self.fonts.font(weight, int(size))
+        font.paint.color = hex_to_color(color)
         length = font.layout_bounds(text).x
         if width is not None and length > width:
             if font.layout_bounds("…").x > width:
@@ -215,28 +221,9 @@ class Canvas:
             text = text[:lo] + "…"
             length = font.layout_bounds(text).x
         offset = {"left": 0, "right": length, "center": length / 2}[align]
+        y += self.fonts.baseline_offset(font)
         self.image.fill_text(font, text, pixie.translate(round(x - offset), round(y)))
         return round(length)
 
 
-def wrap_lines(lines: list[str], width: int, size: int, weight: str = "M") -> list[str]:
-    """Wrap explicit lines by measured glyph width, including unbroken CJK and URLs."""
-    font = StyledString("A", weight, size).font
-    result = []
-    for value in lines:
-        for text in value.splitlines():
-            start = 0
-            while start < len(text):
-                # Grow the search interval locally, keeping long paragraphs inexpensive.
-                lo, hi = start + 1, min(len(text), start + 32)
-                while hi < len(text) and font.layout_bounds(text[start:hi]).x <= width:
-                    lo, hi = hi, min(len(text), start + 2 * (hi - start))
-                while lo < hi:
-                    mid = (lo + hi + 1) // 2
-                    if font.layout_bounds(text[start:mid]).x <= width:
-                        lo = mid
-                    else:
-                        hi = mid - 1
-                result.append(text[start:lo])
-                start = lo
-    return result
+wrap_lines = DEFAULT.wrap_lines
