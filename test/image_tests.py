@@ -1,12 +1,13 @@
 import asyncio
 import os
 import unittest
+from itertools import pairwise
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import draw_text
 
 from peeper import aio, generate_full, generate_now
+from peeper.views.base import logo_image
 from peeper.views.card import download_image
 from peeper.views.fonts import DEFAULT
 from peeper.views.misc.sections import _RankSection, _TitleSection
@@ -16,6 +17,7 @@ from peeper.views.misc.user_card import (
     UserCardSection,
     render_user_notice,
 )
+from peeper.views.typography import draw_text
 from test.offline_hydro import OfflineHydro
 
 
@@ -28,10 +30,27 @@ class GenerateTest(OfflineHydro):
         self.assertGreater(decoded.width * decoded.height, 0)
 
     def test_default_logo_matches_title_strokes(self):
-        logo = pixie.read_image(str(self.root / "data/logo.png")).resize(140, 140)
-        for center in (35, 70, 105):
-            coverage = sum(logo.get_color(x, 84).a for x in range(center - 12, center + 12))
-            self.assertAlmostEqual(coverage, 13, delta=0.6)
+        widths = []
+        for weight in "LRMBH":
+            font = DEFAULT.brush(weight, 96)
+            logo = logo_image("", 140, font)
+            stroke = font.typeset("一").compute_bounds().h
+            for center in (35, 70, 105):
+                coverage = sum(logo.get_color(x, 84).a for x in range(center - 12, center + 12))
+                self.assertAlmostEqual(coverage, stroke, delta=0.1)
+            widths.append(coverage)
+        self.assertTrue(all(a < b for a, b in pairwise(widths)))
+        self.assertEqual(logo.get_color(0, 0).a, 0)
+
+    def test_local_logo_overrides_generated_mark(self):
+        path = str(self.root / "data/logo.png")
+        source = pixie.Image(40, 40)
+        source.fill(pixie.Color(0, 1, 0, 1))
+        source.write_file(path)
+        font = DEFAULT.brush("H", 96)
+        self.assertEqual(logo_image(path, 140, font).get_color(0, 0).g, 1)
+        tinted = logo_image(path, 140, font, pixie.Color(1, 0, 0, 1))
+        self.assertEqual(tinted.get_color(0, 0).r, 1)
 
     def test_misc_rank_name_uses_balanced_bold(self):
         section = _RankSection(
@@ -39,14 +58,11 @@ class GenerateTest(OfflineHydro):
             [{"user": "李华 / Li Hua", "rank": 1, "Accepted": 100}],
         )
         line = section.section_render_materials[0]["str_uname"].lines[0]
-        self.assertEqual(
-            {(os.path.basename(run.face.file_path), run.size) for run in line.runs},
-            {("SarasaUiSC-SemiBold.ttf", 36), ("Outfit-Regular.ttf", 41)},
-        )
-        self.assertEqual(round(line.width), 221)
-        self.assertTrue(DEFAULT.face("B").file_path.endswith("SarasaUiSC-SemiBold.ttf"))
+        self.assertEqual(os.path.basename(line.font.typeface.file_path), "Na1coSans-Bold.ttf")
+        self.assertEqual(line.font.size, 36)
+        self.assertEqual(line.width, line.font.layout_bounds("李华 / Li Hua").x)
 
-    def test_misc_folded_count_uses_regular_digits(self):
+    def test_misc_folded_count_uses_bold(self):
         section = _RankSection(
             self.config, "训练", "过题",
             [{"user": f"李华{i}", "rank": 1, "Accepted": 100} for i in range(10)],
@@ -54,9 +70,8 @@ class GenerateTest(OfflineHydro):
         folded = next(row for row in section.section_render_materials if row.get("ellipsis"))
         line = folded["str_uname"].lines[0]
         self.assertEqual(line.text, "省略 6 人")
-        digit = next(run for run in line.runs if run.text == "6")
-        self.assertEqual(os.path.basename(digit.face.file_path), "Outfit-Regular.ttf")
-        self.assertEqual(digit.size, 41)
+        self.assertEqual(line.font.typeface.ref, DEFAULT.brush("B", 36).typeface.ref)
+        self.assertEqual(line.font.size, 36)
 
     def test_misc_header_tracks_section_origin(self):
         section = _TitleSection(
@@ -101,7 +116,7 @@ class GenerateTest(OfflineHydro):
 
     def test_load(self):
         styled_string = DEFAULT.styled("Hello, world!", "B", 24)
-        self.assertTrue(styled_string.lines[0].runs)
+        self.assertEqual(styled_string.lines[0].text, "Hello, world!")
 
     def test_gen_full(self):
         output_img = generate_full(self.config)

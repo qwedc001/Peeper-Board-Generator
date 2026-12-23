@@ -7,7 +7,6 @@ from easy_pixie import (
     GradientColor,
     GradientDirection,
     Loc,
-    apply_tint,
     calculate_height,
     calculate_width,
     change_alpha,
@@ -15,7 +14,6 @@ from easy_pixie import (
     draw_gradient_rect,
     draw_img,
     draw_mask_rect,
-    draw_text,
     hex_to_color,
     lighten_color,
     pick_gradient_color,
@@ -23,11 +21,12 @@ from easy_pixie import (
 
 from peeper.config import Config
 from peeper.models import UserCardInfo, UserCardSection
-from peeper.views.base import MISC_MARGIN, VERTICAL_MARGIN, RenderableSection
+from peeper.views.base import MISC_MARGIN, VERTICAL_MARGIN, RenderableSection, tint_logo
 from peeper.views.canvas import Canvas
 from peeper.views.card import CardView
 from peeper.views.fonts import DEFAULT
 from peeper.views.footer import CompactLayout, Footer, FooterSpacing
+from peeper.views.typography import draw_text
 
 from . import FOOTER_ACCENT, FOOTER_INK, FOOTER_MUTED
 
@@ -89,7 +88,7 @@ class _IdentitySection(RenderableSection):
 
     def __init__(
         self, config: Config, info: UserCardInfo, text_color: pixie.Color,
-        avatar: pixie.Image | None, icon: pixie.Image | None,
+        avatar: pixie.Image | None, icon: pixie.Image,
     ):
         super().__init__(config)
         self._avatar = avatar
@@ -97,7 +96,7 @@ class _IdentitySection(RenderableSection):
         self.img_icon = icon
 
         head_width = _CONTENT_WIDTH - (_AVATAR_SIZE + _AVATAR_GAP if self._avatar else 0)
-        platform_width = head_width - (_ICON_SIZE + _ICON_GAP if icon else 0)
+        platform_width = head_width - _ICON_SIZE - _ICON_GAP
         self.str_platform = DEFAULT.styled(
             f"{info.platform_name} ID", 'H', 36, font_color=text_color, max_width=platform_width
         )
@@ -135,12 +134,8 @@ class _IdentitySection(RenderableSection):
 
         head_text_height = calculate_height([self.str_platform, self.str_handle]) + _HANDLE_GAP
         current_y = y + (self._head_height - head_text_height) // 2
-        if self.img_icon:
-            draw_img(img, self.img_icon, Loc(current_x, current_y + 2, _ICON_SIZE, _ICON_SIZE))
-            current_y = draw_text(img, self.str_platform,
-                                  current_x + _ICON_SIZE + _ICON_GAP, current_y)
-        else:
-            current_y = draw_text(img, self.str_platform, current_x, current_y)
+        draw_img(img, self.img_icon, Loc(current_x, current_y + 2, _ICON_SIZE, _ICON_SIZE))
+        current_y = draw_text(img, self.str_platform, current_x + _ICON_SIZE + _ICON_GAP, current_y)
         draw_text(img, self.str_handle, current_x, current_y + _HANDLE_GAP)
 
         if self._detail_rows:
@@ -271,6 +266,7 @@ class _DetailSection(RenderableSection):
 
 class UserCardGenerator(CardView):
     includes_padding = True
+    icon_size = _ICON_SIZE
 
     def __init__(self, config: Config, info: UserCardInfo, img_path: str = ""):
         super().__init__(config, info, img_path)
@@ -290,10 +286,9 @@ class UserCardGenerator(CardView):
                 avatar, _AVATAR_SIZE, _AVATAR_RADIUS, crop=False
             )
         icon = self.icon
-        if icon is not None:
-            if self.has_remote_icon:
-                icon = self.prepare_picture(icon, _ICON_SIZE, crop=False)
-            icon = apply_tint(icon, self._text_color)
+        if self.has_remote_icon:
+            icon = self.prepare_picture(icon, _ICON_SIZE, crop=False)
+        icon = tint_logo(icon, self._text_color)
         self.sections = [
             _IdentitySection(config, info, self._text_color, avatar, icon)
         ]
@@ -325,7 +320,7 @@ class UserCardGenerator(CardView):
         background_loc = Loc(self.padding, self.padding, width, height)
         draw_gradient_rect(img, background_loc, self._gradient_color,
                            GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
-        draw_mask_rect(img, background_loc, (255, 255, 255, 152))
+        canvas.rect(self.padding, self.padding, width, height, "#ffffff98")
 
         current_y = self.padding + top_padding - _SECTION_PADDING
         for section in self.sections:

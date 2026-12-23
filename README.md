@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-需要 Python 3.11+、Git 和 uv。当前锁定了 [Easy-Pixie 的混排版本](https://github.com/Floating-Ocean/Easy-Pixie/pull/1)，首次安装需要访问 GitHub。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、Git 和 uv。当前锁定了 [内置 Na1coSans 的 Easy-Pixie 版本](https://github.com/qwedc001/Easy-Pixie/commit/9ba64d2ee75bd25fb55ec89e262ecede89b6fbbd)，首次安装需要访问 GitHub。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
 uv sync --frozen
@@ -27,13 +27,13 @@ uv run python main.py --now --id demo --output today.png
 
 默认使用 `misc`。四套主题都支持榜单和用户名片，PNG 图片保留透明外边距。赛点晨报使用直角，其余主题使用圆角。单栏和多栏排名都同时显示数值和进度条，同一张表各栏使用相同的比例尺。页脚统一显示生成器版本、版权、时间和数据来源。下图从左到右依次为 Misc、赛点晨报、夜航和苔庭。
 
-![四个主题的三栏昨日榜单对照](docs/images/themes.png)
+![四个主题的多栏昨日榜单对照](docs/images/themes.png)
 
 | 主题 | 视觉设计 | 适用场景 |
 | --- | --- | --- |
 | Misc `misc` | 渐变底色、横向进度条，分区展示统计与排名 | 查看完整日榜和提交详情 |
 | 赛点晨报 `press` | 冲刺剪影、黑红双线、终点旗。两张长度相近的榜单并排显示 | 在一屏内对照当日和累计过题数 |
-| 夜航 `night` | 月夜赛道、分段计量条。分时图分别标出通过和未通过的提交 | 快速比较提交量和通过情况 |
+| 夜航 `night` | 月夜赛道、底边进度条。分时折线图展示每小时的总提交数和通过数 | 快速比较提交量和通过情况 |
 | 苔庭 `garden` | 植物版画、花朵名次标记。每小时的提交量以幼苗高度表示 | 观察一天里的训练节奏 |
 
 在单个榜单配置中设置 `"theme": "garden"` 即可使用苔庭。命令行的 `--theme` 和 Python 同步、异步接口的 `theme` 参数可临时覆盖配置。

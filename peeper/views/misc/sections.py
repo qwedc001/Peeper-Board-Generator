@@ -12,7 +12,6 @@ from easy_pixie import (
     draw_gradient_rect,
     draw_img,
     draw_rect,
-    draw_text,
     hex_to_color,
     tuple_to_color,
 )
@@ -21,11 +20,11 @@ from peeper.config import Config
 from peeper.views import base
 from peeper.views.base import (
     RenderableSection,
-    Renderer,
 )
 from peeper.views.folding import Omitted, fold_rows
 from peeper.views.fonts import DEFAULT
 from peeper.views.highlights import peak_hour, verdict_counts
+from peeper.views.typography import draw_text
 
 _CONTENT_WIDTH = 1024
 _RANK_TILE_BASE_WIDTH = 360
@@ -87,7 +86,7 @@ class _TitleSection(RenderableSection):
         super().__init__(config)
         accent_dark_color = darken_color(hex_to_color(accent_color), 0.3)
         accent_dark_color_tran = change_alpha(accent_dark_color, 136)
-        self.img_logo = Renderer.load_img_resource(img_path, accent_dark_color)
+        self.img_path = img_path
 
         self.str_title = DEFAULT.styled(
             title, 'H', 96, padding_bottom=12, font_color=accent_dark_color
@@ -97,8 +96,8 @@ class _TitleSection(RenderableSection):
         )
 
     def render(self, img: pixie.Image, x: int, y: int) -> int:
-        # Compensate for the transparent inset in the logo artwork.
-        base.draw_title_logo(img, self.img_logo, x - 20, y - 8, 96)
+        base.draw_title_logo(img, self.img_path, x - 20, y - 8,
+                             self.str_title.font, self.str_title.font.paint.color)
         title_x = x + 132
         subtitle_y = draw_text(img, self.str_title, title_x, y)
         return draw_text(img, self.str_subtitle, x, subtitle_y)

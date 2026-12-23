@@ -123,8 +123,7 @@ class TestStaleRankingFallback(unittest.TestCase):
         work_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.data_dir = os.path.join(work_dir, "data")
         os.mkdir(self.data_dir)
-        for name in ("tips.json", "logo.png"):
-            shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", name), self.data_dir)
+        shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", "tips.json"), self.data_dir)
         self.target_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.TARGET_DATE}.json")
         self.next_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.NEXT_DATE}.json")
         self.config = Config(work_dir, {

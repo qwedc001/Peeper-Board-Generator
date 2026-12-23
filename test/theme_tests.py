@@ -123,7 +123,7 @@ class ThemeTests(unittest.TestCase):
             drawn = c.number(0, 0, "100.00%", 56, "#111", width=232)
         self.assertLessEqual(drawn, 232)
         line = label.call_args.args[0]
-        self.assertEqual("".join(run.text for run in line.runs), "100.00%")
+        self.assertEqual(line.text, "100.00%")
         self.assertGreater(label.call_args.args[2], 0)
 
     def test_text_respects_pixel_budget(self):

@@ -1,5 +1,4 @@
 from itertools import pairwise
-from pathlib import Path
 
 import pixie
 from easy_pixie import hex_to_color
@@ -282,12 +281,10 @@ class NightView(BoardView):
         )
         c = Canvas(WIDTH + self.expansion, y + footer.height, INK)
         draw_skyline(c, scale=0.58)
-        title_x = MARGIN - 4
-        if self.img_path and Path(self.img_path).is_file():
-            logo = self.load_img_resource(self.img_path, hex_to_color(WHITE))
-            draw_title_logo(c.image, logo, MARGIN - 24, CONTENT_MARGIN - 22, 81)
-            title_x += 104
-        bottom = c.top_label(title_x, CONTENT_MARGIN, self.title, 81, WHITE, width=550)
+        title_size = 81
+        draw_title_logo(c.image, self.img_path, MARGIN - 24, CONTENT_MARGIN - 22,
+                        c.fonts.brush("H", title_size), hex_to_color(WHITE))
+        bottom = c.top_label(MARGIN + 100, CONTENT_MARGIN, self.title, title_size, WHITE, width=550)
         label = self.model.target.strftime("%Y.%m.%d") + "  ·  " + self.name
         c.text(MARGIN, bottom + 26, label, 26, MUTED, width=550 + self.expansion)
         if self.model.stats is not None:

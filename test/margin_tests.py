@@ -4,7 +4,7 @@ from datetime import date
 from itertools import pairwise
 from unittest.mock import patch
 
-from easy_pixie import GradientColor, Line
+from easy_pixie import GradientColor
 
 from peeper import render_daily
 from peeper.constants import IMAGE_COPYRIGHT
@@ -14,6 +14,7 @@ from peeper.views.canvas import Canvas
 from peeper.views.fonts import DEFAULT
 from peeper.views.misc.sections import _SubmitDetailSection
 from peeper.views.night.sections import PANEL
+from peeper.views.typography import Line
 from test.lihua import lihua_sample
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board
@@ -183,8 +184,8 @@ class TestMargins(OfflineHydro):
                 self.assertEqual(sum(a and not b for a, b in pairwise(scan)), 3)
                 self.assertAlmostEqual(top - y - title.ink_bounds()[1], 26, delta=1)
                 self.assertLess(muted.r, white.r)
-                self.assertLess(max(run.size for run in label.runs), 32)
-                self.assertEqual(title.runs[0].size, 81)
+                self.assertLess(label.font.size, 32)
+                self.assertEqual(title.font.size, 81)
                 right = image.width - 128
                 self.assertTrue(
                     all(image.get_color(right + 1, j).g < 0.1 for j in range(175, 410))
@@ -221,13 +222,14 @@ class TestMargins(OfflineHydro):
             [round(r[4].a * 255) for r in footer], [208] * 6 + [136] * 3 + [72]
         )
         for line, _, x, _, _ in footer[1:4]:
-            self.assertEqual(x, 234)
-            self.assertLessEqual(line.width, 950)
+            self.assertEqual(x, 128 + footer[0][0].width + 12)
+            self.assertLessEqual(x + line.width, 128 + 1056)
         for row, weight, size in zip(
             footer, "HMMMHBBBBH", [36, 28, 28, 28, 36, 20, 20, 20, 20, 16], strict=True
         ):
             line = row[0]
-            self.assertEqual(line.runs, DEFAULT.layout(line.text, weight, size).runs)
+            self.assertEqual(line.font.size, size)
+            self.assertEqual(line.font.typeface.ref, DEFAULT.brush(weight, size).typeface.ref)
 
     def test_misc_columns_share_outer_padding_and_keep_scores_inside(self):
         for count, separate, width, columns in (

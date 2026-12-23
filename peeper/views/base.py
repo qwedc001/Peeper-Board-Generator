@@ -5,7 +5,14 @@ from datetime import datetime
 from typing import final
 
 import pixie
-from easy_pixie import Loc, apply_tint, change_img_alpha, draw_img, load_img
+from easy_pixie import (
+    Loc,
+    apply_tint,
+    change_img_alpha,
+    decode_color_object,
+    draw_img,
+    load_img,
+)
 
 from peeper.config import Config
 
@@ -17,10 +24,37 @@ VERTICAL_MARGIN = 152
 _img_load_cache: dict[str, tuple[float, pixie.Image]] = {}
 
 
-def draw_title_logo(image: pixie.Image, logo: pixie.Image, x: int, y: int, size: int) -> None:
-    """Scale the padded 140px logo in proportion to the heading type size."""
-    side = round(140 * size / 96)
-    draw_img(image, logo, Loc(x, y, side, side))
+def tint_logo(image, color):
+    """Recolor the logo in one mask operation, preserving its alpha."""
+    color = decode_color_object(color)
+    result = pixie.Image(image.width, image.height)
+    result.fill(pixie.Color(color.r, color.g, color.b, 1))
+    result.mask_draw(image.new_mask(), pixie.translate(0, 0), pixie.MASK_BLEND)
+    return result
+
+
+def logo_image(path, side, font, color=None):
+    """Keep a custom logo, otherwise match the three bars to the font's horizontal stroke."""
+    if path and os.path.isfile(path):
+        image = Renderer.load_img_resource(path)
+        return tint_logo(image, color) if color else image
+
+    image = pixie.Image(side, side)
+    stroke = font.typeset("一").compute_bounds().h * side * 96 / (140 * font.size)
+    radius = stroke / 2
+    bars = pixie.Path()
+    for center, height in ((0.25, 0.375), (0.5, 0.625), (0.75, 0.5)):
+        bars.rounded_rect(center * side - radius, (0.8125 - height) * side,
+                          stroke, height * side, radius, radius, radius, radius)
+    paint = pixie.Paint(pixie.SOLID_PAINT)
+    paint.color = color or pixie.Color(0, 0, 0, 1)
+    image.fill_path(bars, paint)
+    return image
+
+
+def draw_title_logo(image, path, x, y, font, color):
+    side = round(140 * font.size / 96)
+    draw_img(image, logo_image(path, side, font, color), Loc(x, y, side, side))
 
 
 def rank_bar_radius(width: float, height: float) -> float:

@@ -29,6 +29,9 @@ BYLINE = MARGIN + PORTRAIT + 52
 
 
 class PressCard(CardView):
+    icon_size = 46
+    icon_weight = "B"
+    icon_fonts = FONTS
     corner_radius = CORNER_RADIUS
     frame = FRAME
 
@@ -41,10 +44,8 @@ class PressCard(CardView):
         _checkers(c, RIGHT - 96, 185)
         c.text(RIGHT - 272, 181, "PEEPER", 36, INK, "H")
         c.rect(MARGIN, 253, SPAN, 3, INK)
-        x = MARGIN
-        if self.icon is not None:
-            self.picture(c, self.icon, x, 266, 46)
-            x += 62
+        self.picture(c, self.icon, MARGIN, 266, self.icon_size)
+        x = MARGIN + 62
         platform, source = self.info.platform_name, self.info.data_source
         if platform and source and platform != source:
             c.text(RIGHT, 265, platform, 35, INK, "B", width=330, align="right")

@@ -1,88 +1,67 @@
-"""Project assets and optical settings for the Sarasa / Outfit pairing."""
+"""Theme fonts. Easy-Pixie supplies the default Na1coSans files."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
-from easy_pixie import Font as BaseFont
-from easy_pixie import FontFamily, Metrics
+from easy_pixie import StyledString
+
+from peeper.views import typography
 
 _ROOT = Path(__file__).resolve().parents[1] / "fonts"
+SOURCE_HAN_SERIF_CN = "SourceHanSerifCN"
+RESOURCE_HAN_ROUNDED_CN = "ResourceHanRoundedCN"
 
 
-class Font(BaseFont):
-    def __init__(self, primary, latin=None):
-        super().__init__(primary, latin, SARASA_UI_SC, align_em=latin is None)
+@dataclass(frozen=True)
+class Font:
+    name: str = "Na1coSans"
 
-    def line_height(self, weight, size):
-        return round(size * 1.319)
+    def _path(self, weight):
+        if self.name == "Na1coSans":
+            return None
+        style = "Heavy" if weight in ("H", "B") else "Medium"
+        ext = "otf" if self.name == SOURCE_HAN_SERIF_CN else "ttf"
+        return str(_ROOT / self.name / f"{self.name}-{style}.{ext}")
 
-    def metrics(self, token, weight, size, latin, following):
-        if token.isspace():
-            return Metrics(size, advance=round(size * 0.24 * len(token)))
-        advance = size * 0.68 if token == "·" else None
-        if not latin:
-            return Metrics(size, round(size * 0.055), advance=advance)
-        px, dy = self._latin_metrics(token, weight, size)
-        digits = weight == "H" and token[0].isdigit()
-        gap = self._tracking(token, size) if digits else 0
-        adjust = (
-            -0.035 * size
-            if digits and token.isdecimal() and len(token) >= 6 and following == "_"
-            else 0
+    def brush(self, weight, size):
+        return StyledString("", weight, size, custom_font_path=self._path(weight)).font
+
+    def layout(self, text, weight, size):
+        return typography.Line(text, self.brush(weight, size))
+
+    def fit(self, text, weight, size, width, **options):
+        line = typography.fit(self.brush(weight, size), text, width, **options)
+        return line, int(line.font.size)
+
+    def styled(self, text, weight, size, **options):
+        return typography.TextBlock(
+            text, weight, size, custom_font_path=self._path(weight), **options
         )
-        return Metrics(px, dy, gap, advance, adjust)
 
-    @staticmethod
-    def _latin_metrics(token: str, weight: str, size: int) -> tuple[int, int]:
-        # Align the optical centres of Outfit capitals/digits and Sarasa ideographs.
-        number = token[0].isdigit() or token[0] in ".%:+-"
-        if number:
-            scale = 1.18 if weight == "H" else 1.14
-        elif token == "_":
-            scale = 0.90
-        else:
-            scale = {"H": 1.19, "B": 1.15}.get(weight, 1.125)
-        pixels = max(1, round(size * scale))
-        centre = 0.658 if number else 0.65
-        offset = round(centre * size - (0.645 if weight == "H" else 0.65) * pixels)
-        if token == "_":
-            offset += round(size * 0.18)
-        return pixels, offset
+    def wrap_lines(self, lines, width, size, weight="M"):
+        font = self.brush(weight, size)
+        return [
+            line.text
+            for value in lines
+            if value
+            for line in typography.wrap(font, value, width)
+        ]
 
-    @staticmethod
-    def _tracking(token: str, size: int) -> float:
-        # Long percentages and identifiers have less room between digits.
-        if len(token) > 6 and token.endswith("%"):
-            return -0.029 * size
-        if len(token) >= 6 and token.isdecimal():
-            return 0.001 * size
-        return 0.036 * size
+    def wrap_items(self, items, width, size, weight="M", *, separator=" "):
+        font = self.brush(weight, size)
+        rows = []
+        current = ""
+        for item in items:
+            value = typography.fit(font, item, width).text
+            candidate = current + separator + value if current else value
+            if current and font.layout_bounds(candidate).x > width:
+                rows.append(current)
+                current = value
+            else:
+                current = candidate
+        if current:
+            rows.append(current)
+        return rows
 
 
-def _family(name, *args, **kwargs):
-    return FontFamily(name, *args, directory=_ROOT / name.replace(" ", ""), **kwargs)
-
-
-OUTFIT = _family(
-    "Outfit",
-    # Compensate for the larger optical size of Latin body text beside Sarasa.
-    "Outfit-Light.ttf",
-    "Outfit-SemiBold.ttf",
-    regular="Outfit-Regular.ttf",
-    bold="Outfit-Regular.ttf",
-)
-SARASA_UI_SC = _family(
-    "Sarasa UI SC",
-    "SarasaUiSC-Regular.ttf",
-    "SarasaUiSC-Bold.ttf",
-    bold="SarasaUiSC-SemiBold.ttf",
-)
-SOURCE_HAN_SERIF_CN = _family(
-    "Source Han Serif CN", "SourceHanSerifCN-Medium.otf", "SourceHanSerifCN-Heavy.otf"
-)
-RESOURCE_HAN_ROUNDED_CN = _family(
-    "Resource Han Rounded CN",
-    "ResourceHanRoundedCN-Medium.ttf",
-    "ResourceHanRoundedCN-Heavy.ttf",
-)
-
-DEFAULT = Font(SARASA_UI_SC, OUTFIT)
+DEFAULT = Font()

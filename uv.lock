@@ -87,7 +87,7 @@ wheels = [
 [[package]]
 name = "easy-pixie"
 version = "0.0.10"
-source = { git = "https://github.com/qwedc001/Easy-Pixie.git?rev=503842fbf299e305e6a36acc1b35e71c89f42017#503842fbf299e305e6a36acc1b35e71c89f42017" }
+source = { git = "https://github.com/qwedc001/Easy-Pixie.git?rev=9ba64d2ee75bd25fb55ec89e262ecede89b6fbbd#9ba64d2ee75bd25fb55ec89e262ecede89b6fbbd" }
 dependencies = [
     { name = "pixie-python" },
 ]
@@ -257,7 +257,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "easy-pixie", git = "https://github.com/qwedc001/Easy-Pixie.git?rev=503842fbf299e305e6a36acc1b35e71c89f42017" },
+    { name = "easy-pixie", git = "https://github.com/qwedc001/Easy-Pixie.git?rev=9ba64d2ee75bd25fb55ec89e262ecede89b6fbbd" },
     { name = "filelock", specifier = ">=4.7.0" },
     { name = "lxml", specifier = ">=6.1.3" },
     { name = "pixie-python", specifier = ">=4.3.0" },

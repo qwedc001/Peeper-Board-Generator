@@ -52,6 +52,9 @@ def _metrics(c, y, items):
 
 
 class GardenCard(CardView):
+    icon_size = 34
+    icon_weight = "B"
+    icon_fonts = FONTS
     corner_radius = CORNER_RADIUS
     frame = FRAME
 
@@ -64,13 +67,12 @@ class GardenCard(CardView):
             c.circle(882, TOP + 113, 109, PAPER)
             self.picture(c, self.avatar, 780, TOP + 11, 204, radius=102)
             _flower(c, 968, TOP + 190, 42, "#F07750")
-        offset = 56 if self.icon else 0
-        if self.icon is not None:
-            c.rect(LEFT, TOP, 40, 40, PAPER, 9)
-            self.picture(c, self.icon, LEFT + 3, TOP + 3, 34, radius=7)
+        offset = 56
+        c.rect(LEFT, TOP, 40, 40, PAPER, 9)
+        self.picture(c, self.icon, LEFT + 3, TOP + 3, self.icon_size, radius=7)
         c.text(
             LEFT + offset,
-            TOP if self.icon else TOP - 6,
+            TOP,
             info.platform_name or "选手名片",
             30,
             SAGE,

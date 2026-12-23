@@ -5,8 +5,6 @@ from datetime import date, timedelta
 from itertools import pairwise
 from unittest.mock import patch
 
-from easy_pixie import Line
-
 from peeper import render_daily
 from peeper.config import Config
 from peeper.models import DailyJson, UserCardInfo
@@ -20,6 +18,7 @@ from peeper.views.highlights import highlights, peak_hour, spotlight
 from peeper.views.misc.sections import _HourlyDistributionSection, _SubmitDetailSection
 from peeper.views.night.board import _curves, _hourly_chart, _plot
 from peeper.views.press import FONTS as PRESS_FONTS
+from peeper.views.typography import Line
 from test.lihua import lihua_sample
 from test.preview import ROOT
 from test.theme_tests import THEMES
@@ -96,7 +95,7 @@ class HighlightsTests(unittest.TestCase):
         model = build_board(self.data, self.day, "full", "Accepted", 10, True)
         model.stats.verdict_data["verdicts"] = counts
         for fonts in (DEFAULT, PRESS_FONTS, GARDEN_FONTS):
-            with self.subTest(fonts=fonts.primary.name):
+            with self.subTest(fonts=fonts.name):
                 groups = []
                 for label, value in highlights(model, 1024, fonts).rows:
                     if label == "判题明细" or (groups and not label):
@@ -220,7 +219,7 @@ class HighlightsTests(unittest.TestCase):
                     if mode == "full" and theme == "press":
                         self.assertIn("昨日 OJ 总榜（续）", labels)
 
-    def test_night_without_local_logo_does_not_reserve_logo_space(self):
+    def test_night_reserves_dynamic_logo_space_without_file(self):
         model = build_board(self.data, self.day, "full", "Accepted", 10, True)
         view = get_view("night", "daily")(self.cfg, model, "")
         with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draw:
@@ -228,4 +227,4 @@ class HighlightsTests(unittest.TestCase):
         title = next(
             call.args for call in draw.call_args_list if call.args[0].text == view.title
         )
-        self.assertEqual(title[2], 92)
+        self.assertEqual(title[2], 196)

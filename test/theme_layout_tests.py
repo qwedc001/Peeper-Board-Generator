@@ -4,10 +4,11 @@ import asyncio
 import copy
 from contextlib import contextmanager
 from datetime import date, datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import GradientColor, Line, draw_text
+from easy_pixie import GradientColor
 
 from peeper import aio, generate_user_card, render_daily
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
@@ -21,12 +22,9 @@ from peeper.views.canvas import Canvas, wrap_lines
 from peeper.views.card import CardView
 from peeper.views.fonts import (
     DEFAULT,
-    OUTFIT,
     RESOURCE_HAN_ROUNDED_CN,
-    SARASA_UI_SC,
     SOURCE_HAN_SERIF_CN,
     Font,
-    FontFamily,
 )
 from peeper.views.footer import CompactLayout, Footer, FooterContent
 from peeper.views.garden import FONTS as GARDEN_FONTS
@@ -37,6 +35,7 @@ from peeper.views.misc.sections import (
 )
 from peeper.views.misc.user_card import _MetricsSection, _RatingSection
 from peeper.views.press import FONTS as PRESS_FONTS
+from peeper.views.typography import Line, draw_text
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board, profile
 from test.theme_tests import THEMES
@@ -59,7 +58,7 @@ def capture_text(case):
             case.assertGreaterEqual(left, -1, value)
             case.assertLessEqual(left + width, canvas.image.width + 1, value)
             case.assertGreaterEqual(y, 0, value)
-            case.assertLessEqual(y + max(run.size + run.y for run in line.runs), canvas.image.height, value)
+            case.assertLessEqual(y + line.font.size, canvas.image.height, value)
             drawn.append((str(value), x, y, width))
         return width
 
@@ -77,7 +76,7 @@ def check_credit(case, text):
 
 class FontTests(OfflineHydro):
     def test_board_and_card_share_one_family(self):
-        layout = Font.layout
+        brush = Font.brush
         for theme, fonts in (
             ("press", PRESS_FONTS), ("night", DEFAULT),
             ("garden", GARDEN_FONTS), ("misc", DEFAULT),
@@ -86,7 +85,7 @@ class FontTests(OfflineHydro):
                 with (
                     self.subTest(theme=theme, kind=kind),
                     patch.object(
-                        Font, "layout", autospec=True, side_effect=layout
+                        Font, "brush", autospec=True, side_effect=brush
                     ) as calls,
                 ):
                     if kind == "user":
@@ -100,47 +99,24 @@ class FontTests(OfflineHydro):
                     self.assertTrue(calls.called)
                     for call in calls.call_args_list:
                         actual = call.args[0]
-                        self.assertEqual(actual.primary.name, fonts.primary.name)
-                        self.assertIs(actual.latin, fonts.latin)
+                        self.assertEqual(actual, fonts)
 
     def test_font_metrics_and_wrapping(self):
         text = "李华 ABC 0123456789" * 4
         for fonts, family in ((PRESS_FONTS, SOURCE_HAN_SERIF_CN), (GARDEN_FONTS, RESOURCE_HAN_ROUNDED_CN)):
-            self.assertIs(fonts.primary, family)
-            self.assertIsNone(fonts.latin)
-            for weight in ("M", "H"):
-                path = family.path(weight)
-                self.assertNotIn(" ", path.parent.name)
-                with self.subTest(weight=weight, path=path):
-                    run = fonts.layout("中文", weight, 32).runs[0]
-                    self.assertEqual(run.face.file_path, str(path))
-                    self.assertLess(run.y, 0)
+            for weight, style in (("M", "Medium"), ("B", "Heavy"), ("H", "Heavy")):
+                with self.subTest(weight=weight, family=family):
+                    path = Path(fonts.brush(weight, 32).typeface.file_path)
+                    self.assertEqual(path.stem, f"{family}-{style}")
+                    self.assertEqual(path.parent.name, family)
                     lines = fonts.wrap_lines([text], 213, 32, weight)
-                    self.assertEqual("".join(lines), text)
+                    self.assertEqual(" ".join(lines).replace(" ", ""), text.replace(" ", ""))
                     for line in lines:
                         self.assertLessEqual(fonts.layout(line, weight, 32).width, 213)
 
-    def test_default_files_and_weights(self):
-        self.assertIs(DEFAULT.primary, SARASA_UI_SC)
-        self.assertIs(DEFAULT.latin, OUTFIT)
-        for weight in "LRMBH":
-            line = DEFAULT.layout("榜A", weight, 32)
-            for run, family in zip(line.runs, (SARASA_UI_SC, OUTFIT), strict=True):
-                self.assertEqual(run.face.file_path, str(family.path(weight)))
-                self.assertTrue(family.path(weight).is_file())
-
-    def test_theme_baselines_and_empty_tips(self):
-        for fonts, expected in ((PRESS_FONTS, -5), (GARDEN_FONTS, -6)):
-            self.assertEqual(fonts.layout("文", "M", 36).runs[0].y, expected)
+    def test_empty_tips(self):
         for fonts in (DEFAULT, PRESS_FONTS, GARDEN_FONTS):
             self.assertEqual(fonts.wrap_lines([""], 640, 28), [])
-
-    def test_missing_font_preserves_default_weight(self):
-        family = FontFamily("Missing", "body.ttf", "heading.ttf")
-        for weight in ("M", "H"):
-            with self.assertLogs("easy_pixie.font", "WARNING"):
-                face = Font(family).face(weight)
-            self.assertEqual(face.file_path, str(DEFAULT.primary.path(weight)))
 
 
 class FrameTests(OfflineHydro):
@@ -213,9 +189,10 @@ class MiscLayoutTests(OfflineHydro):
         self.assertEqual(marks[1][1:], (128, 307))
         positions = {label: (x, y) for label, x, y, _ in drawn}
         self.assertEqual(positions["Tips:"], (128, 728))
-        self.assertEqual(positions["一条测试提示"], (234, 736))
+        self.assertEqual(positions["一条测试提示"], (128 + DEFAULT.layout("Tips:", "H", 36).width + 12, 736))
         generator = positions["Peeper Board Generator"]
-        self.assertEqual(positions[VERSION_INFO], (622, 864))
+        version_x = 128 + DEFAULT.layout("Peeper Board Generator", "H", 36).width + 12
+        self.assertEqual(positions[VERSION_INFO], (version_x, 864))
         self.assertEqual(generator[1] - positions["Tips:"][1], 120)
         self.assertEqual(positions["Ocean."], (128, generator[1] + 134))
         self.assertIn("Data cutoff 2026/12/21 00:05:12.", [row[0] for row in drawn])
@@ -345,7 +322,8 @@ class MiscLayoutTests(OfflineHydro):
                     long_board(36), self.config, target=date.today(), mode="rank",
                     theme="misc", limit=36, separate_columns=separate,
                 )
-            lines = [row for row in drawn if row[1] == 234]
+            tip_x = 128 + DEFAULT.layout("Tips:", "H", 36).width + 12
+            lines = [row for row in drawn if row[1] == tip_x]
             self.assertEqual("".join(row[0] for row in lines), tip)
             for _, x, _, width in lines:
                 self.assertLessEqual(x + width, image.width - 128)
@@ -481,7 +459,7 @@ class FooterTests(OfflineHydro):
                     self.assertGreaterEqual(x, 0)
                     self.assertLessEqual(x + credit.width, image.width)
                     self.assertGreaterEqual(y, 0)
-                    self.assertLess(y + max(run.size for run in credit.runs), image.height)
+                    self.assertLess(y + credit.font.size, image.height)
 
     def test_compact_cards_wrap_long_sources_and_credit_once(self):
         source = "数据来源" * 28

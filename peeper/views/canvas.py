@@ -241,7 +241,7 @@ class Canvas:
     def centered_label(
         self, x, center_y, value, size, color, weight="H", *, width, align="left"
     ):
-        """Center the fitted glyphs vertically, including mixed-family offsets."""
+        """Center the visible ink vertically."""
         line, _ = self.fonts.fit(value, weight, size, width, number=True)
         top, bottom = line.ink_bounds()
         return self._paint_line(
@@ -264,7 +264,10 @@ class Canvas:
         return self._paint_line(line, x, y, color, align)
 
     def _paint_line(self, line, x, y, color, align):
-        return self.fonts.draw(self.image, line, x, y, hex_to_color(color), align)
+        width = line.width
+        offset = {"left": 0, "center": 0.5, "right": 1}[align] * width
+        line.draw(self.image, x - offset, y, hex_to_color(color))
+        return round(width)
 
 
 wrap_lines = DEFAULT.wrap_lines

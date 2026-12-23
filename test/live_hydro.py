@@ -27,8 +27,7 @@ class TestLiveHydro(unittest.TestCase):
         cfg = first_hydro(os.environ["PEEPER_LIVE_CONFIG"])
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (root / "data").mkdir()
-        for name in ("logo.png", "tips.json"):
-            shutil.copy(ROOT / "data" / name, root / "data")
+        shutil.copy(ROOT / "data/tips.json", root / "data")
         config = Config(str(root), cfg.get_config().copy())
         with HydroHandler(config) as handler:
             handler.begin_session()

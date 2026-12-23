@@ -5,7 +5,6 @@ from easy_pixie import (
     GradientDirection,
     Loc,
     draw_gradient_rect,
-    draw_mask_rect,
     pick_gradient_color,
 )
 
@@ -281,7 +280,7 @@ class MiscBoardView(RoundedRenderer):
 
         draw_gradient_rect(img, background, self._gradient_color,
                            GradientDirection.DIAGONAL_LEFT_TO_RIGHT)
-        draw_mask_rect(img, background, (255, 255, 255, 178))
+        canvas.rect(self.padding, self.padding, width, height, "#ffffffb2")
 
         current_x = _SIDE_PADDING
         current_y = _TOP_PADDING - _SECTION_PADDING

@@ -47,6 +47,8 @@ def _instruments(c, top, values, featured):
 
 
 class NightCard(CardView):
+    icon_size = 66
+    icon_weight = "M"
     corner_radius = CORNER_RADIUS
     frame = FRAME
 
@@ -61,11 +63,9 @@ class NightCard(CardView):
                 MINT if i % 4 == 0 else MUTED,
             )
         c.text(MARGIN - 3, 105, "选手名片", 74, WHITE, "H")
-        x = MARGIN
-        if self.icon is not None:
-            c.rect(x, 226, 76, 76, WHITE, 14)
-            self.picture(c, self.icon, x + 5, 231, 66, 10)
-            x += 96
+        c.rect(MARGIN, 226, 76, 76, WHITE, 14)
+        self.picture(c, self.icon, MARGIN + 5, 231, self.icon_size, 10)
+        x = MARGIN + 96
         name = self.info.data_source or self.info.platform_name
         show_platform = self.info.platform_name and name != self.info.platform_name
         c.text(x, 219 if show_platform else 240, name, 28, MUTED, "M", width=560 - x)
