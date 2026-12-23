@@ -214,7 +214,7 @@ class GardenView(BoardView):
         c.rect(0, 0, c.image.width, 328, INK)
         c.right_art(_bouquet, WIDTH, 328, INK)
         c.text(LEFT, TOP - 5, self.name, 32, SAGE, "B", width=560 + self.expansion)
-        c.number(LEFT, 104, self.title, 86, PAPER, "H", width=600)
+        c.label(LEFT, 156, self.title, 86, PAPER, width=600, center=True)
         c.text(LEFT, 239, self.model.target.strftime("%Y.%m.%d"), 32, GOLD, "B")
         if self.model.stats:
             _summary(c, self.model.stats, spotlight(self.model))

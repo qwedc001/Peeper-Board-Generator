@@ -38,7 +38,7 @@ class PressCard(CardView):
     def _header(self, c):
         _rule(c, MARGIN)
         _sprinter(c, MARGIN, MARGIN + 26)
-        c.centered_label(MARGIN + 200, 163, "选手名片", 124, INK, width=516)
+        c.label(MARGIN + 200, 163, "选手名片", 124, INK, width=516, center=True)
         c.rect(800, 94, 3, 134, INK)
         c.text(RIGHT, 81, "人物专刊", 68, INK, "H", align="right")
         _checkers(c, RIGHT - 96, 185)

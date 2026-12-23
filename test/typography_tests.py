@@ -64,6 +64,23 @@ class TypographyTests(unittest.TestCase):
             centres.append((rows[0] + rows[-1]) / 2)
         self.assertLessEqual(max(centres) - min(centres), 3)
 
+    def test_heading_guides_survive_font_changes_and_shrinking(self):
+        for fonts in (DEFAULT, Font(RESOURCE_HAN_ROUNDED_CN)):
+            for title in ("当前题数排名", "今日当前HKD榜单"):
+                for center in (False, True):
+                    with self.subTest(font=fonts.name, title=title, center=center):
+                        canvas = Canvas(680, 240, fonts=fonts)
+                        bottom = canvas.label(
+                            10, 100, title, 86, "#fff", width=600, center=center
+                        )
+                        rows = [
+                            y for y in range(canvas.image.height)
+                            if any(canvas.image.get_color(x, y).a for x in range(10, 620))
+                        ]
+                        guide = (rows[0] + rows[-1] + 1) / 2 if center else rows[0]
+                        self.assertAlmostEqual(guide, 100, delta=1)
+                        self.assertAlmostEqual(rows[-1] + 1, bottom, delta=1)
+
     def test_block_and_canvas_share_positions(self):
         text = "李华 3AC·33%"
         block = DEFAULT.styled(text, "H", 63)

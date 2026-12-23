@@ -30,6 +30,12 @@ class Line:
         box = self.font.typeset(self.text).compute_bounds()
         return self.offset + box.y, self.offset + box.y + box.h
 
+    def align_ink(self, guide, *, center=False):
+        """Align the visible top or center and return the line origin and ink bottom."""
+        start, end = self.ink_bounds()
+        y = round(guide - (start + end) / 2) if center else guide - round(start)
+        return y, y + round(end)
+
     def draw(self, image, x, y, color):
         if self.text:
             self.font.paint.color = color

@@ -230,23 +230,14 @@ class Canvas:
         path.close_path()
         self.image.fill_path(path, self._paint(color))
 
-    def top_label(self, x, top, value, size, color, weight="H", *, width):
-        """Place ink at the top guide and return its bottom for the next line."""
-        line, _ = self.fonts.fit(value, weight, size, width, number=True)
-        start, end = line.ink_bounds()
-        y = top - round(start)
-        self._paint_line(line, x, y, color, "left")
-        return y + round(end)
-
-    def centered_label(
-        self, x, center_y, value, size, color, weight="H", *, width, align="left"
+    def label(
+        self, x, y, value, size, color, weight="H", *, width, align="left", center=False
     ):
-        """Center the visible ink vertically."""
+        """Fit a heading to its guide and return the visible bottom."""
         line, _ = self.fonts.fit(value, weight, size, width, number=True)
-        top, bottom = line.ink_bounds()
-        return self._paint_line(
-            line, x, round(center_y - (top + bottom) / 2), color, align
-        )
+        origin, bottom = line.align_ink(y, center=center)
+        self._paint_line(line, x, origin, color, align)
+        return bottom
 
     def number(self, x, y, value, size, color, weight="H", *, width, align="left"):
         """Fit the whole score into its slot, including the decimal and percentage sign."""

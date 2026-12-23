@@ -284,7 +284,7 @@ class NightView(BoardView):
         title_size = 81
         draw_title_logo(c.image, self.img_path, MARGIN - 24, CONTENT_MARGIN - 22,
                         c.fonts.brush("H", title_size), hex_to_color(WHITE))
-        bottom = c.top_label(MARGIN + 100, CONTENT_MARGIN, self.title, title_size, WHITE, width=550)
+        bottom = c.label(MARGIN + 100, CONTENT_MARGIN, self.title, title_size, WHITE, width=550)
         label = self.model.target.strftime("%Y.%m.%d") + "  ·  " + self.name
         c.text(MARGIN, bottom + 26, label, 26, MUTED, width=550 + self.expansion)
         if self.model.stats is not None:

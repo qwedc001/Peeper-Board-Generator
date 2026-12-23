@@ -98,9 +98,10 @@ class _TitleSection(RenderableSection):
     def render(self, img: pixie.Image, x: int, y: int) -> int:
         base.draw_title_logo(img, self.img_path, x - 20, y - 8,
                              self.str_title.font, self.str_title.font.paint.color)
-        title_x = x + 132
-        subtitle_y = draw_text(img, self.str_title, title_x, y)
-        return draw_text(img, self.str_subtitle, x, subtitle_y)
+        # 保留原版标题顶边和副标题所在的固定行
+        title_y, _ = self.str_title.lines[0].align_ink(y + 13)
+        draw_text(img, self.str_title, x + 132, title_y)
+        return draw_text(img, self.str_subtitle, x, y + self.str_title.height)
 
     def get_height(self):
         return calculate_height([self.str_title, self.str_subtitle])

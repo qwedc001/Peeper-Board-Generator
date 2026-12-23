@@ -36,15 +36,15 @@ class PressView(BoardView):
                 c.rect(
                     800, 142 + i * 18, self.expansion - 30, 6, RED if i == 1 else INK
                 )
-        c.centered_label(MARGIN + 200, 163, self.title, 124, INK, width=516)
+        c.label(MARGIN + 200, 163, self.title, 124, INK, width=516, center=True)
         c.rect(self.right - 346, 96, 3, 134, INK)
         day = self.model.target
-        c.centered_label(
-            self.right, 128, day.strftime("%Y.%m.%d"), 51, INK, width=322, align="right"
+        c.label(
+            self.right, 128, day.strftime("%Y.%m.%d"), 51, INK, width=322, align="right", center=True
         )
         weekday = "一二三四五六日"[day.weekday()]
-        c.centered_label(
-            self.right, 202, f"星期{weekday}", 33, INK, "B", width=322, align="right"
+        c.label(
+            self.right, 202, f"星期{weekday}", 33, INK, "B", width=322, align="right", center=True
         )
         c.rect(MARGIN, 253, self.span, 3, INK)
         c.text(MARGIN, 270, self.name, 28, MUTED, "M", width=self.span - 130)
@@ -130,7 +130,7 @@ class PressView(BoardView):
         c.rect(x, y, width, 7, INK)
         title = table.title + ("（续）" if continued else "")
         size = 36 if width < self.span else 42
-        c.centered_label(x, y + 47, title, size, INK, width=width)
+        c.label(x, y + 47, title, size, INK, width=width, center=True)
         c.rect(x, y + 88, width, 3, INK)
         top = y + 91
         if not rows:

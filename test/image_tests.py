@@ -91,6 +91,21 @@ class GenerateTest(OfflineHydro):
                 self.assertEqual(title.args[2:4], (x + 132, y))
                 self.assertEqual(subtitle.args[2], x)
 
+    def test_misc_title_ink_stays_aligned_with_logo(self):
+        for title in ("昨日卷王天梯榜", "今日当前WA榜单", "当前题数排名"):
+            section = _TitleSection(self.config, "#0072ff", "", title, "YOUR Online Judge")
+            line = section.str_title.lines[0]
+            for offset in (line.offset, 0):
+                with (
+                    self.subTest(title=title, offset=offset),
+                    patch.object(type(line), "offset", offset),
+                    patch("peeper.views.misc.sections.draw_text") as draw,
+                ):
+                    section.render(pixie.Image(1200, 400), 128, 168)
+                    heading, subtitle = draw.call_args_list
+                    self.assertEqual(heading.args[3] + round(line.ink_bounds()[0]), 181)
+                    self.assertEqual(subtitle.args[3], 168 + section.str_title.height)
+
     def test_download_timeout_cleanup(self):
         with (
             patch("tempfile.tempdir", str(self.root)),
