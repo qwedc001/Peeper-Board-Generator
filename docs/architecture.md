@@ -56,11 +56,16 @@ peeper/
 │   ├── user_card_layout.py UserCardLayout 名片布局和远程图片加载
 │   ├── logo.py            两个视图共用的站点标志
 │   ├── providers/
-│   │   ├── board_data_provider.py   榜单分组、排名折叠、分栏和统计摘要
-│   │   ├── user_card_provider.py    名片指标、提交记录和配色
+│   │   ├── board_data_provider.py   将榜单内容绑定到主题入口
+│   │   ├── board_content.py         排名表选择、统计摘要和快照说明
+│   │   ├── board_tables.py          排名行、并列折叠、分栏和分组
+│   │   ├── board_sections.py        均衡分栏的区块和进度行
+│   │   ├── user_card_provider.py    名片指标和提交记录
+│   │   ├── palette.py               主题请求的渐变色和强调色
 │   │   └── footer_provider.py       时间、提示、版权与数据来源
 │   ├── components/logo.xml
 │   ├── components/footer.xml
+│   ├── components/rank_name.xml
 │   ├── misc/misc.xml
 │   ├── press/press.xml
 │   ├── night/night.xml
@@ -103,17 +108,21 @@ test/                       离线测试和 Hydro 集成测试
 
 `views/providers` 负责把模型转换成 XML 需要的字段。`BoardDataProvider` 接收 `BoardModel`，`UserCardProvider` 接收 `UserCardInfo`，两者共用 `FooterProvider` 生成页脚。三个 Provider 的 `provide()` 都返回字典，可以单独测试，无需下载图片或绘制画布。
 
-注册表将日榜和累计榜交给 `BoardLayout`，用户名片交给 `UserCardLayout`。两者分别指定 XML 根视图 `BoardView` 和 `UserCardView`，继承 Easy-Pixie 的 `Layout`，共用它的 `render()`。三个数据源都实现 Easy-Pixie 的 `DataProvider` 接口。
+注册表将日榜和累计榜交给 `BoardLayout`，用户名片交给 `UserCardLayout`。API 通过 `render_view` 构造视图，在渲染锁外调用可选的 `preload()` 获取网络资源。创建视图、解码图片和绘制仍由锁保护。两种布局都沿用 Easy-Pixie 的 `Layout.render()`。
 
 1. `DataProvider.provide()` 准备字段。父类为本次渲染单独复制顶层字典。
 2. 布局可在 `prepare(data)` 中补充标志、头像等资源。该步骤只修改顶层绑定，嵌套模型与模板资源按只读使用。
 3. 两个布局通过 `width_key = "width"` 声明画布宽度字段。父类读取该字段，调用 Easy-Pixie 的 `Views.render()`，统一完成测量、绘图和边框处理。
 
-使用 Easy-Pixie 的其他项目可以直接传入自己的数据和画布尺寸。库中的 `View` 是参与测量的单个组件，`Views` 管理 XML 中的具名视图。
+榜单入口始终可读取 `model`、`tables`、`columns` 和 `summary`，累计榜的 `summary` 为空。`string.flow` 为 `paired` 时额外提供 `groups`，为 `balanced` 时提供 `sections` 和 `board_padding`。修改 XML 资源后重新加载模板，画布宽度与子项采用同一份尺寸配置。
+
+名片入口可读取 `info`、`card`、`metrics`、`columns` 和 `source`。可单独指定 `dimen.cardWidth`，用 `string.cardPalette="gradient"` 启用动态配色。榜单的分栏方式不会影响名片。新平台可用 `UserCardMetric("Solved", "42", role="accepted")` 标明指标含义，旧的标签与数值二元组仍可配合 `accepted_metrics` 使用。
 
 `BoardDataProvider` 将日榜和累计榜转换成排名行。日榜 AC 统计去重题数，其他判题类型显示提交次数前十名及并列，页脚占比使用全部提交。四个主题共用折叠和分栏规则，每张表折叠后最多展示 100 行，超出时优先保留计入排名的用户，并标出省略数量。
 
-每次绑定都从当前模型生成排名表。晨报的分组与表格共用列数据，苔庭根据峰值标记在 XML 中选择颜色。页脚按首行基线对齐不同字号，来源文字使用版权信息以外的剩余宽度。榜单摘要传给 XML 的是条目列表。XML 的 `Text` 在实际列宽内按条目折行，并优先保留长用户名后的过题数。名片的 `card` 字段只在 XML 访问时才组织对应的指标和区块。图片尺寸、裁切和圆角由 `Image` 节点指定。
+统计以 UID 汇总。重复的累计记录保留过题数最高的一条，同分保留首次记录。展示名优先取最后一次提交使用的名称，日榜、累计榜、首过和卷王共用这一名称。排版后重名的用户附加 UID。Hydro 按名称查询时先精确匹配，若最佳匹配仍涉及多个 UID，会提示改用 UID 查询。
+
+每次绑定都从当前模型生成排名表。列数据在首次访问时生成，晨报的分组与表格共用列数据。苔庭根据峰值标记在 XML 中选择颜色。页脚按首行基线对齐不同字号，来源文字使用版权信息以外的剩余宽度。XML 的 `Text` 在实际列宽内按摘要条目折行，并优先保留长用户名后的过题数。名片的 `card` 字段只在 XML 访问时才组织对应的指标和区块。图片尺寸、裁切和圆角由 `Image` 节点指定。
 
 四个主题先通过 `fold_rows` 折叠连续并列或连续打星的行。超过 5 人时保留前后各两人。恰好位于 Top N 截止名次的并列组保留前四人。省略行显示隐藏人数，统计模型不变。
 
@@ -127,7 +136,7 @@ Misc 和夜航使用 Easy-Pixie 内置的 Na1coSans。赛点晨报使用思源�
 
 [三柱标志](../peeper/views/components/logo.xml) 用百分比指定位置和高度，柱宽取自当前字号下“一”的横画粗细，字体不含该字时使用“I”的宽度。可在工作目录放置 `data/logo.png` 覆盖默认标志。名片优先使用站点图标。
 
-四个主题均用 `Import` 引入 [footer.xml](../peeper/views/components/footer.xml)。页脚作为布局树的一部分参与测量。榜单有快照时间时显示数据截止时间，其他情况显示生成时间。缺少 `data/tips.json` 时跳过提示。名片不读取提示，缺少来源时使用平台名称。Misc 榜单将版本号单独排版，配色名排在来源下方。
+四个主题均用 `Import` 引入 [footer.xml](../peeper/views/components/footer.xml)。页脚作为布局树的一部分参与测量。榜单有快照时间时显示数据截止时间，其他情况显示生成时间。`data/tips.json` 缺失或提示列表为空时跳过提示。名片不读取提示，缺少来源时使用平台名称。Misc 榜单将版本号单独排版，配色名排在来源下方。
 
 在安装了支持 XML 的 Easy-Pixie 的环境中运行 `python -m test.preview misc press night garden` 可用固定种子的合成数据比较布局。
 

@@ -14,7 +14,8 @@ from peeper.models import UserCardInfo, UserCardSection
 from peeper.registry import get_view
 from peeper.views import ROOT
 from peeper.views.logo import logo_image
-from peeper.views.providers.board_data_provider import _entries, _table
+from peeper.views.providers.board_sections import progress_rows
+from peeper.views.providers.board_tables import make_table
 from peeper.views.user_card_layout import download_image
 from test.offline_hydro import OfflineHydro
 
@@ -74,7 +75,7 @@ class GenerateTest(OfflineHydro):
     def _rank_lines(self, names):
         rows = [{"user": name, "rank": 1, "Accepted": 100} for name in names]
         table = {"header": "训练", "title": "过题", "columns": 1, "top": "", "hint": "",
-                     "rows": _entries(_table("过题", rows, False).rows)}
+                     "rows": progress_rows(make_table("过题", rows, False).rows)}
         with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draw:
             self._misc("Ranking", table=table).render(width=1024)
         return {call.args[0].text: call.args[0] for call in draw.call_args_list}

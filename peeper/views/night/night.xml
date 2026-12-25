@@ -21,6 +21,7 @@
         <Dimen name="logo" value="118"/>
         <Dimen name="logoFont" value="81"/>
     </Resources>
+    <Import name="RankName" src="../components/rank_name.xml"/>
     <Import name="Footer" src="../components/footer.xml"/>
     <Frame padding="32" top="92" radius="88" color="@color.frame"/>
     <View name="BoardView">
@@ -65,7 +66,7 @@
         <Column height="79">
             <Row height="75" width="match_parent">
                 <Text lineHeight="em" maxLines="1" id="row.rank" margin="17 0 0 0" width="90" size="32" fontWeight="B" color="@color" align="center"/>
-                <Text lineHeight="em" maxLines="1" id="row.data.name" weight="1" size="@size" color="@ink" fontWeight="@font_weight" margin="13 31 0 3"/>
+                <RankName data="@row.data" weight="1" size="@size" ink="@ink" fontWeight="@font_weight" margin="13 31 0 3"/>
                 <Text lineHeight="em" maxLines="1" autoSize="true" id="row.data.value" margin="12 0 0 0" width="126" size="39" fontWeight="H" color="@color" align="right"/>
             </Row>
             <Shape height="4">

@@ -5,17 +5,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
+from xml.etree import ElementTree
 
-from easy_pixie import DataProvider, Layout, Views
+from easy_pixie import DataProvider, Layout, Views, color_to_hex
 from easy_pixie.lines import Line
 
 from peeper import generate_user_card, render_daily
 from peeper.config import Config
 from peeper.models import UserCardInfo, UserCardSection
-from peeper.registry import THEMES, discover_themes
+from peeper.registry import THEMES, discover_themes, xml_theme
 from peeper.statistics.board import build_board
+from peeper.views import ROOT
 from peeper.views.board_layout import BoardLayout
-from peeper.views.providers.board_data_provider import BoardDataProvider, Summary
+from peeper.views.providers.board_content import Summary
+from peeper.views.providers.board_data_provider import BoardDataProvider
 from peeper.views.providers.footer_provider import FooterProvider
 from peeper.views.providers.user_card_provider import (
     UserCardProvider,
@@ -52,8 +55,59 @@ class XmlThemeTests(TestCase):
                 self.assertIn("copyright", card_data["footer"])
                 self.assertIs(board_data["model"], model)
                 self.assertIs(card_data["info"], info)
-                self.assertIn("sections" if name == "misc" else "tables", board_data)
-                self.assertIn("metrics" if name == "misc" else "card", card_data)
+                for key in ("model", "tables", "summary", "columns", "width"):
+                    self.assertIn(key, board_data)
+                for key in ("info", "card", "metrics", "columns", "source", "platform_id", "width"):
+                    self.assertIn(key, card_data)
+
+    def test_card_does_not_depend_on_board_flow(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        cfg = Config(str(root), {"board_name": "OJ"})
+        info = UserCardInfo("Hydro", "李华", metrics=[("通过", "42")])
+        for name, flow in (("press", "balanced"), ("misc", "paired")):
+            with self.subTest(theme=name):
+                source = ROOT / name
+                tree = ElementTree.parse(source / f"{name}.xml")
+                tree.find("Resources/String[@name='flow']").set("value", flow)
+                for node in tree.findall(".//*[@src]"):
+                    node.set("src", str((source / node.get("src")).resolve()))
+                path = root / f"{name}.xml"
+                tree.write(path, encoding="utf-8")
+                card = xml_theme(path)["user"](cfg, info)
+                expected = THEMES[name]["user"](cfg, info)
+                fields = card.provider.provide()
+                self.assertEqual(fields["width"], expected.provider.provide()["width"])
+                self.assertEqual("gradient" in fields, name == "misc")
+                image, original = card.render(), expected.render()
+                self.assertEqual((image.width, image.height), (original.width, original.height))
+
+    def test_garden_timeline_connects_multiline_entries_only(self):
+        info = UserCardInfo("OJ", "甲", sections=[UserCardSection("活动", ["很长的内容" * 20, "B"])])
+        card = THEMES["garden"]["user"](None, info)
+        image = card.render()
+        # 穿过两枚圆点的竖线。第一项换行后，连接线应延伸到下一项的圆点。
+        x = card.views.frame.padding + int(card.views.resources["dimen.margin"]) + 21
+        colors = [color_to_hex(image.get_color(x, y)) for y in range(image.height)]
+
+        def color(key):
+            return card.views.resources["color." + key].lower() + "ff"
+
+        first = colors.index(color("rust"), 500)
+        last = colors.index(color("moss"), first)
+        self.assertGreater(last - first, 100)
+        self.assertEqual(set(colors[first + 20 : last - 6]), {color("sage")})
+        self.assertEqual(colors[last + 25], color("paper"))
+
+    def test_empty_tips_are_optional(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        cfg = Config(str(root), {"board_name": "OJ"})
+        folder = root / "data"
+        folder.mkdir(exist_ok=True)
+        footer = FooterProvider("OJ", config=cfg)
+        self.assertEqual(footer.provide()["tip"], "")
+        for content in ("[]", '[{"tips": []}]'):
+            (folder / "tips.json").write_text(content, encoding="utf-8")
+            self.assertEqual(footer.provide()["tip"], "")
 
     def test_layouts_share_easy_pixie_render(self):
         for cls in (BoardLayout, UserCardLayout):
@@ -175,10 +229,13 @@ class XmlThemeTests(TestCase):
         self.assertEqual(prepare_card(UserCardInfo("OJ", "Not found", missing=True))["initial"], "?")
 
     def test_peak_marker_does_not_need_palette(self):
-        hours = Summary(hourly=[(0, 0), (0.5, 2), (0, 2)], maximum=2).hours
-        self.assertEqual([item["peak"] for item in hours], [False, True, True])
+        model = build_board(long_board(0), date.today(), "now", "Accepted", 10, True)
+        model.stats.hourly_data = {"1": (0.5, 2), "2": (0, 2)}
+        hours = Summary(model).hours
+        self.assertEqual([item["peak"] for item in hours[:3]], [False, True, True])
         self.assertNotIn("color", hours[1])
-        self.assertFalse(Summary(hourly=[(0, 0)], maximum=0).hours[0]["peak"])
+        model.stats.hourly_data.clear()
+        self.assertFalse(Summary(model).hours[0]["peak"])
 
     def test_all_themes_cap_after_folding_and_report_omissions(self):
         cfg = Config(self.enterContext(TemporaryDirectory()), {"handler": "Hydro", "board_name": "OJ"})

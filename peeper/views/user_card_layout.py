@@ -41,14 +41,16 @@ class UserCardLayout(Layout):
         self.img_path = img_path
         self._images = None
 
-    def load_images(self):
+    def preload(self):
         """在绘制前获取资源，避免等待网络时阻塞其他渲染。"""
         info = self.provider.info
         self._images = download_image(info.avatar_url), download_image(info.logo_url)
 
+    load_images = preload
+
     def prepare(self, data: dict) -> None:
         if self._images is None:
-            self.load_images()
+            self.preload()
         avatar, icon = self._images
         self._images = None
         if icon is None:

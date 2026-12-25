@@ -1,8 +1,10 @@
 <Views>
     <Resources>
         <String name="flow" value="balanced"/>
+        <String name="cardPalette" value="gradient"/>
         <Dimen name="cardWidth" value="1472"/>
         <Dimen name="margin" value="128"/>
+        <Dimen name="inset" value="32"/>
         <Dimen name="logo" value="140"/>
         <Dimen name="logoFont" value="96"/>
         <Dimen name="sectionGap" value="108"/>
@@ -14,9 +16,9 @@
         <Color name="ink" value="#000000D0"/>
     </Resources>
     <Import name="Footer" src="../components/footer.xml"/>
-    <Frame inset="32" radius="96"/>
+    <Frame inset="@dimen.inset" radius="96"/>
     <View name="BoardView">
-        <Column gradient="@gradient" background="#ffffffb2" margin="32" padding="128 96 0 96" gap="@dimen.sectionGap">
+        <Column gradient="@gradient" background="#ffffffb2" margin="@dimen.inset" padding="@board_padding" gap="@dimen.sectionGap">
             <Header title="@title" subtitle="@subtitle" logo="@logo" accent="@accent" muted="@muted"/>
             <BalancedColumns columns="@columns" columnWidth="@dimen.columnWidth"
                              columnGap="@dimen.columnGap" gap="@dimen.sectionGap">
@@ -45,7 +47,7 @@
                 <Image id="logo" fit="fill" width="@dimen.logo" height="@dimen.logo"/>
                 <Text lineHeight="em" maxLines="1" inkAlign="top" autoSize="true" id="title" size="96" fontWeight="H" color="@accent" weight="1"/>
             </Row>
-            <Text lineHeight="font" id="subtitle" size="36" fontWeight="H" maxWidth="1024" color="@muted"/>
+            <Text lineHeight="font" id="subtitle" size="36" fontWeight="H" maxWidth="@dimen.columnWidth" color="@muted"/>
         </Column>
     </Component>
     <Component name="Ranking">
@@ -126,7 +128,7 @@
         </Column>
     </Component>
     <View name="UserCardView">
-        <Column gradient="@gradient" background="#ffffff98" margin="32" padding="144 96 0 96" gap="@dimen.sectionGap">
+        <Column gradient="@gradient" background="#ffffff98" margin="@dimen.inset" padding="144 96 0 96" gap="@dimen.sectionGap">
             <Column>
                 <Spacer if="@avatar" height="8"/>
                 <Row verticalAlign="center" gap="34">
@@ -136,7 +138,7 @@
                     <Column weight="1" gap="24">
                         <Row gap="16">
                             <Image tint="@accent" id="icon" width="44" height="44" margin="2 0 0 0" fit="fill"/>
-                            <Text lineHeight="font" id="platform" color="@accent" weight="1" size="36" fontWeight="H"/>
+                            <Text lineHeight="font" id="platform_id" color="@accent" weight="1" size="36" fontWeight="H"/>
                         </Row>
                         <Text lineHeight="font" id="info.handle" color="@accent" size="92" fontWeight="H"/>
                     </Column>

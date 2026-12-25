@@ -13,7 +13,7 @@ from peeper.constants import IMAGE_COPYRIGHT
 from peeper.models import UserCardInfo
 from peeper.registry import get_view
 from peeper.views import ROOT
-from peeper.views.providers.board_data_provider import _summary
+from peeper.views.providers.board_sections import summary_fields
 from test.lihua import lihua_sample
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board
@@ -335,7 +335,7 @@ class TestMargins(OfflineHydro):
             stats = SimpleNamespace(total_submits=count, ac_rate=1, users_submitted=50,
                                     verdict_data={"verdicts": {}}, avg_score=100)
             theme = template(ROOT / "misc/misc.xml")
-            section = theme.inflate("Summary", {"stats": _summary(stats, "Accepted", "AC")},
+            section = theme.inflate("Summary", {"stats": summary_fields(stats, "Accepted", "AC")},
                                     )
             with (
                 self.subTest(count=count),

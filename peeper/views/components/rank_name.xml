@@ -1,0 +1,4 @@
+<Row verticalAlign="baseline" weight="@weight" margin="@margin" gap="8">
+    <Text lineHeight="em" maxLines="1" id="data.handle" size="@size" color="@ink" fontWeight="@font_weight" weight="1"/>
+    <Text lineHeight="em" maxLines="1" if="@data.suffix" id="data.suffix" size="22" color="@ink" maxWidth="60%" autoSize="true"/>
+</Row>

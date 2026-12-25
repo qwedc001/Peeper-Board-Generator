@@ -25,6 +25,7 @@
         <Color name="muted" value="#41654E"/>
         <String name="omitted" value="条记录未展示"/>
     </Resources>
+    <Import name="RankName" src="../components/rank_name.xml"/>
     <Import name="Footer" src="../components/footer.xml"/>
     <Frame padding="32" top="52" radius="88" color="@color.frame"/>
     <Component name="Leaves">
@@ -164,7 +165,7 @@
             </Shape>
             <Text lineHeight="em" maxLines="1" if="@data.data.unrated" y="18" width="64" align="center" color="@color" size="29" fontWeight="B">*</Text>
             <Text lineHeight="em" maxLines="1" if="!@data.data.unrated" id="data.data.rank" y="18" width="64" align="center" color="@color" size="29" fontWeight="B"/>
-            <Text lineHeight="em" maxLines="1" id="data.data.name" margin="14 129 0 85" size="@size" color="@color" fontWeight="@font_weight"/>
+            <RankName data="@data.data" weight="0" margin="14 129 0 85" size="@size" ink="@color" fontWeight="@font_weight"/>
             <Text lineHeight="em" maxLines="1" autoSize="true" id="data.data.value" margin="14 10 0 0" size="36" width="match_parent" maxWidth="110" align="right"
                    color="@color" fontWeight="B"/>
         </Stack>
@@ -211,12 +212,14 @@
                 <Group for="section in card.nonempty_sections">
                     <Heading title="@section.title" size="42" height="114" margin="39 0 0 0"/>
                     <Row for="line in section.lines">
-                        <Marker if="!@line_last" x="21" start="22" y="22" yFraction="1" strokeWidth="3" width="0" height="match_parent" color="@color.sage"/>
-                        <Shape width="65" height="40">
-                            <Circle x="21" y="22" radius="11" color="@color.paper"/>
-                            <Circle if="!@line_index" x="21" y="22" radius="7" color="@color.rust"/>
-                            <Circle if="@line_index" x="21" y="22" radius="7" color="@color.moss"/>
-                        </Shape>
+                        <Stack width="65" height="match_parent">
+                            <Marker if="!@line_last" x="21" start="22" y="22" yFraction="1" strokeWidth="3" color="@color.sage"/>
+                            <Shape width="65" height="40">
+                                <Circle x="21" y="22" radius="11" color="@color.paper"/>
+                                <Circle if="!@line_index" x="21" y="22" radius="7" color="@color.rust"/>
+                                <Circle if="@line_index" x="21" y="22" radius="7" color="@color.moss"/>
+                            </Shape>
+                        </Stack>
                         <Text id="line" size="31" color="@color.ink"
                                        weight="1" lineHeight="48" margin="0 0 17 0"/>
                     </Row>

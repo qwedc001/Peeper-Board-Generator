@@ -29,8 +29,9 @@ from peeper.registry import THEMES as REGISTERED_THEMES
 from peeper.registry import get_view
 from peeper.statistics.board import build_board
 from peeper.views import ROOT
-from peeper.views.providers import board_data_provider as base
-from peeper.views.providers.board_data_provider import _entries, _summary, _table
+from peeper.views.providers import board_tables
+from peeper.views.providers.board_sections import progress_rows, summary_fields
+from peeper.views.providers.board_tables import make_table
 from peeper.views.providers.footer_provider import FooterProvider
 from peeper.views.user_card_layout import UserCardLayout
 from test.offline_hydro import OfflineHydro
@@ -71,7 +72,7 @@ def ranking(rows):
         "top": "",
         "hint": "",
         "columns": 1,
-        "rows": _entries(_table("过题", rows, False).rows),
+        "rows": progress_rows(make_table("过题", rows, False).rows),
     }
     _, blocks = misc_blocks("Ranking", table=table)
     return blocks[2:]
@@ -295,7 +296,7 @@ class MiscLayoutTests(OfflineHydro):
                         users_submitted=5,
                         verdict_data={"verdicts": verdicts},
                     )
-                    image, blocks = misc_blocks("Summary", stats=_summary(stats, "Accepted", "AC"))
+                    image, blocks = misc_blocks("Summary", stats=summary_fields(stats, "Accepted", "AC"))
                     expected = blocks[0].height + 16 + blocks[1].height
                     if verdicts:
                         detail = blocks[-1]
@@ -541,8 +542,8 @@ class ColumnTests(OfflineHydro):
         for theme in REGISTERED_THEMES:
             with (
                 self.subTest(theme=theme),
-                patch.object(base, "rank_columns", wraps=base.rank_columns) as columns,
-                patch.object(base, "rank_depth", wraps=base.rank_depth) as depth,
+                patch.object(board_tables, "rank_columns", wraps=board_tables.rank_columns) as columns,
+                patch.object(board_tables, "rank_depth", wraps=board_tables.rank_depth) as depth,
             ):
                 render_daily(
                     long_board(15),
@@ -600,7 +601,7 @@ class ColumnTests(OfflineHydro):
                 row.user.name = f"训练{i}"
             data.submissions = [
                 SubmissionData(
-                    UserData(f"参赛{i}", str(i), 0),
+                    UserData(f"参赛{i}", f"participant-{i}", 0),
                     100,
                     verdict,
                     "A",

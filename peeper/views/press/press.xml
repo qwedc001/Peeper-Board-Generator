@@ -18,6 +18,7 @@
         <Dimen name="margin" value="60"/>
         <Color name="accent" value="#BD3026"/>
     </Resources>
+    <Import name="RankName" src="../components/rank_name.xml"/>
     <Import name="Footer" src="../components/footer.xml"/>
     <Frame padding="32" top="56" side="12" color="@color.frame"/>
     <Component name="Rule">
@@ -50,7 +51,7 @@
     <Component name="Score">
         <Row padding="0 10 0 8">
             <Text lineHeight="em" maxLines="1" id="row.rank" size="35" color="@ink" fontWeight="H" width="73" margin="9 9 0 0"/>
-            <Text lineHeight="em" maxLines="1" id="row.data.name" size="35" color="@ink" fontWeight="@bold" weight="1" margin="9 22 0 0"/>
+            <RankName data="@row.data" size="35" ink="@ink" fontWeight="@bold" weight="1" margin="9 22 0 0"/>
             <Text lineHeight="em" maxLines="1" autoSize="true" id="row.data.value" size="38" color="@ink" fontWeight="H" maxWidth="25%" align="right" y="7"/>
         </Row>
     </Component>

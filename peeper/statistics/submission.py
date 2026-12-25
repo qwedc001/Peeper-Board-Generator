@@ -1,7 +1,9 @@
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from peeper.models import SubmissionData, UserData
+
+from .ranking import display_names
 
 
 def get_first_ac(submission_list: list[SubmissionData]) -> SubmissionData:
@@ -61,28 +63,12 @@ def classify_by_verdict(submission_list: list[SubmissionData]) -> dict:
     return result
 
 
-def _display_names(latest):
-    """排名结果以显示名为键，仅在同名时补充 UID。"""
-    names = {uid: row.user.name for uid, row in latest.items()}
-    counts = Counter(names.values())
-    for uid, name in names.items():
-        if counts[name] > 1:
-            label = f"{name} (UID {uid})"
-            while label in counts:
-                label += "*"
-            names[uid] = label
-            counts[label] = 1
-    return names
-
-
-def rank_by_verdict(submission_list: list[SubmissionData]) -> dict:
+def rank_by_uid(submission_list: list[SubmissionData]) -> dict[str, dict[str, tuple[int, int]]]:
+    """按判题结果和 UID 聚合，保留首次提交时间与题数或次数。"""
     groups = defaultdict(dict)
-    latest = {}
     solved = set()
     for row in submission_list:
         uid = row.user.uid
-        if uid not in latest or row.at > latest[uid].at:
-            latest[uid] = row
         users = groups[row.verdict]
         earliest, count = users.get(uid, (row.at, 0))
         if row.verdict == "Accepted":
@@ -94,12 +80,19 @@ def rank_by_verdict(submission_list: list[SubmissionData]) -> dict:
             count += 1
         users[uid] = (min(earliest, row.at), count)
 
-    names = _display_names(latest)
-    result = {}
-    for verdict, users in groups.items():
-        ordered = sorted(users.items(), key=lambda item: (-item[1][1], item[1][0]))
-        result[verdict] = {names[uid]: score for uid, score in ordered}
-    return result
+    return {
+        verdict: dict(sorted(users.items(), key=lambda item: (-item[1][1], item[1][0])))
+        for verdict, users in groups.items()
+    }
+
+
+def rank_by_verdict(submission_list: list[SubmissionData]) -> dict:
+    """兼容使用展示名索引各判题结果的调用方。"""
+    names = display_names(submission_list)
+    return {
+        verdict: {names[uid].text: score for uid, score in users.items()}
+        for verdict, users in rank_by_uid(submission_list).items()
+    }
 
 
 def count_users_submitted(submission_list: list[SubmissionData]) -> int:

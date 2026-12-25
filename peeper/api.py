@@ -11,8 +11,7 @@ from .models import DailyJson, UserCardInfo
 from .models.verdict import ALIAS_MAP
 from .registry import get_handler, get_view
 from .statistics.board import build_board
-from .views import RENDER_LOCK
-from .views.user_card_layout import UserCardLayout
+from .views import render_view
 
 
 def _validate_target(target: date) -> None:
@@ -88,8 +87,8 @@ def _generate(
         model = build_board(
             daily, target, mode, verdict, max(5, min(100, limit)), config.get_config()["show_unrated"]
         )
-    with RENDER_LOCK, wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
-        return view(config, model, _logo(config), separate_columns=separate_columns).render()
+    with wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
+        return render_view(view, config, model, _logo(config), separate_columns=separate_columns)
 
 
 def generate_now(
@@ -135,9 +134,4 @@ def generate_user_card(
             data_source=config.get_config().get("board_name", config.handler),
         )
     with wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
-        with RENDER_LOCK:
-            layout = view(config, info, _logo(config))
-        if isinstance(layout, UserCardLayout):
-            layout.load_images()
-        with RENDER_LOCK:
-            return layout.render()
+        return render_view(view, config, info, _logo(config))

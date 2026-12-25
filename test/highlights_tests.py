@@ -3,7 +3,10 @@
 import unittest
 from datetime import date, timedelta
 from itertools import pairwise
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 import pixie
 from easy_pixie import Chart, FontFamily, Text, template
@@ -16,14 +19,14 @@ from peeper.models.verdict import ALIAS_MAP
 from peeper.registry import get_view
 from peeper.statistics.board import build_board
 from peeper.views import ROOT as VIEWS
-from peeper.views.providers.board_data_provider import (
-    _distribution,
-    _hourly_series,
-    _summary,
+from peeper.views.board_layout import BoardLayout
+from peeper.views.providers.board_content import (
     highlights,
+    hourly_series,
     peak_hour,
     spotlight,
 )
+from peeper.views.providers.board_sections import distribution, summary_fields
 from test.lihua import lihua_sample
 from test.preview import ROOT, long_board
 from test.theme_layout_tests import GARDEN_FONTS, PRESS_FONTS, misc_blocks
@@ -75,23 +78,25 @@ class HighlightsTests(unittest.TestCase):
                     self.assertIn("力滑 8 题", text)
 
     def test_misc_width_tracks_xml_resources(self):
-        theme = template(VIEWS / "misc/misc.xml")
-        sizes = {
-            "dimen.columnWidth": "1100",
-            "dimen.columnGap": "40",
-            "dimen.columnEnd": "12",
-            "dimen.margin": "150",
-        }
-        with patch.dict(theme.resources, sizes):
-            image = render_daily(
-                long_board(15), self.cfg, target=self.day, mode="rank", theme="misc",
-                limit=15, separate_columns=True,
-            )
+        path = Path(self.enterContext(TemporaryDirectory())) / "wide.xml"
+        theme = ElementTree.parse(VIEWS / "misc/misc.xml")
+        theme.find("Import").set("src", str(VIEWS / "components/footer.xml"))
+        sizes = {"columnWidth": "1100", "columnGap": "40", "columnEnd": "12", "margin": "150"}
+        for key, value in sizes.items():
+            theme.find(f"Resources/Dimen[@name='{key}']").set("value", value)
+        theme.write(path, encoding="utf-8")
+        model = build_board(long_board(15), self.day, "rank", "Accepted", 15, True)
+        with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draw:
+            image = BoardLayout(path, self.cfg, model, "").render()
         self.assertEqual(image.width, 2 * 1100 + 40 + 12 + 2 * 150)
+        # 每列名次在列起点右侧 32 像素，十五行按 8 + 7 分栏。
+        positions = [c.args[2] - 32 for c in draw.call_args_list if c.args[0].text in {"1", "9"}]
+        self.assertEqual(positions, [150, 1290])
+        self.assertEqual(image.width - positions[-1] - 1100, 150 + 12)
 
     def test_misc_breakdown_preserves_gutter_and_height(self):
         model = build_board(self.data, self.day, "full", "Accepted", 10, True)
-        image, blocks = misc_blocks("Summary", stats=_summary(model.stats, "Accepted", "AC"))
+        image, blocks = misc_blocks("Summary", stats=summary_fields(model.stats, "Accepted", "AC"))
         block = blocks[-1]
         self.assertEqual(
             [line.text for line in block.lines],
@@ -101,7 +106,7 @@ class HighlightsTests(unittest.TestCase):
             ],
         )
         model.stats.verdict_data["verdicts"] = {"Accepted": 1}
-        smaller, blocks = misc_blocks("Summary", stats=_summary(model.stats, "Accepted", "AC"))
+        smaller, blocks = misc_blocks("Summary", stats=summary_fields(model.stats, "Accepted", "AC"))
         self.assertEqual(len(blocks[-1].lines), 1)
         self.assertEqual(block.line_height, blocks[-1].line_height)
         self.assertGreater(image.height, smaller.height)
@@ -111,7 +116,7 @@ class HighlightsTests(unittest.TestCase):
         expected = [f"123456{alias}" for alias in ALIAS_MAP]
         model = build_board(self.data, self.day, "full", "Accepted", 10, True)
         model.stats.verdict_data["verdicts"] = counts
-        _, blocks = misc_blocks("Summary", stats=_summary(model.stats, "Accepted", "AC"))
+        _, blocks = misc_blocks("Summary", stats=summary_fields(model.stats, "Accepted", "AC"))
         rows = blocks[-1].lines
         self.assertGreater(len(rows), 1)
         self.assertTrue(all(line.width <= 1024 - 96 for line in rows))
@@ -136,18 +141,18 @@ class HighlightsTests(unittest.TestCase):
                 self.assertEqual(" · ".join(groups).split(" · "), expected)
 
     def test_sparse_distribution_keeps_hour_positions(self):
-        bars = _distribution({"17": (0.5, 4), "8": (1, 2)})["bars"]
+        bars = distribution({"17": (0.5, 4), "8": (1, 2)})["bars"]
         self.assertEqual(len(bars), 24)
         self.assertEqual(bars[8], {"total": 0.5, "accepted": 0.5})
         self.assertEqual(bars[17], {"total": 1, "accepted": 0.5})
         self.assertEqual(sum(bar["total"] for bar in bars), 1.5)
-        self.assertEqual(_distribution({}), {"bars": [], "caption": ""})
+        self.assertEqual(distribution({}), {"bars": [], "caption": ""})
 
     def test_peak_rate_belongs_to_selected_hour(self):
         hourly = {"8": (1, 3), "17": (0, 3)}
         self.assertEqual(peak_hour(hourly), (17, 3, 0))
-        self.assertIn("17:00 - 17:59", _distribution(hourly)["caption"])
-        self.assertIn("0.00%", _distribution(hourly)["caption"])
+        self.assertIn("17:00 - 17:59", distribution(hourly)["caption"])
+        self.assertIn("0.00%", distribution(hourly)["caption"])
 
     def test_tied_winner_and_other_modes(self):
         data = DailyJson([row for row in self.data.submissions if row.verdict == "Accepted"][-2:], [])
@@ -235,7 +240,7 @@ class HighlightsTests(unittest.TestCase):
         for width in (1272, 1536, 1800):
             with self.subTest(width=width):
                 canvas = pixie.Image(width, 756)
-                series = _hourly_series([(0.25, 8), (0, 0), (1, 4)] + [(0, 0)] * 20 + [(0, 2)])
+                series = hourly_series([(0.25, 8), (0, 0), (1, 4)] + [(0, 0)] * 20 + [(0, 2)])
                 (chart,) = THEME.inflate("Hourly", {"series": series}).children
                 self.assertEqual(chart.series["总提交"], (8, 0, 4) + (0,) * 20 + (2,))
                 self.assertEqual(chart.series["通过"], (2, 0, 4) + (0,) * 21)
@@ -250,7 +255,7 @@ class HighlightsTests(unittest.TestCase):
 
     def test_empty_night_chart_has_no_data_lines(self):
         with patch.object(Chart, "_plot") as draw:
-            labels = self.painted(lambda: THEME.render("Hourly", {"series": _hourly_series([])}, width=1008))
+            labels = self.painted(lambda: THEME.render("Hourly", {"series": hourly_series([])}, width=1008))
         self.assertIn("暂无提交", labels)
         self.assertNotIn("峰值", labels)
         draw.assert_not_called()

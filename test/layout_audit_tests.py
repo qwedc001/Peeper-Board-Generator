@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event
+from threading import Event, Lock
 from unittest import TestCase
 from unittest.mock import patch
 from xml.etree import ElementTree
@@ -22,6 +22,26 @@ from test.preview import long_board
 
 
 class LayoutAuditTests(TestCase):
+    def test_custom_view_can_preload_outside_render_lock(self):
+        lock = Lock()
+        stages = []
+
+        class Preview:
+            def __init__(self, _cfg, _model, _logo, *, separate_columns):
+                stages.append(("create", lock.locked()))
+
+            def preload(self):
+                stages.append(("preload", lock.locked()))
+
+            def render(self):
+                stages.append(("render", lock.locked()))
+                return pixie.Image(2, 2)
+
+        config = Config(self.enterContext(TemporaryDirectory()), {"board_name": "OJ"})
+        with patch.dict(THEMES, preview={"rank": Preview}), patch("peeper.views.RENDER_LOCK", lock):
+            render_daily(long_board(2), config, target=date.today(), mode="rank", theme="preview")
+        self.assertEqual(stages, [("create", True), ("preload", False), ("render", True)])
+
     def test_rank_can_render_while_card_waits_for_avatar(self):
         started, release = Event(), Event()
 
