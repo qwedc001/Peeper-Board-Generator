@@ -1,0 +1,241 @@
+<Views>
+    <Resources>
+        <Dimen name="columnExpansion" value="264"/>
+        <String name="flow" value="paired"/>
+        <Dimen name="detailLabel" value="184"/>
+        <Dimen name="detailSize" value="26"/>
+        <Dimen name="icon" value="46"/>
+        <String name="iconWeight" value="B"/>
+        <Font weights="L R M" src="../../fonts/SourceHanSerifCN/SourceHanSerifCN-Medium.otf"/>
+        <Font weights="B H" src="../../fonts/SourceHanSerifCN/SourceHanSerifCN-Heavy.otf"/>
+        <Color name="frame" value="#F8F3E6"/>
+        <Color name="paper" value="#F8F3E6"/>
+        <Color name="ink" value="#191D20"/>
+        <Color name="red" value="#BD3026"/>
+        <Color name="muted" value="#605D55"/>
+        <Color name="rule" value="#BEB8A8"/>
+        <Dimen name="span" value="1080"/>
+        <Dimen name="margin" value="60"/>
+        <Color name="accent" value="#BD3026"/>
+    </Resources>
+    <Import name="Footer" src="../components/footer.xml"/>
+    <Frame padding="32" top="56" side="12" color="@color.frame"/>
+    <Component name="Rule">
+        <Shape height="14">
+            <Rect height="7" color="@color.ink"/>
+            <Rect y="12" height="2" color="@color.ink"/>
+        </Shape>
+    </Component>
+    <Component name="Checkers">
+        <Shape width="96" height="36">
+            <Path color="@color.ink" d="M0 0h12v12H0Z M24 0h12v12H24Z M48 0h12v12H48Z M72 0h12v12H72Z
+                M12 12h12v12H12Z M36 12h12v12H36Z M60 12h12v12H60Z M84 12h12v12H84Z
+                M0 24h12v12H0Z M24 24h12v12H24Z M48 24h12v12H48Z M72 24h12v12H72Z"/>
+        </Shape>
+    </Component>
+    <Component name="Masthead">
+        <Stack width="match_parent" height="196">
+            <Rule/>
+            <Shape width="190" height="154" margin="26 0 0 0">
+                <Circle x="104" y="77" radius="76" color="@color.red"/>
+                <Path color="@color.paper" d="M23 58H95v6H23Z M0 71H95v6H0Z M15 84H95v6H15Z M35 97H95v6H35Z"/>
+                <Circle x="135" y="36" radius="13" color="@color.ink"/>
+                <Path color="@color.ink" d="M44 62L78 33 124 48 143 72 176 49 145 87 136 87 117 68 92 89 129 94 133 106 100 149 113 110 67 103 60 93 100 53 79 45Z"/>
+                <Path color="@color.ink" d="M63 88L41 109 0 112 44 122 83 98Z"/>
+            </Shape>
+            <Text lineHeight="em" maxLines="1" inkAlign="center" autoSize="true" id="title" size="124" fontWeight="H" color="@color.ink" width="516" margin="103 0 0 200"/>
+            <Divider margin="193 0 0 0" thickness="3" color="@color.ink"/>
+        </Stack>
+    </Component>
+    <Component name="Score">
+        <Row padding="0 10 0 8">
+            <Text lineHeight="em" maxLines="1" id="row.rank" size="35" color="@ink" fontWeight="H" width="73" margin="9 9 0 0"/>
+            <Text lineHeight="em" maxLines="1" id="row.data.name" size="35" color="@ink" fontWeight="@bold" weight="1" margin="9 22 0 0"/>
+            <Text lineHeight="em" maxLines="1" autoSize="true" id="row.data.value" size="38" color="@ink" fontWeight="H" maxWidth="25%" align="right" y="7"/>
+        </Row>
+    </Component>
+    <Component name="Tick">
+        <Text lineHeight="em" maxLines="1" id="label" size="28" color="@color.muted" width="match_parent" align="@align" xFraction="@position"/>
+    </Component>
+    <View name="BoardView">
+        <Column background="@color.paper" padding="60 60 0 60">
+            <Stack height="266" width="match_parent">
+                <Masthead title="@title"/>
+                <Shape if="@expansion" height="42" margin="82 370 0 740">
+                    <Rect height="6" color="@color.ink"/>
+                    <Rect y="18" height="6" color="@color.red"/>
+                    <Rect y="36" height="6" color="@color.ink"/>
+                </Shape>
+                <Row height="134" margin="36 0 0 0">
+                    <Spacer weight="1"/>
+                    <Divider vertical="true" thickness="3" color="@color.ink"/>
+                    <Stack width="343" align="right">
+                        <Text lineHeight="em" maxLines="1" inkAlign="center" autoSize="true" id="model.target" format="%Y.%m.%d" size="51" fontWeight="H" color="@color.ink" width="322" align="right" y="32"/>
+                        <Text lineHeight="em" maxLines="1" inkAlign="center" autoSize="true" id="weekday" size="33" fontWeight="B" color="@color.ink" width="322" align="right" y="106"/>
+                    </Stack>
+                </Row>
+                <Row margin="210 0 0 0" gap="34">
+                    <Text lineHeight="em" maxLines="1" id="name" size="28" color="@color.muted" weight="1"/>
+                    <Stack margin="1 0 0 0"><Checkers/></Stack>
+                </Row>
+            </Stack>
+            <Group if="@model.stats">
+                <Rule/>
+                <Row equal="true" height="167">
+                    <Stack for="item in metrics">
+                        <Divider if="@item_index" vertical="true" thickness="2" height="103" margin="31 0 0 0" color="@color.rule"/>
+                        <Text lineHeight="em" maxLines="1" autoSize="true" id="item.value" width="match_parent" maxWidth="248" align="center" size="55" color="@color.ink" fontWeight="H" y="17"/>
+                        <Text lineHeight="em" maxLines="1" id="item.label" width="match_parent" align="center" size="30" color="@color.muted" fontWeight="B" y="97"/>
+                    </Stack>
+                </Row>
+                <Divider thickness="3" color="@color.ink"/>
+                <Row height="298" roundMode="floor">
+                    <Stack weight="2">
+                        <Group if="@champion">
+                            <Shape height="51" margin="29 0 0 0"><Path color="@color.red" d="M0 0H196L175 51H0Z"/></Shape>
+                            <Text lineHeight="em" maxLines="1" id="feature.label" size="33" fontWeight="H" color="@color.paper" margin="32 0 0 20"/>
+                            <Text lineHeight="em" maxLines="1" id="feature.name" size="64" fontWeight="H" color="@color.ink" margin="107 0 0 0"/>
+                            <Text lineHeight="em" maxLines="1" id="feature.detail" size="34" fontWeight="B" color="@color.muted" margin="210 0 0 0"/>
+                        </Group>
+                        <Group if="!@champion">
+                            <Text lineHeight="em" maxLines="1" id="feature.label" size="33" fontWeight="B" color="@color.muted" margin="34 0 0 0"/>
+                            <Text lineHeight="em" maxLines="1" id="feature.name" size="44" fontWeight="H" color="@color.ink" margin="98 0 0 0"/>
+                            <Text lineHeight="em" maxLines="1" id="feature.detail" size="34" color="@color.muted" margin="179 0 0 0"/>
+                        </Group>
+                    </Stack>
+                    <Divider vertical="true" color="@color.rule" thickness="2" height="244" margin="28 25 0 27"/>
+                    <Column weight="3" padding="28 0 0 0">
+                        <Text lineHeight="em" maxLines="1" size="36" color="@color.ink" fontWeight="H" height="72">分时提交量</Text>
+                        <Stack height="124">
+                            <Shape height="114">
+                                <Rect height="2" color="@color.rule"/>
+                                <Rect height="2" y="56" color="@color.rule"/>
+                                <Rect height="2" y="112" color="@color.ink"/>
+                            </Shape>
+                            <Bars id="hours" height="112" gap="6" minimum="4" colors="#191D20 #BD3026"/>
+                        </Stack>
+                        <Stack>
+                            <Tick label="00" align="left" position="0"/>
+                            <Tick label="06" align="center" position="0.25"/>
+                            <Tick label="12" align="center" position="0.5"/>
+                            <Tick label="18" align="center" position="0.75"/>
+                            <Tick label="24" align="right" position="1"/>
+                        </Stack>
+                    </Column>
+                </Row>
+                <Divider thickness="2" color="@color.rule"/>
+                <Row height="85" padding="18 0 0 0">
+                    <Text lineHeight="em" maxLines="1" id="feature.popular" size="34" fontWeight="H" width="336" color="@color.ink"/>
+                    <Text lineHeight="em" maxLines="1" id="popular" size="34" weight="1" color="@color.ink"/>
+                    <Text lineHeight="em" maxLines="1" id="users" size="34" fontWeight="B" width="240" align="right" color="@color.ink"/>
+                </Row>
+                <Row for="detail in details">
+                    <Text lineHeight="em" maxLines="1" id="detail.label" size="@dimen.detailSize" color="@color.red" fontWeight="B" width="@dimen.detailLabel"/>
+                    <Text id="detail.items" separator=" · " lineHeight="46" size="@dimen.detailSize" color="@color.ink" weight="1"/>
+                </Row>
+                <Spacer if="@details" height="20"/>
+                <Spacer height="7"/>
+            </Group>
+            <Row for="group in groups" margin="0 0 34 0">
+                <Group for="col in group">
+                    <Divider if="@col_index" vertical="true" thickness="2" margin="0 25 0 27" color="@color.rule"/>
+                    <Column weight="1">
+                        <Stack height="91">
+                            <Divider thickness="7" color="@color.ink"/>
+                            <Text lineHeight="em" maxLines="1" inkAlign="center" autoSize="true" id="col.title" if="@col.multi" size="36" fontWeight="H" color="@color.ink" y="47"/>
+                            <Text lineHeight="em" maxLines="1" inkAlign="center" autoSize="true" id="col.title" if="!@col.multi" size="42" fontWeight="H" color="@color.ink" y="47"/>
+                            <Divider thickness="3" margin="88 0 0 0" color="@color.ink"/>
+                        </Stack>
+                        <Text lineHeight="em" maxLines="1" if="!@col.rows" size="34" color="@color.muted" padding="9 0 0 0" height="66">暂无记录</Text>
+                        <Stack for="row in col.rows" height="66">
+                            <Text lineHeight="em" maxLines="1" if="@row.message" id="row.message" size="28" color="@color.muted" align="center" width="match_parent" y="13"/>
+                            <Group if="!@row.message">
+                                <Shape height="66">
+                                    <Rect fraction="@row.progress" if="@row.leader" color="#BD302619"/>
+                                    <Rect fraction="@row.progress" if="!@row.leader" color="#191D200E"/>
+                                    <Rect if="@row_index" height="1" color="@color.rule"/>
+                                </Shape>
+                                <Score if="@row.leader" row="@row" ink="@color.red" bold="H"/>
+                                <Score if="!@row.leader" row="@row" ink="@color.ink" bold="M"/>
+                            </Group>
+                        </Stack>
+                        <Spacer for="blank in col.blanks" height="66"/>
+                        <Text lineHeight="em" maxLines="1" if="@col.note" id="col.note" size="29" color="@color.muted" height="46" margin="6 0 0 0"/>
+                    </Column>
+                </Group>
+            </Row>
+            <Stack><Rule/><Footer data="@footer" ink="@color.ink" muted="@color.muted" accent="@color.accent" size="24" fontWeight="M" height="109"/></Stack>
+        </Column>
+    </View>
+    <View name="UserCardView">
+        <Column background="@color.paper" padding="60 60 0 60">
+            <Stack width="match_parent" height="268">
+                <Masthead title="选手名片"/>
+                <Divider vertical="true" thickness="3" color="@color.ink" height="134" margin="34 0 0 740"/>
+                <Text lineHeight="em" maxLines="1" width="match_parent" size="68" fontWeight="H" color="@color.ink" align="right" y="21">人物专刊</Text>
+                <Stack margin="125 0 0 984"><Checkers/></Stack>
+                <Text lineHeight="em" maxLines="1" size="36" fontWeight="H" color="@color.ink" margin="121 0 0 808">PEEPER</Text>
+                <Row margin="205 0 0 0">
+                    <Image id="icon" width="46" height="46" fit="cover" margin="1 16 0 0"/>
+                    <Text lineHeight="em" maxLines="1" id="source" size="35" color="@color.ink" fontWeight="B" weight="1"/>
+                    <Text lineHeight="em" maxLines="1" if="@platform" id="platform" size="35" color="@color.ink" fontWeight="B" width="330" align="right" margin="0 0 0 30"/>
+                </Row>
+            </Stack>
+            <Rule/>
+            <Row margin="40 0" verticalAlign="center" roundMode="floor" gap="52">
+                <Stack width="274" height="274" background="@color.ink">
+                    <Group if="@avatar">
+                        <Spacer width="266" height="266" background="@color.paper" margin="4"/>
+                        <Image id="avatar" width="250" height="250" fit="cover" margin="12"/>
+                    </Group>
+                    <Group if="!@avatar">
+                        <Shape height="274"><Circle x="137" y="130" radius="97" color="@color.red"/></Shape>
+                        <Text lineHeight="em" maxLines="1" id="initial" size="126" color="@color.paper" fontWeight="H" width="274" align="center" y="48"/>
+                    </Group>
+                    <Shape height="274">
+                        <Path color="@color.red" d="M0 211L63 274H0Z"/>
+                        <Path color="@color.paper" strokeWidth="5" d="M0 202L72 274"/>
+                    </Shape>
+                </Stack>
+                <Column weight="1">
+                    <Text lineHeight="em" maxLines="1" id="info.handle" size="80" fontWeight="H" color="@color.ink" height="109"/>
+                    <Text for="line in info.timeline" if="@line" id="line" size="34" color="@color.muted" lineHeight="49"/>
+                    <Stack if="@badges" height="106">
+                        <Divider thickness="2" color="@color.rule" margin="13 0 0 0"/>
+                        <Row gap="30">
+                            <Row if="@info.rating" width="370">
+                                <Text lineHeight="em" maxLines="1" size="31" color="@color.ink" fontWeight="B" width="122" margin="48 0 0 0">Rating</Text>
+                                <Text lineHeight="em" maxLines="1" autoSize="true" id="info.rating" size="57" fontWeight="H" color="@color.red" weight="1" y="28"/>
+                            </Row>
+                            <Row if="@info.rank" width="370">
+                                <Text lineHeight="em" maxLines="1" size="31" color="@color.ink" fontWeight="B" width="86" margin="48 0 0 0">排名</Text>
+                                <Text lineHeight="em" maxLines="1" autoSize="true" if="@info.rating" id="info.rank" size="57" fontWeight="H" color="@color.red" width="268" y="28"/>
+                                <Text lineHeight="em" maxLines="1" autoSize="true" if="!@info.rating" id="info.rank" size="57" fontWeight="H" color="@color.red" width="284" y="28"/>
+                            </Row>
+                        </Row>
+                    </Stack>
+                </Column>
+            </Row>
+            <Stack for="batch in card.metric_rows" height="160">
+                <Divider thickness="3" color="@color.ink"/>
+                <Row equal="true">
+                    <Stack for="item in batch">
+                        <Divider if="@item_index" vertical="true" thickness="2" height="100" color="@color.rule" margin="31 0 0 0"/>
+                        <Text lineHeight="em" maxLines="1" autoSize="true" id="item.value" size="54" color="@color.ink" fontWeight="H" width="match_parent" margin="16 10 0 10" align="center"/>
+                        <Text lineHeight="em" maxLines="1" id="item.label" size="30" color="@color.muted" fontWeight="B" width="match_parent" margin="93 10 0 10" align="center"/>
+                    </Stack>
+                </Row>
+            </Stack>
+            <Column for="part in card.blocks" margin="0 0 27 0">
+                <Stack height="96">
+                    <Divider thickness="5" color="@color.ink"/>
+                    <Shape height="55" margin="22 0 0 0"><Path color="@color.red" d="M0 0H101L77 55H0Z"/></Shape>
+                    <Text lineHeight="em" maxLines="1" autoSize="true" id="part.number" format="02d" size="37" color="@color.paper" fontWeight="H" width="68" align="center" x="4" y="24"/>
+                    <Text lineHeight="em" maxLines="1" id="part.title" size="40" color="@color.ink" fontWeight="H" margin="22 0 0 116"/>
+                </Stack>
+                <Text for="line in part.lines" if="@line" id="line" size="34" color="@color.ink" lineHeight="54"/>
+            </Column>
+            <Stack><Rule/><Footer data="@footer" ink="@color.ink" muted="@color.muted" accent="@color.accent" size="24" fontWeight="M" height="109"/></Stack>
+        </Column>
+    </View>
+</Views>

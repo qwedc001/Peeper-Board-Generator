@@ -4,12 +4,11 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
+from easy_pixie import Painter, Text, blocks
+from easy_pixie.lines import Line
+
 from peeper import render_daily
 from peeper.config import Config
-from peeper.views.canvas import Canvas
-from peeper.views.misc import sections
-from peeper.views.night.sections import RULE
-from peeper.views.press.sections import ROW as PRESS_ROW
 from test.preview import ROOT, long_board
 
 BAR_COLORS = {
@@ -23,33 +22,43 @@ class TestProgress(unittest.TestCase):
     def draw(self, theme, scores, separate):
         bars = []
         values = []
-        rect, number = Canvas.rect, Canvas.number
+        rect, measure = Painter.rectangle, Text.measure
 
-        def record_rect(c, x, y, w, h, color, radius=0):
+        def record_rect(c, bounds, color, radius=0):
+            x, _, w, h = bounds
             if theme == "night":
                 self.assertNotIn(color, {"#60432B", "#163C43", "#2C2930"})
-                self.assertNotEqual((h, color), (9, RULE), "Old segmented track")
+                self.assertNotEqual((h, color), (9, "#253950"), "Old segmented track")
             if color in BAR_COLORS[theme]:
                 if theme == "garden":
                     self.assertEqual(radius, min(w, h) / 2)
                 else:
                     self.assertEqual(radius, 0)
-                    self.assertEqual(h, PRESS_ROW if theme == "press" else 4)
-                bars.append((x, w))
-            rect(c, x, y, w, h, color, radius)
+                    self.assertEqual(h, 66 if theme == "press" else 4)
+                if w > 0:
+                    bars.append((c.x + x, w))
+            rect(c, bounds, color, radius)
 
-        def record_number(c, x, y, value, *args, **kwargs):
-            if str(value).isdigit():
-                values.append(str(value))
-            return number(c, x, y, value, *args, **kwargs)
+        def record_label(label, *args, **kwargs):
+            box = measure(label, *args, **kwargs)
+            if label.minimum and not label.options["ink_align"]:
+                paint = box.paint
+
+                def record_score(image, x, y):
+                    with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as drawn:
+                        paint(image, x, y)
+                    values.append(drawn.call_args.args[0].text)
+
+                box.paint = record_score
+            return box
 
         daily = long_board(len(scores))
         for row, score in zip(daily.rankings, scores, strict=True):
             row.accepted = str(score)
         cfg = Config(str(ROOT), {"board_name": "测试", "id": "progress"})
         with (
-            patch.object(Canvas, "rect", record_rect),
-            patch.object(Canvas, "number", record_number),
+            patch.object(Text, "measure", record_label),
+            patch.object(Painter, "rectangle", record_rect),
         ):
             render_daily(
                 daily,
@@ -80,13 +89,14 @@ class TestProgress(unittest.TestCase):
     def test_misc_gradient_bars_have_round_ends(self):
         cfg = Config(str(ROOT), {"board_name": "测试", "id": "progress"})
         with patch.object(
-            sections, "draw_gradient_rect", wraps=sections.draw_gradient_rect
+            blocks, "draw_gradient_rect", wraps=blocks.draw_gradient_rect
         ) as fill:
             render_daily(
                 long_board(30), cfg, target=date.today(), mode="rank", theme="misc"
             )
-        self.assertTrue(fill.called)
-        for call in fill.call_args_list:
+        bars = [call for call in fill.call_args_list if len(call.args) == 5]
+        self.assertTrue(bars)
+        for call in bars:
             _, loc, _, _, radius = call.args
             self.assertEqual(radius, min(loc.width, loc.height) / 2)
 

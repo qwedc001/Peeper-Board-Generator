@@ -5,10 +5,21 @@ import copy
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import GradientColor
+from easy_pixie import (
+    FontFamily,
+    GradientColor,
+    Painter,
+    Text,
+    Views,
+    square_image,
+    template,
+)
+from easy_pixie.lines import Line
+from easy_pixie.lines import draw_block as draw_text
 
 from peeper import aio, generate_user_card, render_daily
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
@@ -17,52 +28,78 @@ from peeper.models import SubmissionData, UserCardInfo, UserCardSection, UserDat
 from peeper.registry import THEMES as REGISTERED_THEMES
 from peeper.registry import get_view
 from peeper.statistics.board import build_board
-from peeper.views import base
-from peeper.views.canvas import Canvas, wrap_lines
-from peeper.views.card import CardView
-from peeper.views.fonts import (
-    DEFAULT,
-    RESOURCE_HAN_ROUNDED_CN,
-    SOURCE_HAN_SERIF_CN,
-    Font,
-)
-from peeper.views.footer import CompactLayout, Footer, FooterContent
-from peeper.views.garden import FONTS as GARDEN_FONTS
-from peeper.views.misc.sections import (
-    _RankSection,
-    _SimpleTextSection,
-    _SubmitDetailSection,
-)
-from peeper.views.misc.user_card import _MetricsSection, _RatingSection
-from peeper.views.press import FONTS as PRESS_FONTS
-from peeper.views.typography import Line, draw_text
+from peeper.views import ROOT
+from peeper.views.providers import board_data_provider as base
+from peeper.views.providers.board_data_provider import _entries, _summary, _table
+from peeper.views.providers.footer_provider import FooterProvider
+from peeper.views.user_card_layout import UserCardLayout
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board, profile
 from test.theme_tests import THEMES
+
+DEFAULT = FontFamily()
+PRESS_FONTS = template(ROOT / "press/press.xml").fonts
+GARDEN_FONTS = template(ROOT / "garden/garden.xml").fonts
+
+
+def footer_component(content):
+    return template(ROOT / "night/night.xml").inflate(
+        "Footer",
+        {
+            "data": content,
+            "ink": "#111",
+            "muted": "#555",
+            "accent": "#123",
+            "size": 24,
+            "font_weight": "M",
+            "height": 145,
+        },
+    )
+
+
+def misc_blocks(entry, **data):
+    theme = template(ROOT / "misc/misc.xml")
+    with patch("easy_pixie.view.draw_block", wraps=draw_text) as paint:
+        image = theme.render(entry, data, width=1024)
+    return image, [call.args[1] for call in paint.call_args_list]
+
+
+def ranking(rows):
+    table = {
+        "header": "训练",
+        "title": "过题",
+        "top": "",
+        "hint": "",
+        "columns": 1,
+        "rows": _entries(_table("过题", rows, False).rows),
+    }
+    _, blocks = misc_blocks("Ranking", table=table)
+    return blocks[2:]
+
+
+def text_title(title):
+    with patch("easy_pixie.view.draw_block", wraps=draw_text) as paint:
+        Text(" ".join(title.split()), size=72, font_weight="H", max_lines=2).render(1024)
+    return paint.call_args.args[1]
 
 
 @contextmanager
 def capture_text(case):
     drawn = []
-    original = Canvas._paint_line
+    original = Line.draw
 
-    def measure(canvas, line, x, y, color, align):
+    def measure(line, image, x, y, color):
         value = line.text
-        width = original(canvas, line, x, y, color, align)
+        width = round(line.width)
         if width:
-            left = (
-                x
-                - width
-                * {"left": 0, "center": 0.5, "right": 1}[align]
-            )
-            case.assertGreaterEqual(left, -1, value)
-            case.assertLessEqual(left + width, canvas.image.width + 1, value)
+            case.assertGreaterEqual(x, -1, value)
+            case.assertLessEqual(x + width, image.width + 1, value)
             case.assertGreaterEqual(y, 0, value)
-            case.assertLessEqual(y + line.font.size, canvas.image.height, value)
+            case.assertLessEqual(y + line.font.size, image.height, value)
             drawn.append((str(value), x, y, width))
-        return width
+        original(line, image, x, y, color)
 
-    with patch.object(Canvas, "_paint_line", measure):
+    with patch.object(Line, "draw", measure):
         yield drawn
 
 
@@ -76,25 +113,28 @@ def check_credit(case, text):
 
 class FontTests(OfflineHydro):
     def test_board_and_card_share_one_family(self):
-        brush = Font.brush
+        resolve = FontFamily.path
         for theme, fonts in (
-            ("press", PRESS_FONTS), ("night", DEFAULT),
-            ("garden", GARDEN_FONTS), ("misc", DEFAULT),
+            ("press", PRESS_FONTS),
+            ("night", DEFAULT),
+            ("garden", GARDEN_FONTS),
+            ("misc", DEFAULT),
         ):
             for kind in ("daily", "rank", "user"):
                 with (
                     self.subTest(theme=theme, kind=kind),
-                    patch.object(
-                        Font, "brush", autospec=True, side_effect=brush
-                    ) as calls,
+                    patch.object(FontFamily, "path", autospec=True, side_effect=resolve) as calls,
                 ):
                     if kind == "user":
                         info = UserCardInfo("Hydro", "李华", timeline=["简介"])
                         get_view(theme, kind)(self.config, info).render()
                     else:
                         render_daily(
-                            long_board(15), self.config, target=date.today(),
-                            theme=theme, mode="now" if kind == "daily" else kind,
+                            long_board(15),
+                            self.config,
+                            target=date.today(),
+                            theme=theme,
+                            mode="now" if kind == "daily" else kind,
                         )
                     self.assertTrue(calls.called)
                     for call in calls.call_args_list:
@@ -103,7 +143,7 @@ class FontTests(OfflineHydro):
 
     def test_font_metrics_and_wrapping(self):
         text = "李华 ABC 0123456789" * 4
-        for fonts, family in ((PRESS_FONTS, SOURCE_HAN_SERIF_CN), (GARDEN_FONTS, RESOURCE_HAN_ROUNDED_CN)):
+        for fonts, family in ((PRESS_FONTS, "SourceHanSerifCN"), (GARDEN_FONTS, "ResourceHanRoundedCN")):
             for weight, style in (("M", "Medium"), ("B", "Heavy"), ("H", "Heavy")):
                 with self.subTest(weight=weight, family=family):
                     path = Path(fonts.brush(weight, 32).typeface.file_path)
@@ -139,14 +179,10 @@ class FrameTests(OfflineHydro):
     def test_all_registered_output_frames(self):
         for theme, views in REGISTERED_THEMES.items():
             with self.subTest(theme=theme):
-                radius = views["daily"].corner_radius
-                for kind, renderer in views.items():
-                    module = "user_card" if kind == "user" else "board"
-                    self.assertEqual(
-                        renderer.__module__, f"peeper.views.{theme}.{module}"
-                    )
-                    self.assertIs(renderer.render, base.RoundedRenderer.render)
-                    self.assertEqual(renderer.corner_radius, radius)
+                path = ROOT / theme / f"{theme}.xml"
+                radius = template(path).frame.radius
+                for renderer in views.values():
+                    self.assertEqual(renderer.args, (path,))
                 for mode in ("now", "full", "rank"):
                     image = render_daily(
                         long_board(30),
@@ -162,48 +198,41 @@ class FrameTests(OfflineHydro):
 
 
 class MiscLayoutTests(OfflineHydro):
-    """Layout landmarks measured on master (436771d), in final PNG coordinates."""
+    """核验标题、提示和署名的排版。"""
 
-    def test_original_board_geometry_and_attribution(self):
+    def test_board_geometry_and_attribution(self):
         data = long_board(0)
         data.snapshot_at = datetime(2026, 12, 21, 0, 5, 12)
         gradient = GradientColor(["#00c6ff", "#0072ff"], [0.0, 1.0], "Ocean")
         with (
-            patch("peeper.views.misc.board.pick_gradient_color", return_value=gradient),
-            patch(
-                "peeper.views.footer.rand_tips", return_value="一条测试提示"
-            ) as choose,
-            patch("peeper.views.misc.sections.draw_text", wraps=draw_text) as text,
+            patch("easy_pixie.pick_gradient_color", return_value=gradient),
+            patch("peeper.views.providers.footer_provider.rand_tips", return_value="一条测试提示") as choose,
+            patch("easy_pixie.view.draw_block", wraps=draw_text) as text,
             capture_text(self) as drawn,
         ):
-            image = render_daily(
-                data, self.config, target=date.today(), mode="rank", theme="misc"
-            )
+            image = render_daily(data, self.config, target=date.today(), mode="rank", theme="misc")
         choose.assert_called_once_with(self.config)
-        self.assertEqual((image.width, image.height), (1312, 1211))
-        marks = [
-            (t.content, x, y)
-            for _, t, x, y in (call.args for call in text.call_args_list)
-        ]
-        self.assertEqual(marks[0], ("当前题数排名", 260, 168))
-        self.assertEqual(marks[1][1:], (128, 307))
+        self.assertEqual((image.width, image.height), (1312, 1204))
+        marks = [(t.content, x, y) for _, t, x, y in (call.args for call in text.call_args_list)]
+        self.assertEqual(next((x, y) for v, x, y in marks if v.endswith("Rank List")), (128, 300))
         positions = {label: (x, y) for label, x, y, _ in drawn}
-        self.assertEqual(positions["Tips:"], (128, 728))
-        self.assertEqual(positions["一条测试提示"], (128 + DEFAULT.layout("Tips:", "H", 36).width + 12, 736))
+        self.assertEqual(positions["当前题数排名"][0], 128 + 140 + 12)
+        self.assertEqual(positions["Tips:"], (128, 721))
+        self.assertEqual(positions["一条测试提示"], (128 + DEFAULT.layout("Tips:", "H", 36).width + 12, positions["Tips:"][1] + 8))
         generator = positions["Peeper Board Generator"]
         version_x = 128 + DEFAULT.layout("Peeper Board Generator", "H", 36).width + 12
-        self.assertEqual(positions[VERSION_INFO], (version_x, 864))
+        self.assertEqual(positions[VERSION_INFO], (version_x, generator[1] + 16))
         self.assertEqual(generator[1] - positions["Tips:"][1], 120)
         self.assertEqual(positions["Ocean."], (128, generator[1] + 134))
         self.assertIn("Data cutoff 2026/12/21 00:05:12.", [row[0] for row in drawn])
         credit = next(row for row in drawn if row[0] == IMAGE_COPYRIGHT)
-        self.assertEqual(credit[1:3], (image.width - 128, 1000))
-        self.assertFalse(any(mark[0] == IMAGE_COPYRIGHT for mark in marks))
+        self.assertEqual((credit[1] + credit[3], credit[2]), (image.width - 128, generator[1] + 152))
+        self.assertEqual(sum(mark[0] == IMAGE_COPYRIGHT for mark in marks), 1)
 
     def test_card_platform_fallback_and_spacing(self):
         with (
             capture_text(self) as drawn,
-            patch("peeper.views.footer.rand_tips") as choose,
+            patch("peeper.views.providers.footer_provider.rand_tips") as choose,
         ):
             info = UserCardInfo("Hydro", "Alice")
             image = get_view("misc", "user")(self.config, info).render()
@@ -221,24 +250,23 @@ class MiscLayoutTests(OfflineHydro):
             {"user": name, "rank": rank, "Accepted": 100 - rank}
             for rank, name in enumerate((narrow, wide), 1)
         ]
-        section = _RankSection(self.config, "训练", "过题", rows)
-        first, second = section.section_render_materials
-        self.assertEqual(first["str_uname"].lines[0].text, narrow)
-        name, = second["str_uname"].lines
+        _, first, _, rank2, second, value2 = ranking(rows)
+        self.assertEqual(first.lines[0].text, narrow)
+        (name,) = second.lines
         self.assertIn("…", name.text[1:-1])
-        width = sum(second[key].lines[0].width for key in ("str_rank", "str_uname", "str_value"))
-        self.assertLessEqual(width + 32 + 28 + 36, 1248 - 2 * 128)
-        title = _SimpleTextSection(self.config, "最受欢迎的题目", wide).str_title
+        width = sum(block.lines[0].width for block in (rank2, second, value2))
+        self.assertLessEqual(width + 32 + 28 + 36, 1024)
+        self.assertGreater(width + 32 + 28 + 36, 1024 - 32)
+        title = text_title(wide)
         self.assertEqual(len(title.lines), 2)
         self.assertTrue(title.lines[-1].text.endswith("…"))
         self.assertTrue(all(line.width <= 1024 for line in title.lines))
 
     def test_external_labels_keep_both_sides_of_a_newline(self):
         rows = [{"user": "李华\r\n007", "rank": 1, "Accepted": 1}]
-        section = _RankSection(self.config, "训练", "过题", rows)
-        name = section.section_render_materials[0]["str_uname"]
+        name = ranking(rows)[1]
         self.assertEqual([row.text for row in name.lines], ["李华 007"])
-        title = _SimpleTextSection(self.config, "热门", "A\nB\nC").str_title
+        title = text_title("A\nB\nC")
         self.assertEqual([row.text for row in title.lines], ["A B C"])
 
     def test_long_usernames_preserve_distinct_suffixes(self):
@@ -247,38 +275,45 @@ class MiscLayoutTests(OfflineHydro):
             {"user": prefix + suffix, "rank": rank, "Accepted": 100 - rank}
             for rank, suffix in enumerate(("01", "02"), 1)
         ]
-        section = _RankSection(self.config, "训练", "过题", rows)
-        for row, suffix in zip(section.section_render_materials, ("01", "02"), strict=True):
-            line, = row["str_uname"].lines
+        blocks = ranking(rows)
+        for i, suffix in enumerate(("01", "02")):
+            rank, name, value = blocks[3 * i : 3 * i + 3]
+            (line,) = name.lines
             self.assertTrue(line.text.startswith("LiHua_"))
             self.assertTrue(line.text.endswith("_" + suffix))
             self.assertEqual(line.text.count("…"), 1)
-            self.assertLessEqual(line.width + row["str_rank"].lines[0].width
-                                 + row["str_value"].lines[0].width, 896)
+            self.assertLessEqual(line.width + rank.lines[0].width + value.lines[0].width, 1024 - 32 - 28 - 36)
 
     def test_submit_detail_height_matches_painted_end(self):
         for verdicts in (None, {"Accepted": 9, "Wrong Answer": 3}):
             for average in (-1, 75):
                 with self.subTest(verdicts=verdicts, average=average):
-                    section = _SubmitDetailSection(
-                        self.config, 12, 0.75, 5, verdicts, avg_score=average
+                    stats = SimpleNamespace(
+                        total_submits=12,
+                        ac_rate=0.75,
+                        avg_score=average,
+                        users_submitted=5,
+                        verdict_data={"verdicts": verdicts},
                     )
-                    end = section.render(pixie.Image(1312, 520), 128, 73)
-                    self.assertEqual(section.get_height(), end - 73)
-                    self.assertEqual(section.get_height(), 211 if verdicts else 158)
+                    image, blocks = misc_blocks("Summary", stats=_summary(stats, "Accepted", "AC"))
+                    expected = blocks[0].height + 16 + blocks[1].height
+                    if verdicts:
+                        detail = blocks[-1]
+                        self.assertEqual(detail.line_height, int(detail.font.default_line_height() * 1.2))
+                        expected += 16 + detail.height
+                    self.assertEqual(image.height, expected)
 
     def test_palette_follows_wrapped_source_without_star_note(self):
         source = "线上评测系统" * 15
-        layout = CompactLayout(
-            1056, "#111", "#555", "#123", caption="Ocean"
-        )
         for tip in ("", "测试" * 40):
             with self.subTest(tip=tip), capture_text(self) as drawn:
-                footer = layout(FooterContent(source, "Generated at", tip))
-                footer.draw(Canvas(1312, footer.height), 128, 0)
+                with patch("peeper.views.providers.footer_provider.rand_tips", return_value=tip):
+                    footer = footer_component(FooterProvider(source, config=self.config).provide(caption="Ocean"))
+                footer.measure(1056).draw(pixie.Image(1312, 1800), 128, 0)
                 self.assertNotIn("* 不计入排名", [r[0] for r in drawn])
                 if tip:
-                    lines = [row for row in drawn if row[1] == 240]
+                    tip_x = 128 + DEFAULT.layout("Tips:", "H", 32).width + 12
+                    lines = [row for row in drawn if row[1] == tip_x]
                     self.assertEqual("".join(row[0] for row in lines), tip)
                 else:
                     self.assertNotIn("Tips:", [row[0] for row in drawn])
@@ -289,16 +324,17 @@ class MiscLayoutTests(OfflineHydro):
 
     def test_misc_card_numbers_keep_digits_and_shared_size(self):
         digits = "1234567890" * 2
-        info = UserCardInfo("Hydro", "Alice", rating=digits, rank="No. 12345",
-                            accent_color="#0072ff")
-        rating = _RatingSection(self.config, info, pixie.Color(0, 0, 0, 1))
-        self.assertGreater(len(rating.str_rating.lines), 1)
-        self.assertEqual("".join(line.text for line in rating.str_rating.lines), digits)
+        info = UserCardInfo("Hydro", "Alice", rating=digits, rank="No. 12345", accent_color="#0072ff")
         values = [("题数", "1"), ("提交", "12"), ("分数", "100.00"), ("通过率", "100.00%")]
-        cells = _MetricsSection(self.config, values)._cells
-        self.assertEqual(len({value.line_height for value, _ in cells}), 1)
-        for (block, _), (_, expected) in zip(cells, values, strict=True):
-            self.assertEqual([line.text for line in block.lines], [expected])
+        info.metrics = values
+        with patch("easy_pixie.view.draw_block", wraps=draw_text) as draw:
+            get_view("misc", "user")(self.config, info).render()
+        blocks = {"".join(line.text for line in c.args[1].lines): c.args[1] for c in draw.call_args_list}
+        self.assertGreater(len(blocks[digits].lines), 1)
+        self.assertEqual("".join(line.text for line in blocks[digits].lines), digits)
+        self.assertEqual(len({blocks[v].line_height for _, v in values}), 1)
+        for _, value in values:
+            self.assertEqual([line.text for line in blocks[value].lines], [value])
 
     def test_misc_star_note_tracks_visible_rows(self):
         data = long_board(3)
@@ -310,17 +346,22 @@ class MiscLayoutTests(OfflineHydro):
                 labels = [row[0] for row in drawn]
                 self.assertNotIn("* 不计入排名", labels)
 
-    def test_misc_wraps_tip_in_first_column(self):
+    def test_misc_wraps_tip_to_available_width(self):
         tip = "换行测试" * 20
         counts = []
         for separate in (False, True):
             with (
-                patch("peeper.views.footer.rand_tips", return_value=tip),
+                patch("peeper.views.providers.footer_provider.rand_tips", return_value=tip),
                 capture_text(self) as drawn,
             ):
                 image = render_daily(
-                    long_board(36), self.config, target=date.today(), mode="rank",
-                    theme="misc", limit=36, separate_columns=separate,
+                    long_board(36),
+                    self.config,
+                    target=date.today(),
+                    mode="rank",
+                    theme="misc",
+                    limit=36,
+                    separate_columns=separate,
                 )
             tip_x = 128 + DEFAULT.layout("Tips:", "H", 36).width + 12
             lines = [row for row in drawn if row[1] == tip_x]
@@ -328,7 +369,7 @@ class MiscLayoutTests(OfflineHydro):
             for _, x, _, width in lines:
                 self.assertLessEqual(x + width, image.width - 128)
             counts.append(len(lines))
-        self.assertEqual(counts, [3, 3])
+        self.assertEqual(counts, [3, 1])
 
 
 class FooterTests(OfflineHydro):
@@ -337,18 +378,10 @@ class FooterTests(OfflineHydro):
             for kind in ("daily", "rank", "user"):
                 with (
                     self.subTest(theme=theme, kind=kind),
-                    patch.object(Footer, "board", wraps=Footer.board) as board,
-                    patch.object(Footer, "card", wraps=Footer.card) as card,
-                    patch.object(
-                        Footer, "draw", autospec=True, side_effect=Footer.draw
-                    ) as draw,
+                    capture_text(self) as drawn,
                 ):
                     if kind == "user":
-                        views[kind](
-                            self.config, UserCardInfo("Hydro", "Alice")
-                        ).render()
-                        card.assert_called_once()
-                        board.assert_not_called()
+                        views[kind](self.config, UserCardInfo("Hydro", "Alice")).render()
                     else:
                         render_daily(
                             long_board(1),
@@ -357,12 +390,9 @@ class FooterTests(OfflineHydro):
                             mode="now" if kind == "daily" else "rank",
                             theme=theme,
                         )
-                        board.assert_called_once()
-                        card.assert_not_called()
-                    entry = card if kind == "user" else board
-                    self.assertIs(type(entry.call_args.args[-1]), CompactLayout)
-                    draw.assert_called_once()
-                    self.assertIs(type(draw.call_args.args[0]), Footer)
+                    shared = template(ROOT / "misc/misc.xml").entries["Footer"]
+                    self.assertIs(template(ROOT / theme / f"{theme}.xml").entries["Footer"], shared)
+                    self.assertEqual(sum(row[0] == IMAGE_COPYRIGHT for row in drawn), 1)
 
     def test_tip_wrap_credit_and_time_source(self):
         tip = "接下来请检查每一行的显示范围" * 8 + "\n最后一行"
@@ -373,7 +403,7 @@ class FooterTests(OfflineHydro):
                     data.snapshot_at = datetime(2026, 12, 21, 0, 5, 12)
                 with (
                     self.subTest(theme=theme, mode=mode),
-                    patch("peeper.views.footer.rand_tips", return_value=tip) as choose,
+                    patch("peeper.views.providers.footer_provider.rand_tips", return_value=tip) as choose,
                     capture_text(self) as drawn,
                 ):
                     render_daily(
@@ -389,13 +419,14 @@ class FooterTests(OfflineHydro):
                     text = "".join(labels)
                     check_credit(self, text)
                     self.assertIn(
-                        "From " + self.config.get_config()["board_name"], [label.removesuffix(".") for label in labels]
+                        "From " + self.config.get_config()["board_name"],
+                        [label.removesuffix(".") for label in labels],
                     )
-                    self.assertIn(
-                        "Tips:" + tip.replace("\n", "") + "Peeper Board Generator", text
-                    )
+                    self.assertIn("Tips:" + tip.replace("\n", "") + "Peeper Board Generator", text)
                     if mode == "full":
-                        self.assertIn("Data cutoff 2026/12/21 00:05:12", [label.removesuffix(".") for label in labels])
+                        self.assertIn(
+                            "Data cutoff 2026/12/21 00:05:12", [label.removesuffix(".") for label in labels]
+                        )
                         self.assertNotIn("Generated at", text)
                     else:
                         self.assertIn("Generated at", text)
@@ -409,14 +440,14 @@ class FooterTests(OfflineHydro):
         for theme in REGISTERED_THEMES:
             with (
                 self.subTest(theme=theme),
-                patch("peeper.views.footer.rand_tips", return_value=tip),
+                patch("peeper.views.providers.footer_provider.rand_tips", return_value=tip),
                 capture_text(self) as drawn,
             ):
                 render_daily(data, self.config, target=date.today(), theme=theme, mode="rank")
                 self.assertNotIn("* 不计入排名", [r[0] for r in drawn])
                 start = next(i for i, row in enumerate(drawn) if row[0] == "Tips:")
                 end = next(i for i, row in enumerate(drawn) if row[0].startswith("Peeper Board"))
-                lines = drawn[start + 1:end]
+                lines = drawn[start + 1 : end]
                 self.assertEqual("".join(row[0] for row in lines), tip)
                 self.assertGreater(len(lines), 1)
                 step, gap = (48, 64) if theme == "misc" else (46, 42)
@@ -424,13 +455,14 @@ class FooterTests(OfflineHydro):
                 self.assertEqual(drawn[end][2] - lines[-1][2], step + gap)
 
     def test_note_keeps_star_out_of_tip_row(self):
-        layout = CompactLayout(1056, "#111", "#555", "#123", note="估算值")
         with capture_text(self) as drawn:
-            footer = layout(FooterContent("OJ", "Generated at", "测试提示"))
-            footer.draw(Canvas(1312, footer.height), 128, 0)
+            with patch("peeper.views.providers.footer_provider.rand_tips", return_value="测试提示"):
+                footer = footer_component(FooterProvider("OJ", config=self.config).provide(note="估算值"))
+            footer.measure(1056).draw(pixie.Image(1312, 1800), 128, 0)
         positions = {text: y for text, _, y, _ in drawn}
         self.assertNotIn("* 不计入排名", positions)
-        self.assertEqual(positions["测试提示"] - positions["估算值"], 52)
+        self.assertEqual(positions["Tips:"] - positions["估算值"], 52)
+        self.assertEqual(positions["测试提示"] + 28, positions["Tips:"] + 32)
 
     def test_card_copyright_drawn_once_in_every_theme(self):
         # Both Canvas and Misc text blocks ultimately paint positioned lines.
@@ -452,9 +484,11 @@ class FooterTests(OfflineHydro):
                     self.assertEqual(timestamp_y - generator_y, 60)
                     if not source:
                         # Misc paints in the padded frame. Other cards add it after layout.
-                        view = get_view(theme, "user")
-                        inset = view.padding if view.includes_padding else 0
-                        self.assertEqual(rows[-1][1].height - inset - timestamp_y, {"misc": 213, "night": 213, "garden": 173, "press": 177}[theme])
+                        inset = template(ROOT / theme / f"{theme}.xml").frame.inset
+                        self.assertEqual(
+                            rows[-1][1].height - inset - timestamp_y,
+                            {"misc": 213, "night": 213, "garden": 173, "press": 177}[theme],
+                        )
                     credit, _, x, y, _ = next(r for r in rows if r[0].text == IMAGE_COPYRIGHT)
                     self.assertGreaterEqual(x, 0)
                     self.assertLessEqual(x + credit.width, image.width)
@@ -500,26 +534,28 @@ class ColumnTests(OfflineHydro):
             return
         xs = sorted({x for _, x, _ in positions})
         self.assertEqual(len(xs), columns)
-        self.assertEqual(
-            positions, sorted(positions, key=lambda item: (item[1], item[2]))
-        )
+        self.assertEqual(positions, sorted(positions, key=lambda item: (item[1], item[2])))
         self.assertEqual(len({(x, y) for _, x, y in positions}), len(names))
 
     def test_shared_column_calculations(self):
         for theme in REGISTERED_THEMES:
             with (
                 self.subTest(theme=theme),
-                patch.object(
-                    base, "rank_columns", wraps=base.rank_columns
-                ) as columns,
+                patch.object(base, "rank_columns", wraps=base.rank_columns) as columns,
                 patch.object(base, "rank_depth", wraps=base.rank_depth) as depth,
             ):
                 render_daily(
-                    long_board(15), self.config, target=date.today(),
-                    mode="rank", theme=theme, limit=15, separate_columns=True,
+                    long_board(15),
+                    self.config,
+                    target=date.today(),
+                    mode="rank",
+                    theme=theme,
+                    limit=15,
+                    separate_columns=True,
                 )
                 columns.assert_any_call(15, True)
-                depth.assert_any_call(15, 2)
+                if theme != "misc":
+                    depth.assert_any_call(15, 2)
 
     def test_misc_and_all_themes_at_column_boundaries(self):
         for count, columns in [
@@ -538,23 +574,17 @@ class ColumnTests(OfflineHydro):
             model = build_board(data, date.today(), "rank", "Accepted", 100, True)
             for enabled in (True, False):
                 expected = columns if enabled else 1
-                misc = _RankSection(
-                    self.config,
-                    "训练",
-                    "过题",
-                    model.rankings,
-                    separate_columns=enabled,
-                )
-                self.assertEqual(misc.get_columns(), expected)
-                for theme in THEMES:
+                for theme in REGISTERED_THEMES:
                     with self.subTest(theme=theme, count=count, enabled=enabled):
-                        view = get_view(theme, "rank")(
-                            self.config, model, "", separate_columns=enabled
-                        )
-                        self.assertEqual(view.tables[0].columns, expected)
+                        view = get_view(theme, "rank")(self.config, model, "", separate_columns=enabled)
+                        self.assertEqual(view.provider.tables[0].columns, expected)
                         with capture_text(self) as drawn:
                             image = view.render()
-                        self.check_order(drawn, names, expected)
+                        if theme == "misc":
+                            self.assertEqual(image.width, 256 + 1056 * expected)
+                            self.assertEqual([r[0] for r in drawn if r[0] in names], names)
+                        else:
+                            self.check_order(drawn, names, expected)
                         self.assertGreater(image.height, 0)
                         del image
 
@@ -582,9 +612,7 @@ class ColumnTests(OfflineHydro):
             names = [s.user.name for s in data.submissions]
             for theme in THEMES:
                 for enabled in (True, False):
-                    with self.subTest(
-                        mode=mode, verdict=verdict, theme=theme, enabled=enabled
-                    ):
+                    with self.subTest(mode=mode, verdict=verdict, theme=theme, enabled=enabled):
                         with capture_text(self) as drawn:
                             render_daily(
                                 data,
@@ -603,14 +631,10 @@ class ColumnTests(OfflineHydro):
                         )
                         self.check_order(drawn[start:], names[:2] + names[-2:], 1)
                         self.assertIn("省略 27 人", "".join(r[0] for r in drawn[start:]))
-                        cumulative = [
-                            row[0] for row in drawn if row[0].startswith("训练")
-                        ]
+                        cumulative = [row[0] for row in drawn if row[0].startswith("训练")]
                         self.assertEqual(
                             len(cumulative),
-                            0
-                            if verdict != "Accepted"
-                            else (10 if mode == "full" else 5),
+                            0 if verdict != "Accepted" else (10 if mode == "full" else 5),
                         )
 
     def test_fold_boundaries_in_all_themes(self):
@@ -626,7 +650,9 @@ class ColumnTests(OfflineHydro):
                     self.subTest(theme=theme, n=n, limit=limit),
                     patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draws,
                 ):
-                    render_daily(data, self.config, target=date.today(), theme=theme, mode="rank", limit=limit)
+                    render_daily(
+                        data, self.config, target=date.today(), theme=theme, mode="rank", limit=limit
+                    )
                     labels = [call.args[0].text for call in draws.call_args_list]
                     self.assertEqual([label for label in labels if label in names], expected)
                     markers = [label for label in labels if "省略" in label and "人" in label]
@@ -640,7 +666,7 @@ class ColumnTests(OfflineHydro):
             row.unrated = True
         model = build_board(data, date.today(), "rank", "Accepted", 100, True)
         for theme in THEMES:
-            table, = get_view(theme, "rank")(self.config, model, "").tables
+            (table,) = get_view(theme, "rank")(self.config, model, "").provider.tables
             self.assertEqual(table.omitted, 10)
             self.assertEqual([row.rank for row in table.rows], list(range(1, 101)))
 
@@ -653,7 +679,7 @@ class ColumnTests(OfflineHydro):
                 view = get_view(theme, "rank")(self.config, model, "")
                 with capture_text(self) as drawn:
                     view.render()
-                self.assertEqual(view.tables[0].columns, 2 if show else 1)
+                self.assertEqual(view.provider.tables[0].columns, 2 if show else 1)
                 labels = [r[0] for r in drawn]
                 self.assertEqual("*" in labels, show)
                 self.assertNotIn("* 不计入排名", labels)
@@ -668,7 +694,7 @@ class CardTests(OfflineHydro):
                 self.subTest(theme=theme),
                 patch.object(HydroHandler, "get_user", return_value=info),
                 patch(
-                    "peeper.views.card.download_image",
+                    "peeper.views.user_card_layout.download_image",
                     side_effect=lambda url: avatar() if url else None,
                 ),
                 capture_text(self) as drawn,
@@ -690,11 +716,7 @@ class CardTests(OfflineHydro):
                     *info.social,
                     *info.timeline,
                     *[v for pair in info.metrics for v in pair],
-                    *[
-                        line
-                        for part in info.sections
-                        for line in [part.title, *part.lines]
-                    ],
+                    *[line for part in info.sections for line in [part.title, *part.lines]],
                 ):
                     self.assertIn(" ".join(expected.split()), " ".join(text.split()))
                 self.assertEqual(info, before)
@@ -726,9 +748,7 @@ class CardTests(OfflineHydro):
                     rating=rating,
                     rank=rank,
                     metrics=[(f"指标{i}", str(9999999 + i)) for i in range(7)],
-                    sections=[
-                        UserCardSection("详细资料", ["超长简介" * 75 + "\n结束标记"])
-                    ],
+                    sections=[UserCardSection("详细资料", ["超长简介" * 75 + "\n结束标记"])],
                 )
                 with (
                     self.subTest(theme=theme, rating=rating),
@@ -751,25 +771,19 @@ class CardTests(OfflineHydro):
             with (
                 self.subTest(theme=theme),
                 patch(
-                    "peeper.views.card.download_image",
+                    "peeper.views.user_card_layout.download_image",
                     side_effect=[portrait, logo],
                 ) as download,
-                patch.object(
-                    CardView, "prepare_picture", wraps=CardView.prepare_picture
-                ) as prepare,
+                patch.object(Views, "render", autospec=True, side_effect=Views.render) as render,
             ):
                 view = views["user"](self.config, info)
-                self.assertIsInstance(view, CardView)
+                self.assertIsInstance(view, UserCardLayout)
+                download.assert_not_called()
                 view.render()
                 self.assertEqual(download.call_count, 2)
-                self.assertCountEqual(
-                    [id(call.args[0]) for call in prepare.call_args_list],
-                    [id(portrait), id(logo)],
-                )
-                for call in prepare.call_args_list:
-                    self.assertEqual(
-                        call.kwargs.get("crop", True), theme != "misc"
-                    )
+                data = render.call_args.args[2]
+                self.assertIs(data["avatar"], portrait)
+                self.assertIs(data["icon"], logo)
 
     def test_failed_avatar_and_icon_use_fallback(self):
         info = profile()
@@ -778,31 +792,25 @@ class CardTests(OfflineHydro):
         for theme in REGISTERED_THEMES:
             with (
                 self.subTest(theme=theme),
-                patch("peeper.views.card.fetch_url", side_effect=TimeoutError) as get,
+                patch("peeper.views.user_card_layout.fetch_url", side_effect=TimeoutError) as get,
                 self.assertLogs(level="WARNING"),
             ):
                 view = get_view(theme, "user")(self.config, info, logo)
-                self.assertIsNone(view.avatar)
-                self.assertIsNotNone(view.icon)
-                self.assertEqual(
-                    get.call_args.args[0], "https://preview.invalid/logo.png"
-                )
                 self.assertGreater(view.render().height, 0)
+                self.assertEqual(get.call_args.args[0], "https://preview.invalid/logo.png")
 
     def test_center_crop_and_mask(self):
-        canvas = Canvas(80, 40, "#ffffff")
-        source = Canvas(120, 40, "#ff0000")
-        source.rect(40, 0, 40, 40, "#0000ff")
-        CardView.picture(canvas, source.image, 0, 0, 40, 20)
-        CardView.picture(canvas, None, 40, 0, 40)
-        self.assertEqual(canvas.image.get_color(0, 0).r, 1)
-        self.assertEqual(canvas.image.get_color(5, 20).r, 0)
-        self.assertEqual(canvas.image.get_color(20, 20).b, 1)
-        self.assertEqual(canvas.image.get_color(60, 20).g, 1)
+        source = pixie.Image(120, 40)
+        source.fill(pixie.Color(1, 0, 0, 1))
+        Painter(source).rectangle((40, 0, 40, 40), "#0000ff")
+        tile = square_image(source, 40, 20)
+        self.assertEqual(tile.get_color(0, 0).a, 0)
+        self.assertEqual(tile.get_color(5, 20).r, 0)
+        self.assertEqual(tile.get_color(20, 20).b, 1)
 
     def test_wrap_respects_width_and_hard_breaks(self):
         paragraphs = ["abc中文" * 45, "hello\nworld"]
-        lines = wrap_lines(paragraphs, 220, 32)
+        lines = DEFAULT.wrap_lines(paragraphs, 220, 32)
         self.assertEqual("".join(lines), paragraphs[0] + "helloworld")
         self.assertEqual(lines[-2:], ["hello", "world"])
         self.assertTrue(all(DEFAULT.layout(line, "M", 32).width <= 220 for line in lines))

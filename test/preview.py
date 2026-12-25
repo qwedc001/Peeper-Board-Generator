@@ -7,7 +7,7 @@ from random import Random
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import hex_to_color
+from easy_pixie import Painter, hex_to_color
 
 from peeper import render_daily
 from peeper.config import Config
@@ -20,7 +20,6 @@ from peeper.models import (
     UserData,
 )
 from peeper.registry import THEMES, get_view
-from peeper.views.canvas import Canvas
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -116,7 +115,8 @@ def long_board(count: int) -> DailyJson:
 
 def avatar() -> pixie.Image:
     """Original geometric fox made from the same portable vector primitives as the themes."""
-    c = Canvas(320, 320, "#B5DBDB")
+    c = Painter(pixie.Image(320,320))
+    c.image.fill(pixie.parse_color("#B5DBDB"))
     c.circle(150, 154, 122, "#FFE4A4")
     c.polygon([(47, 51), (125, 108), (195, 108), (273, 51), (264, 198), (160, 275), (56, 198)], "#ED6D3E")
     for side in (-1, 1):
@@ -133,7 +133,7 @@ def avatar() -> pixie.Image:
         )
         c.circle(160 + side * 41, 170, 10, "#33252C")
         c.circle(157 + side * 41, 166, 3, "#FFFFFF")
-    c.rect(141, 223, 38, 23, "#33252C", 11)
+    c.rectangle((141, 223, 38, 23), "#33252C", 11)
     return c.image
 
 
@@ -156,6 +156,7 @@ def profile() -> UserCardInfo:
                     "最短路径 · Wrong Answer · 0 分 · 20:23",
                     "风的方向 · Accepted · 100 分 · 19:08",
                 ],
+                verdicts=["Accepted", "Wrong Answer", "Accepted"],
             ),
             UserCardSection("用户描述", ["最近在练习图论和动态规划。", "周末一起打场比赛吧！"]),
         ],
@@ -164,9 +165,9 @@ def profile() -> UserCardInfo:
 
 def card_previews(theme, cfg, folder):
     renderer = get_view(theme, "user")
-    notice = UserCardInfo("Hydro", "用户不存在", timeline=["未找到用户 nova"], data_source="星河 OJ")
+    notice = UserCardInfo("Hydro", "用户不存在", missing=True, timeline=["未找到用户 nova"], data_source="星河 OJ")
     for name, info in [("user", profile()), ("notice", notice)]:
-        with patch("peeper.views.card.download_image", side_effect=lambda url: avatar() if url else None):
+        with patch("peeper.views.user_card_layout.download_image", side_effect=lambda url: avatar() if url else None):
             image = renderer(cfg, info, str(ROOT / "data/logo.png")).render()
         image.write_file(str(folder / f"{theme}-{name}.png"))
         if name == "user":

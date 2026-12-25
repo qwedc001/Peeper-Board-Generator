@@ -26,6 +26,7 @@ class UserData:
 class UserCardSection:
     title: str
     lines: list[str]
+    verdicts: list[str] | None = None
 
 
 @dataclass
@@ -42,3 +43,5 @@ class UserCardInfo:
     timeline: list[str] = field(default_factory=list)
     metrics: list[tuple[str, str]] = field(default_factory=list)
     sections: list[UserCardSection] = field(default_factory=list)
+    accepted_metrics: set[str] | None = None
+    missing: bool = False

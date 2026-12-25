@@ -1,0 +1,37 @@
+<Column width="match_parent">
+    <Spacer if="!@data.detailed" height="32"/>
+    <Text lineHeight="em" maxLines="1" if="@data.note" id="data.note" height="52" size="27" color="@muted"/>
+    <Group if="@data.tip">
+        <Row if="@data.detailed" verticalAlign="baseline" width="match_parent" gap="12" margin="0 0 64 0">
+            <Text lineHeight="em" maxLines="1" size="36" fontWeight="H" color="@accent">Tips:</Text>
+            <Text id="data.tip" weight="1" size="28" color="@ink"
+                   lineHeight="48"/>
+        </Row>
+        <Row if="!@data.detailed" verticalAlign="baseline" width="match_parent" gap="12" margin="0 0 42 0">
+            <Text lineHeight="em" maxLines="1" size="32" fontWeight="H" color="@accent">Tips:</Text>
+            <Text id="data.tip" weight="1" size="28" color="@ink" lineHeight="46"/>
+        </Row>
+    </Group>
+    <Row if="@data.detailed" height="66" gap="12" verticalAlign="baseline">
+        <Text lineHeight="em" maxLines="1" id="data.generator" size="36" fontWeight="H" color="@ink"/>
+        <Text lineHeight="em" maxLines="1" id="data.version" size="20" fontWeight="B" color="@ink"/>
+    </Row>
+    <Text lineHeight="em" maxLines="1" if="!@data.detailed" id="data.generator" height="60" size="32" fontWeight="B" color="@ink"/>
+    <Row width="match_parent" verticalAlign="bottom" gap="24">
+        <Column weight="1">
+            <Text lineHeight="em" maxLines="1" id="data.time" height="34" size="@size" fontWeight="@font_weight" color="@muted"/>
+            <Text if="@data.source" id="data.source" width="match_parent" lineHeight="34"
+                   size="@size" fontWeight="@font_weight" color="@muted"/>
+            <Text lineHeight="em" maxLines="1" if="@data.caption" id="data.caption" width="match_parent" height="34" size="20"
+                   fontWeight="@font_weight" color="@muted"/>
+        </Column>
+        <Text lineHeight="em" maxLines="1" if="@data.detailed" id="data.copyright" align="right"
+               size="16" fontWeight="H" color="#00000048"/>
+        <Text lineHeight="em" maxLines="1" if="!@data.detailed" id="data.copyright" height="34" align="right"
+               size="20" fontWeight="B" color="@muted"/>
+    </Row>
+    <Spacer height="@height"/>
+    <Group if="@data.detailed">
+        <Spacer if="!@data.tip" height="8"/>
+    </Group>
+</Column>

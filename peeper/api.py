@@ -2,7 +2,6 @@
 
 from datetime import date, timedelta
 from pathlib import Path
-from threading import RLock
 
 import pixie
 
@@ -12,8 +11,8 @@ from .models import DailyJson, UserCardInfo
 from .models.verdict import ALIAS_MAP
 from .registry import get_handler, get_view
 from .statistics.board import build_board
-
-_render_lock = RLock()
+from .views import RENDER_LOCK
+from .views.user_card_layout import UserCardLayout
 
 
 def _validate_target(target: date) -> None:
@@ -89,7 +88,7 @@ def _generate(
         model = build_board(
             daily, target, mode, verdict, max(5, min(100, limit)), config.get_config()["show_unrated"]
         )
-    with _render_lock, wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
+    with RENDER_LOCK, wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
         return view(config, model, _logo(config), separate_columns=separate_columns).render()
 
 
@@ -131,8 +130,14 @@ def generate_user_card(
         info = UserCardInfo(
             config.handler,
             "用户不存在",
+            missing=True,
             timeline=[f"未找到用户 {uid or name}"],
             data_source=config.get_config().get("board_name", config.handler),
         )
-    with _render_lock, wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
-        return view(config, info, _logo(config)).render()
+    with wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
+        with RENDER_LOCK:
+            layout = view(config, info, _logo(config))
+        if isinstance(layout, UserCardLayout):
+            layout.load_images()
+        with RENDER_LOCK:
+            return layout.render()

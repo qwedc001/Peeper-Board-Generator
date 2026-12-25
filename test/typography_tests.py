@@ -6,16 +6,23 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import pixie
-from easy_pixie import StyledString, apply_tint, calculate_height, calculate_width
-
-from peeper.views.base import tint_logo
-from peeper.views.canvas import Canvas
-from peeper.views.fonts import (
-    DEFAULT,
-    RESOURCE_HAN_ROUNDED_CN,
-    Font,
+from easy_pixie import (
+    FontFamily,
+    StyledString,
+    Text,
+    apply_tint,
+    calculate_height,
+    calculate_width,
+    template,
 )
-from peeper.views.typography import draw_text
+from easy_pixie.lines import Line
+from easy_pixie.lines import draw_block as draw_text
+
+from peeper.views import ROOT
+
+DEFAULT = FontFamily()
+PRESS_FONTS = template(ROOT / "press/press.xml").fonts
+GARDEN_FONTS = template(ROOT / "garden/garden.xml").fonts
 
 
 class TypographyTests(unittest.TestCase):
@@ -34,6 +41,31 @@ class TypographyTests(unittest.TestCase):
                 self.assertEqual(line.width, native.layout_bounds(text).x)
                 self.assertEqual(line.font.size, 36)
 
+    def test_native_line_metrics_for_default_and_custom_fonts(self):
+        for fonts in (DEFAULT, PRESS_FONTS, GARDEN_FONTS):
+            with self.subTest(font=fonts):
+                text = "昨日卷王 123 AC\n\n李华"
+                block = fonts.styled(text, "M", 36, line_multiplier=1.3, padding_bottom=7)
+                native = StyledString(
+                    text, "M", 36, custom_font_path=block.font.typeface.file_path,
+                    line_multiplier=1.3, padding_bottom=7,
+                )
+                self.assertEqual(block.height, native.height)
+                line = block.lines[0]
+                box = native.font.typeset(line.text).compute_bounds()
+                self.assertEqual(line.ink_bounds(), (box.y, box.y + box.h))
+
+    def test_long_platform_label_keeps_size_and_truncates(self):
+        with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as paint:
+            Text(
+                "星河 OJ " * 20, size=32, width=220, font_family=GARDEN_FONTS,
+                ink_align="top", font_weight="H", max_lines=1, line_height="em",
+            ).render()
+        line = paint.call_args.args[0]
+        self.assertEqual(line.font.size, 32)
+        self.assertTrue(line.text.endswith("…"))
+        self.assertLessEqual(line.width, 220)
+
     def test_brush_is_independent(self):
         first = DEFAULT.layout("李华", "H", 64)
         smaller, size = DEFAULT.fit("100.00%", "H", 64, 160, number=True)
@@ -46,9 +78,9 @@ class TypographyTests(unittest.TestCase):
         for i in range(256):
             logo.set_color(i, 0, pixie.Color(0, 1, 0, i / 255))
         tint = pixie.Color(0.2, 0.6, 1, 0.4)
-        a, b = tint_logo(logo, tint), apply_tint(logo, tint)
+        a = apply_tint(logo, tint)
         for i in range(256):
-            self.assertEqual(a.get_color(i, 0), b.get_color(i, 0))
+            self.assertEqual(a.get_color(i, 0).a, logo.get_color(i, 0).a)
 
     def test_mixed_ink_alignment(self):
         centres = []
@@ -65,17 +97,21 @@ class TypographyTests(unittest.TestCase):
         self.assertLessEqual(max(centres) - min(centres), 3)
 
     def test_heading_guides_survive_font_changes_and_shrinking(self):
-        for fonts in (DEFAULT, Font(RESOURCE_HAN_ROUNDED_CN)):
+        for fonts in (DEFAULT, GARDEN_FONTS):
             for title in ("当前题数排名", "今日当前HKD榜单"):
                 for center in (False, True):
-                    with self.subTest(font=fonts.name, title=title, center=center):
-                        canvas = Canvas(680, 240, fonts=fonts)
-                        bottom = canvas.label(
-                            10, 100, title, 86, "#fff", width=600, center=center
+                    with self.subTest(font=fonts, title=title, center=center):
+                        image = pixie.Image(680, 240)
+                        label = Text(
+                            title, font_family=fonts, font_weight="H", color="#fff",
+                            size=86, width=600, ink_align="center" if center else "top", auto_size=True, max_lines=1, line_height="em",
                         )
+                        label.draw(image, 10, 100)
+                        line, _ = fonts.fit(title, "H", 86, 600, number=True)
+                        _, bottom = line.align_ink(100, center=center)
                         rows = [
-                            y for y in range(canvas.image.height)
-                            if any(canvas.image.get_color(x, y).a for x in range(10, 620))
+                            y for y in range(image.height)
+                            if any(image.get_color(x, y).a for x in range(10, 620))
                         ]
                         guide = (rows[0] + rows[-1] + 1) / 2 if center else rows[0]
                         self.assertAlmostEqual(guide, 100, delta=1)
@@ -85,16 +121,16 @@ class TypographyTests(unittest.TestCase):
         text = "李华 3AC·33%"
         block = DEFAULT.styled(text, "H", 63)
         width = round(calculate_width(block))
-        canvas = Canvas(500, 120)
-        self.assertEqual(
-            canvas.text(20 + width, 10, text, 63, "#000", "H", align="right"), width
-        )
+        canvas = pixie.Image(500, 120)
+        label = Text(text, size=63, font_weight="H", align="right", line_height="font")
+        self.assertEqual(label.width, width)
+        label.draw(canvas, 20, 10)
         image = pixie.Image(500, 120)
         draw_text(image, block, 20, 10)
         with TemporaryDirectory() as folder:
             a, b = Path(folder) / "block.png", Path(folder) / "canvas.png"
             image.write_file(str(a))
-            canvas.image.write_file(str(b))
+            canvas.write_file(str(b))
             self.assertTrue(a.read_bytes() == b.read_bytes())
 
     def test_long_handle_wrap_and_ellipsis(self):
@@ -137,11 +173,11 @@ class TypographyTests(unittest.TestCase):
         self.assertEqual(line.text, "100.00%")
 
     def test_garden_badge_normalizes_spaces_before_fitting(self):
-        c = Canvas(600, 100, fonts=Font(RESOURCE_HAN_ROUNDED_CN))
-        with patch.object(c, "_paint_line", wraps=c._paint_line) as paint:
-            c.number(
-                0, 0, "Rating   1842    ·    排名   No. 7", 34, "#000", "B", width=590
-            )
+        with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as paint:
+            Text(
+                "Rating   1842    ·    排名   No. 7", size=34, font_weight="B",
+                font_family=GARDEN_FONTS, width=590, auto_size=True, max_lines=1, line_height="em",
+            ).render()
         line = paint.call_args.args[0]
         self.assertEqual(line.text, "Rating 1842 · 排名 No. 7")
         self.assertIn("ResourceHanRoundedCN", line.font.typeface.file_path)

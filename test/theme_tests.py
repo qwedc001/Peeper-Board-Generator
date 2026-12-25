@@ -7,13 +7,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pixie
+from easy_pixie import Text
+from easy_pixie.lines import Line
 
 from peeper import render_daily
 from peeper.config import Config
 from peeper.models import DailyJson, RankingData, UserData
 from peeper.registry import get_view
 from peeper.statistics.board import build_board
-from peeper.views.canvas import Canvas
 from test.lihua import lihua_profile, lihua_sample, preview_tips
 from test.preview import sample
 
@@ -64,12 +65,11 @@ class ThemeTests(unittest.TestCase):
         model = build_board(self.data, self.day, "full", "Accepted", 10, True)
         for theme in THEMES:
             view = get_view(theme, "daily")(self.cfg, model, "")
-            self.assertEqual(view.title, "昨日卷王天梯榜")
-            self.assertIn("次日快照", view.note)
-            daily, cumulative = view.tables
+            self.assertEqual(view.provider.title, "昨日卷王天梯榜")
+            self.assertIn("次日快照", view.provider.note)
+            daily, cumulative = view.provider.tables
             self.assertEqual([row.rank for row in daily.rows[:6]], [1, 2, 3, 4, 4, 6])
             self.assertEqual([row.value for row in daily.rows[:3]], [12, 9, 8])
-            self.assertTrue(view.has_stars)
             self.assertTrue(cumulative.rows[2].unrated)
             self.assertEqual(cumulative.rows[3].rank, 3)
 
@@ -80,11 +80,11 @@ class ThemeTests(unittest.TestCase):
         model.estimated = True
         for theme in THEMES:
             view = get_view(theme, "daily")(self.cfg, model, "")
-            self.assertEqual(len(view.tables), 1)
-            self.assertEqual(view.tables[0].title, "WA 排行榜")
-            self.assertIn("100.00%", view.note)
-            self.assertIn(str(len(self.data.submissions)), view.note)
-            self.assertEqual(view.title, "今日当前WA榜单")
+            self.assertEqual(len(view.provider.tables), 1)
+            self.assertEqual(view.provider.tables[0].title, "WA 排行榜")
+            self.assertIn("100.00%", view.provider.note)
+            self.assertIn(str(len(self.data.submissions)), view.provider.note)
+            self.assertEqual(view.provider.title, "今日当前WA榜单")
             self.assertGreater(view.render().height, 0)
 
     def test_empty_and_full_png(self):
@@ -108,7 +108,7 @@ class ThemeTests(unittest.TestCase):
         model = build_board(DailyJson([], rankings), self.day, "rank", "Accepted", 100, True)
         for theme in THEMES:
             view = get_view(theme, "rank")(self.cfg, model, "")
-            (table,) = view.tables
+            (table,) = view.provider.tables
             self.assertEqual(table.omitted, 0)
             self.assertEqual(len(table.rows), 10)
             self.assertEqual([table.rows[i].count for i in (2, 7)], [106, 106])
@@ -118,15 +118,17 @@ class ThemeTests(unittest.TestCase):
             self.assertGreater(view.render().height, 0)
 
     def test_full_percentage_is_not_truncated(self):
-        c = Canvas(240, 120, "#fff")
-        with patch.object(c, "_paint_line", wraps=c._paint_line) as label:
-            drawn = c.number(0, 0, "100.00%", 56, "#111", width=232)
-        self.assertLessEqual(drawn, 232)
-        line = label.call_args.args[0]
-        self.assertEqual(line.text, "100.00%")
-        self.assertGreater(label.call_args.args[2], 0)
+        with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as paint:
+            Text("100.00%", size=56, font_weight="H", auto_size=True,
+                 max_lines=1, line_height="em", width=232).render()
+            line, _, _, top, _ = paint.call_args.args
+            self.assertLessEqual(line.width, 232)
+            self.assertEqual(line.text, "100.00%")
+            self.assertGreater(top, 0)
 
     def test_text_respects_pixel_budget(self):
-        c = Canvas(240, 120, "#ffffff")
-        self.assertEqual(c.text(0, 0, "不可放下", 32, "#111", width=1), 0)
-        self.assertLessEqual(c.text(200, 20, "abc中文" * 200, 36, "#111", width=160, align="right"), 160)
+        with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as paint:
+            Text("不可放下", size=32, width=1, max_lines=1).render()
+            self.assertEqual(paint.call_args.args[0].width, 0)
+            Text("abc中文" * 200, size=36, width=160, align="right", max_lines=1).render()
+            self.assertLessEqual(paint.call_args.args[0].width, 160)

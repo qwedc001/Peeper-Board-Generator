@@ -158,13 +158,14 @@ class HydroHandler(BasicHandler):
                 rank.unrated |= int(rank.user.uid) in exclude_uid  # fallback
 
         ranking_by_uid = {rank.uid: rank for rank in ranking}
-        problem_ac_list: set[tuple[str, str]] = set()  # uid, pid
+        solved = set()
         for submission in submissions:
             if submission.at < file_timestamp or submission.verdict != "Accepted":
                 continue
-            if (submission.user.uid, submission.problem_id) in problem_ac_list:
+            key = submission.user.uid, submission.problem_key
+            if key in solved:
                 continue  # 排除同一道题重复ac
-            problem_ac_list.add((submission.user.uid, submission.problem_id))
+            solved.add(key)
             rank = ranking_by_uid.get(submission.user.uid)
             if rank is None:
                 # 新用户不会被昨日的 ranking 收录，需要根据今日提交补建记录
@@ -242,7 +243,7 @@ class HydroHandler(BasicHandler):
 
         sections = []
         if recent_lines:
-            sections.append(UserCardSection("最近提交", recent_lines))
+            sections.append(UserCardSection("最近提交", recent_lines, [item.verdict for item in recent_submissions]))
         if description:
             sections.append(UserCardSection("用户描述", description))
 
@@ -257,5 +258,6 @@ class HydroHandler(BasicHandler):
             social=social,
             timeline=timeline,
             metrics=metrics,
+            accepted_metrics={"通过题目", "AC 率"},
             sections=sections,
         )

@@ -278,6 +278,7 @@ class PlatformPaths(OfflineHydro):
         with patch.object(HydroHandler, "get_user", return_value=None), patch("peeper.api.get_view") as view:
             generate_user_card(self.config, uid="404")
             info = view.return_value.call_args.args[1]
+            self.assertTrue(info.missing)
             self.assertEqual(info.handle, "用户不存在")
             self.assertIn("404", info.timeline[0])
 

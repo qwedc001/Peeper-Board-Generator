@@ -43,9 +43,11 @@ def pack_verdict_rank_data(verdict_desc: dict | None, verdict: str, lim: int = -
 
     total_board = []
     rank = 1
-    for i, (user, verdict_cnt) in enumerate(verdict_desc.items()):
-        if i > 0 and verdict_cnt[1] != verdict_desc[list(verdict_desc.keys())[i - 1]][1]:
-            rank = i + 1
+    previous = None
+    for position, (user, verdict_cnt) in enumerate(verdict_desc.items(), 1):
+        if verdict_cnt[1] != previous:
+            rank = position
+            previous = verdict_cnt[1]
         total_board.append({"user": user, f"{verdict}": verdict_cnt, "rank": rank})
 
     if lim >= 0:

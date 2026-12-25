@@ -1,5 +1,5 @@
-import logging
 import time
+from collections import Counter, defaultdict
 
 from peeper.models import SubmissionData, UserData
 
@@ -33,20 +33,15 @@ def get_hourly_submissions(submission_list: list[SubmissionData]) -> dict:
 
 
 def get_most_popular_problem(submission_list: list[SubmissionData]) -> tuple[str, int]:
-    problem_dict = {}
-    submission_user_dict = {}
-    for submission in submission_list:
-        if submission.problem_name not in problem_dict:
-            problem_dict[submission.problem_name] = 0
-            submission_user_dict[submission.problem_name] = []
-        if submission.user.name not in submission_user_dict[submission.problem_name]:
-            problem_dict[submission.problem_name] += 1
-            submission_user_dict[submission.problem_name].append(submission.user.name)
-            logging.debug(f"检测到新提交用户{submission.user.name}，题目{submission.problem_name}，已记录。")
-        else:
-            continue
-    max_problem = max(problem_dict, key=problem_dict.get)
-    return max_problem, problem_dict[max_problem]
+    users = defaultdict(set)
+    latest = {}
+    for row in submission_list:
+        key = row.problem_key
+        users[key].add(row.user.uid)
+        if key not in latest or row.at > latest[key].at:
+            latest[key] = row
+    popular = max(users, key=lambda key: len(users[key]))
+    return latest[popular].problem_name, len(users[popular])
 
 
 def classify_by_verdict(submission_list: list[SubmissionData]) -> dict:
@@ -66,33 +61,46 @@ def classify_by_verdict(submission_list: list[SubmissionData]) -> dict:
     return result
 
 
+def _display_names(latest):
+    """排名结果以显示名为键，仅在同名时补充 UID。"""
+    names = {uid: row.user.name for uid, row in latest.items()}
+    counts = Counter(names.values())
+    for uid, name in names.items():
+        if counts[name] > 1:
+            label = f"{name} (UID {uid})"
+            while label in counts:
+                label += "*"
+            names[uid] = label
+            counts[label] = 1
+    return names
+
+
 def rank_by_verdict(submission_list: list[SubmissionData]) -> dict:
-    result: dict[str, dict[str, tuple[int, int]]] = {}  # 外层str: verdict, 内层str: user_name
-    problem_ac_list: list[tuple[str, str]] = []  # uid, pid
-
-    for submission in submission_list:
-        if submission.verdict not in result:
-            result[submission.verdict] = {}
-        if submission.user.name not in result[submission.verdict]:
-            result[submission.verdict][submission.user.name] = (submission.at, 0)
-        earliest_submission, cnt = result[submission.verdict][submission.user.name]
-
-        if submission.verdict != 'Accepted':
-            cnt += 1
-        elif (submission.user.uid, submission.problem_id) not in problem_ac_list:
-            cnt += 1  # 去除同一道题的重复AC (本函数不影响AC率计算，所以直接不算个数即可)
-            problem_ac_list.append((submission.user.uid, submission.problem_id))
-
-        if submission.at < earliest_submission:
-            result[submission.verdict][submission.user.name] = (submission.at, cnt)
+    groups = defaultdict(dict)
+    latest = {}
+    solved = set()
+    for row in submission_list:
+        uid = row.user.uid
+        if uid not in latest or row.at > latest[uid].at:
+            latest[uid] = row
+        users = groups[row.verdict]
+        earliest, count = users.get(uid, (row.at, 0))
+        if row.verdict == "Accepted":
+            key = uid, row.problem_key
+            if key not in solved:
+                solved.add(key)
+                count += 1
         else:
-            result[submission.verdict][submission.user.name] = (earliest_submission, cnt)
+            count += 1
+        users[uid] = (min(earliest, row.at), count)
 
-    for verdict in result:
-        # 先按照提交次数降序，同次数再按照提交时间升序
-        result[verdict] = dict(sorted(result[verdict].items(), key=lambda x: (-x[1][1], x[1][0])))
+    names = _display_names(latest)
+    result = {}
+    for verdict, users in groups.items():
+        ordered = sorted(users.items(), key=lambda item: (-item[1][1], item[1][0]))
+        result[verdict] = {names[uid]: score for uid, score in ordered}
     return result
 
 
 def count_users_submitted(submission_list: list[SubmissionData]) -> int:
-    return len(set([submission.user.name for submission in submission_list]))
+    return len({row.user.uid for row in submission_list})

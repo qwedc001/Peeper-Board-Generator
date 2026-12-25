@@ -187,6 +187,7 @@ def lihua_profile(data: DailyJson):
         ("平均分数", f"{stats['avg_score']:.2f}"),
         ("AC 率", f"{stats['ac_rate']:.2%}"),
     ]
+    info.sections[0].verdicts = [row.verdict for row in rows[:3]]
     info.sections[0].lines = [
         f"{row.problem_name} · {row.verdict} · {row.score} 分 · {datetime.fromtimestamp(row.at):%H:%M}"
         for row in rows[:3]
@@ -215,10 +216,10 @@ if __name__ == "__main__":
         ["#00c6ff", "#0072ff"], [0.0, 1.0], "#126 Facebook Messenger"
     )
     with (
-        patch("peeper.views.misc.board.pick_gradient_color", return_value=gradient),
-        patch("peeper.views.footer.rand_tips", side_effect=preview_tips(len(themes))),
+        patch("easy_pixie.pick_gradient_color", return_value=gradient),
+        patch("peeper.views.providers.footer_provider.rand_tips", side_effect=preview_tips(len(themes))),
         patch(
-            "peeper.views.card.download_image",
+            "peeper.views.user_card_layout.download_image",
             side_effect=lambda url: avatar() if url else None,
         ),
     ):

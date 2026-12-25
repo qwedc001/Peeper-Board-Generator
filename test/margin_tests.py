@@ -2,22 +2,23 @@
 
 from datetime import date
 from itertools import pairwise
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from easy_pixie import GradientColor
+from easy_pixie import FontFamily, GradientColor, hex_to_color, template
+from easy_pixie.lines import Line
 
 from peeper import render_daily
 from peeper.constants import IMAGE_COPYRIGHT
 from peeper.models import UserCardInfo
 from peeper.registry import get_view
-from peeper.views.canvas import Canvas
-from peeper.views.fonts import DEFAULT
-from peeper.views.misc.sections import _SubmitDetailSection
-from peeper.views.night.sections import PANEL
-from peeper.views.typography import Line
+from peeper.views import ROOT
+from peeper.views.providers.board_data_provider import _summary
 from test.lihua import lihua_sample
 from test.offline_hydro import OfflineHydro
 from test.preview import avatar, long_board
+
+DEFAULT = FontFamily()
 
 
 def ink_edge(image, *, top):
@@ -50,7 +51,7 @@ class TestMargins(OfflineHydro):
                 with (
                     self.subTest(theme=theme, kind=kind),
                     patch(
-                        "peeper.views.misc.board.pick_gradient_color",
+                        "easy_pixie.pick_gradient_color",
                         return_value=gradient,
                     ),
                     patch.object(
@@ -100,7 +101,7 @@ class TestMargins(OfflineHydro):
             "星河" * 60, "北辰", avatar_url="https://preview.invalid/image.png"
         )
         with (
-            patch("peeper.views.card.download_image", side_effect=[avatar(), None]),
+            patch("peeper.views.user_card_layout.download_image", side_effect=[avatar(), None]),
             patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draw,
         ):
             image = get_view("misc", "user")(
@@ -178,11 +179,12 @@ class TestMargins(OfflineHydro):
                 self.assertTrue(label.text.endswith("…"))
                 self.assertLessEqual(label.width, image.width - 786)
                 self.assertEqual(left, 96)
-                self.assertEqual(x, left + 100)
+                self.assertEqual(x, left + 118 + 6)
                 # Three distinct stems, aligned to the title's visible height.
-                scan = [image.get_color(i, 235).g > 0.65 for i in range(125, 221)]
+                scan = [image.get_color(i, 235).g > 0.65 for i in range(128, 246)]
                 self.assertEqual(sum(a and not b for a, b in pairwise(scan)), 3)
-                self.assertAlmostEqual(top - y - title.ink_bounds()[1], 26, delta=1)
+                self.assertAlmostEqual(y + sum(title.ink_bounds()) / 2, 38 + 118 / 2, delta=1)
+                self.assertGreater(top, y + title.ink_bounds()[1])
                 self.assertLess(muted.r, white.r)
                 self.assertLess(label.font.size, 32)
                 self.assertEqual(title.font.size, 81)
@@ -194,12 +196,12 @@ class TestMargins(OfflineHydro):
                     any(image.get_color(right - 3, j).g > 0.16 for j in range(175, 410))
                 )
 
-    def test_misc_first_column_and_footer_ink(self):
+    def test_misc_full_width_footer_ink(self):
         data = long_board(31)
         gradient = GradientColor(["#00c6ff", "#0072ff"], [0.0, 1.0], "Ocean")
         with (
-            patch("peeper.views.misc.board.pick_gradient_color", return_value=gradient),
-            patch("peeper.views.footer.rand_tips", return_value="这是测试提示。" * 10),
+            patch("easy_pixie.pick_gradient_color", return_value=gradient),
+            patch("peeper.views.providers.footer_provider.rand_tips", return_value="这是测试提示。" * 10),
             patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draw,
         ):
             image = render_daily(
@@ -210,22 +212,23 @@ class TestMargins(OfflineHydro):
                 limit=36,
                 theme="misc",
             )
-        self.assertEqual((image.width, image.height), (3424, 2593))
+        self.assertEqual((image.width, image.height), (3424, 2490))
         rows = [call.args for call in draw.call_args_list]
         begin = next(i for i, r in enumerate(rows) if r[0].text == "Tips:")
         footer = rows[begin:]
         self.assertEqual(
             [r[3] for r in footer],
-            [2014, 2022, 2070, 2118, 2230, 2246, 2296, 2330, 2364, 2382],
+            [2007, 2015, 2127, 2143, 2193, 2227, 2261, 2279],
         )
         self.assertEqual(
-            [round(r[4].a * 255) for r in footer], [208] * 6 + [136] * 3 + [72]
+            [round(r[4].a * 255) for r in footer], [208] * 4 + [136] * 3 + [72]
         )
-        for line, _, x, _, _ in footer[1:4]:
-            self.assertEqual(x, 128 + footer[0][0].width + 12)
-            self.assertLessEqual(x + line.width, 128 + 1056)
+        line, _, x, _, _ = footer[1]
+        self.assertEqual(x, 128 + footer[0][0].width + 12)
+        self.assertGreater(line.width, 1056)
+        self.assertLessEqual(x + line.width, image.width - 128)
         for row, weight, size in zip(
-            footer, "HMMMHBBBBH", [36, 28, 28, 28, 36, 20, 20, 20, 20, 16], strict=True
+            footer, "HMHBBBBH", [36, 28, 36, 20, 20, 20, 20, 16], strict=True
         ):
             line = row[0]
             self.assertEqual(line.font.size, size)
@@ -287,9 +290,6 @@ class TestMargins(OfflineHydro):
             with (
                 self.subTest(separate=separate),
                 patch.object(
-                    Canvas, "rect", autospec=True, side_effect=Canvas.rect
-                ) as rects,
-                patch.object(
                     Line, "draw", autospec=True, side_effect=Line.draw
                 ) as draw,
             ):
@@ -310,11 +310,14 @@ class TestMargins(OfflineHydro):
                     a, b = line.ink_bounds()
                     return y + a, y + b
 
-                panel = next(
-                    call.args for call in rects.call_args_list if call.args[5] == PANEL
-                )
-                panel_top = panel[2]
-                panel_bottom = panel_top + panel[4]
+                image = rows[0][1]
+                color = hex_to_color("#111F32")
+                # 在面板左侧的留白处测量实际边界，不依赖背景由哪个组件绘制
+                panel = [
+                    y for y in range(200, 800)
+                    if abs(image.get_color(107, y).g - color.g) < 0.002
+                ]
+                panel_top, panel_bottom = min(panel), max(panel) + 1
                 stamp = edges(day.strftime("%Y.%m.%d"))
                 stats = edges(str(len(data.submissions)))
                 chart = edges("分时提交")
@@ -329,16 +332,21 @@ class TestMargins(OfflineHydro):
 
     def test_misc_wide_metrics_stay_within_column(self):
         for count in (833, 100000, 99999999):
-            section = _SubmitDetailSection(self.config, count, 1, 50, {}, avg_score=100)
+            stats = SimpleNamespace(total_submits=count, ac_rate=1, users_submitted=50,
+                                    verdict_data={"verdicts": {}}, avg_score=100)
+            theme = template(ROOT / "misc/misc.xml")
+            section = theme.inflate("Summary", {"stats": _summary(stats, "Accepted", "AC")},
+                                    )
             with (
                 self.subTest(count=count),
                 patch.object(
                     Line, "draw", autospec=True, side_effect=Line.draw
                 ) as draw,
             ):
-                section.render(Canvas(1400, 400).image, 128, 0)
+                section.render(width=1024)
                 rows = [call.args for call in draw.call_args_list]
                 for line, _, x, _, _ in rows:
-                    self.assertLessEqual(x + line.width, 128 + 1024)
+                    self.assertLessEqual(x + line.width, 1024)
                 if count == 833:
-                    self.assertEqual(section._gap, 132)
+                    width = max(rows[0][0].width, rows[1][0].width)
+                    self.assertAlmostEqual(rows[2][2] - width, 132, delta=1)
