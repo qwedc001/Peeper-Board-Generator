@@ -28,7 +28,6 @@ config.json
 
 # Generated images, snapshots, locks and refresh state
 /data/*
-!/data/logo.png
 !/data/tips.json
 /jobs/
 

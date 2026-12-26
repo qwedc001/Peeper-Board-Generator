@@ -1,0 +1,230 @@
+"""取数与排版互不依赖，这些用例不启动浏览器。"""
+
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from unittest import TestCase
+from unittest.mock import patch
+
+from peeper.config import Config
+from peeper.handlers.hydro import HydroHandler
+from peeper.models import (
+    DailyJson,
+    RankingData,
+    SubmissionData,
+    UserData,
+    UserProfileData,
+)
+from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
+from peeper.models.view.ranking import Omitted
+from peeper.statistics.submission import get_most_popular_problem
+from test.rendering import long_board
+
+
+def submission(uid="1", name="甲", pid="A", title="题目", at=10, verdict="Accepted", score=100):
+    return SubmissionData(UserData(name, uid, 0), score, verdict, pid, title, at)
+
+
+def board(rows, rankings=(), **options):
+    return BoardViewDataModel(DailyJson(rows, list(rankings)), date.today(), **options)
+
+
+class TestIdentity(TestCase):
+    def calculated(self, prior, rows):
+        config = Config(
+            ".", {"url": "https://example.invalid/", "exclude_uid": [], "exclude_reg_date": "2020-01-01"}
+        )
+        with patch("peeper.handlers.hydro.handler.load_snapshot", return_value=(prior, 1)):
+            return HydroHandler(config).calculate_ranking(rows)
+
+    def test_missing_problem_ids_never_collide_with_real_ids(self):
+        entries = [
+            {
+                "user": {"name": "甲", "uid": 1},
+                "score": 100,
+                "verdict": "Accepted",
+                "problem_name": title,
+                "at": 10,
+            }
+            for title in ["P1", "P2", "P1"]
+        ]
+        data = DailyJson.from_json({"submissions": entries, "rankings": []})
+        data.submissions.append(submission(pid="P1", title="第三题"))
+        model = BoardViewDataModel(data, date.today())
+        self.assertEqual(model.champion.value, 3)
+        self.assertEqual(model.summary.total, 4)
+        self.assertEqual(self.calculated(DailyJson([], []), data.submissions)[0].accepted, "3")
+
+    def test_latest_names_do_not_rewrite_the_first_submission(self):
+        rows = [
+            submission("01", "旧名", "10", "旧标题", 1),
+            submission("01", "新名", "10", "新标题", 2),
+            submission("01", "新名", "10", "新标题", 3, "Wrong Answer"),
+            submission("01", "旧名", "10", "旧标题", 1, "Wrong Answer"),
+        ]
+        for items in (rows, rows[::-1]):
+            model = board(items)
+            self.assertEqual(model.summary.users, 1)
+            self.assertEqual(model.popular_problem, ("新标题", 1))
+            self.assertEqual(
+                (model.champion.user.uid, model.champion.user.name, model.champion.value), ("01", "新名", 1)
+            )
+            self.assertEqual(model.first_ac.user.name, "旧名")
+            wa = board(items, verdict="Wrong Answer").champion
+            self.assertEqual((wa.user.name, wa.first_at, wa.value), ("新名", 1, 2))
+
+    def test_distinct_users_and_problems_can_share_names(self):
+        rows = [submission("1", "同名", "1", "题"), submission("2", "同名", "2", "题")]
+        model = board(rows)
+        self.assertEqual(model.popular_problem, ("题", 1))
+        self.assertEqual(model.summary.users, 2)
+        self.assertTrue(model.tied_first)
+        self.assertEqual([r.rank for r in model.daily_ranking.rows], [1, 1])
+        rows = [
+            *rows,
+            submission("3", model.champion.user.text, "1", "题"),
+            submission("2", "同名", "1", "题"),
+        ]
+        self.assertEqual(len({u.text for u in board(rows).names.values()}), 3)
+        self.assertEqual(get_most_popular_problem(rows), ("题", 3))
+
+    def test_one_identity_across_rankings_first_ac_and_champion(self):
+        first = submission("1", "旧名", at=1)
+        rows = [first, submission("2", "甲", "B", at=2), submission("1", "甲", "C", at=3)]
+        rankings = [
+            RankingData(UserData("旧名", 1, 0), "11", "1", False),
+            RankingData(UserData("甲", "2", 0), "10", "2", False),
+            RankingData(UserData("甲 (UID 1)", "3", 0), "9", "3", False),
+        ]
+        expected = {"1": "甲 (UID 1)*", "2": "甲 (UID 2)", "3": "甲 (UID 1)"}
+        for mode in ("full", "now", "rank"):
+            model = board(rows, rankings, mode=mode)
+            self.assertEqual({row.user.uid: row.user.text for row in model.cumulative_ranking.rows}, expected)
+            if mode != "rank":
+                self.assertEqual([r.user.uid for r in model.daily_ranking.rows], ["1", "2"])
+                self.assertIs(model.first_ac, first)
+                self.assertIs(model.names[first.user.uid], model.champion.user)
+                self.assertIs(model.leaders.rows[0].user, model.champion.user)
+        self.assertEqual(first.user.name, "旧名")
+        self.assertEqual(rankings[0].user.name, "旧名")
+
+    def test_whitespace_and_real_suffixes(self):
+        names = ["甲  乙", "甲\t乙", "甲  乙   (UID 1)", "  保留  原文 "]
+        rows = [submission(str(i), name) for i, name in enumerate(names, 1)]
+        self.assertEqual(
+            [r.user.text for r in board(rows).daily_ranking.rows],
+            ["甲 乙 (UID 1)*", "甲 乙 (UID 2)", *names[2:]],
+        )
+        self.assertEqual([row.user.name for row in rows], names)
+
+    def test_duplicates_share_the_best_record_before_cutoff_and_increment(self):
+        rankings = [
+            RankingData(UserData("旧名", 1, 0), "9", "3", False),
+            RankingData(UserData("甲", "1", 0), "10", "1", False),
+            RankingData(UserData("重复", 1, 0), "010", "1", True),
+            RankingData(UserData("乙", "2", 0), "8", "4", False),
+        ]
+        model = board([], rankings, mode="rank", limit=2)
+        self.assertEqual(
+            [(r.user.uid, r.user.text, r.rank) for r in model.cumulative_ranking.rows],
+            [("1", "甲", 1), ("2", "乙", 2)],
+        )
+        updated = self.calculated(model.data, [submission()])
+        self.assertEqual([(r.uid, r.accepted, r.rank) for r in updated], [("1", "11", "1"), ("2", "8", "2")])
+
+
+class TestViewData(TestCase):
+    def test_expensive_properties_are_lazy_and_per_snapshot(self):
+        rows = [submission()]
+        with patch("peeper.models.view.board.summarize") as summarize:
+            rank = board(rows, mode="rank")
+            self.assertEqual(rank.columns, 1)
+            self.assertIsNone(rank.daily_ranking)
+            summarize.assert_not_called()
+            full = board(rows, mode="full")
+            self.assertIs(full.summary, full.summary)
+            summarize.assert_called_once_with(rows)
+            self.assertIs(full.daily_ranking, full.daily_ranking)
+            _ = board([]).summary
+            self.assertEqual(summarize.call_count, 2)
+
+    def test_card_daily_metrics_exclude_recent_history(self):
+        recent = submission(title="往日提交", at=1)
+        user = UserData("甲", "1", 0, status="UID: 1, 注册于 2020", description="一行\n\n二行")
+        profile = UserProfileData(
+            user, "Hydro", rating=Decimal("1234.50"), rank=25, solved=0, recent_submissions=(recent,)
+        )
+        card = UserCardViewDataModel(profile)
+        self.assertEqual((card.rating, card.rank), ("1234.50", "No. 25"))
+        self.assertEqual(card.timeline, ["UID 1 · 注册于 2020"])
+        self.assertEqual(
+            dict(card.metrics), {"通过题目": "0", "今日提交": "0", "平均分数": "—", "AC 率": "—"}
+        )
+        self.assertEqual(card.sections[0].verdicts, ["Accepted"])
+        self.assertEqual(card.sections[1].lines, ["一行", "二行"])
+        self.assertIn("往日提交", card.sections[0].lines[0])
+        zero = UserCardViewDataModel(
+            UserProfileData(user, "Hydro", submissions=(submission(verdict="Wrong Answer", score=0),))
+        )
+        self.assertEqual(dict(zero.metrics)["AC 率"], "0.00%")
+        self.assertEqual(dict(zero.metrics)["平均分数"], "0.00")
+
+    def test_hourly_peak_and_unknown_verdict_denominator(self):
+        t = datetime.combine(date.today(), datetime.min.time())
+        rows = [
+            submission(at=int((t + timedelta(hours=h)).timestamp()), verdict=v)
+            for h, v in [(2, "Accepted"), (2, "Accepted"), (17, "Cancelled"), (17, "Wrong Answer")]
+        ]
+        model = board(rows, verdict="Wrong Answer")
+        self.assertEqual(model.breakdown, ["2AC", "1WA", "1其他"])
+        self.assertEqual(model.summary.share("Wrong Answer"), 0.25)
+        self.assertEqual(len(model.hourly), 24)
+        self.assertEqual((model.peak_hour.hour, model.peak_hour.rate), (17, 0))
+        self.assertIsNone(model.cumulative_ranking)
+        self.assertIsNone(board([]).peak_hour)
+
+    def test_history_and_estimate_notes(self):
+        data = long_board(1)
+        today = date.today()
+        data.estimated = True
+        self.assertIn("估算", BoardViewDataModel(data, today).note)
+        data.fallback_at = datetime(2025, 1, 2, 0, 4)
+        previous = BoardViewDataModel(data, today - timedelta(days=5), mode="full")
+        self.assertIn("往期", previous.title)
+        self.assertIn("2025-01-02 00:04", previous.note)
+        self.assertNotIn("估算", previous.note)
+        empty = DailyJson([], [])
+        empty.estimated = True
+        self.assertFalse(BoardViewDataModel(empty, today).note)
+
+    def test_columns_follow_visible_rows(self):
+        for count, cols in [(0, 1), (14, 1), (15, 2), (29, 2), (30, 3), (100, 3)]:
+            with self.subTest(count=count):
+                data = long_board(count)
+                table = BoardViewDataModel(data, date.today(), mode="rank", limit=100).cumulative_ranking
+                self.assertEqual(table.columns, cols)
+                self.assertEqual(sum(map(len, table.chunks)), count)
+                self.assertTrue(all(0 < table.fraction(row) <= 1 for row in table.rows))
+                if count:
+                    self.assertEqual(table.fraction(table.rows[0]), 1)
+
+    def test_fold_before_column_selection_and_preserve_cutoff_ties(self):
+        for n, limit, hidden in ((5, 10, 0), (6, 10, 2), (4, 5, 0), (5, 5, 1), (30, 10, 26)):
+            start = 4 if limit == 5 else 0
+            data = long_board(start + n)
+            for row in data.rankings[start:]:
+                row.accepted = "1"
+            table = BoardViewDataModel(data, date.today(), mode="rank", limit=limit).cumulative_ranking
+            self.assertEqual(sum(row.count for row in table.rows if isinstance(row, Omitted)), hidden)
+            self.assertEqual(table.columns, 1)
+            self.assertEqual(table.omitted, 0)
+
+    def test_stars_do_not_displace_scored_users(self):
+        data = long_board(200)
+        for i, row in enumerate(data.rankings):
+            row.unrated = i % 2 == 0
+        for show in (True, False):
+            model = BoardViewDataModel(data, date.today(), mode="rank", limit=100, show_unrated=show)
+            table = model.cumulative_ranking
+            self.assertEqual(len(table.rows), 100)
+            self.assertEqual(table.omitted, 100 if show else 0)
+            self.assertEqual([r.rank for r in table.rows], list(range(1, 101)))

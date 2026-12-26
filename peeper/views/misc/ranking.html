@@ -1,0 +1,31 @@
+{% from "shared/components/common.html" import username %}
+{% macro ranking(table, label, title, note="") %}
+<section class="ranking{% if table.columns > 1 %} wide{% endif %}">
+  <h3>{{ label }}</h3>
+  <h2>{{ title }}{% if table.limit %} <small>Top {{ table.limit }}</small>{% endif %}</h2>
+  {% if note %}<p class="hint">{{ note }}</p>{% endif %}
+  {% if table.omitted %}<p class="hint">另有 {{ table.omitted }} 人未显示</p>{% endif %}
+  <div class="rank-grid" style="--tracks:{{ table.columns }}">
+    {% for column in table.chunks %}
+      <ol>
+        {% for row in column %}
+          {% set omitted = row.count is defined %}
+          {% set tied = not omitted and row.tied and not loop.first %}
+          <li class="{{ 'unrated' if row.unrated else 'tied' if tied else '' }}{{ ' omitted' if omitted else '' }}">
+            <div class="track">
+              <i style="--progress:{{ table.fraction(row) }}"></i>
+              {% if omitted %}
+                <b>…</b><span>省略 {{ row.count }} 人</span>
+              {% else %}
+                <b>{{ '*' if row.unrated else '' if tied else row.rank }}</b>
+                {{ username(row.user) }}
+              {% endif %}
+            </div>
+            {% if not omitted %}<strong>{{ row.value }}</strong>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% endfor %}
+  </div>
+</section>
+{% endmacro %}

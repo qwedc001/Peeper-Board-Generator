@@ -1,6 +1,6 @@
 # Peeper 架构与迁移记录
 
-分支 `codex/modular-python-api`，起点 `48aebec`。本轮先贯通 Hydro 和 Misc，保留旧版配置和日缓存，统一从 `peeper` 导入。Codeforces 和第二套主题尚未实现。
+目前支持 Hydro 和 Misc，公开入口由 `peeper` 导出。旧版配置和日缓存可以继续使用。
 
 ## 调用与数据流
 
@@ -23,13 +23,16 @@ flowchart TD
     Refresh --> OJ[Hydro]
     H <--> OJ
     H --> D[DailyJson]
-    D --> Stats[statistics]
-    API -->|render_daily| Stats
-    Stats --> M[榜单展示模型]
-    M --> V
-    H --> U[UserCardInfo]
-    U --> V
-    V --> Image[pixie.Image]
+    H --> U[UserProfileData]
+    D --> M[BoardViewDataModel]
+    U --> C[UserCardViewDataModel]
+    API -->|render_daily| M
+    API -->|render_user_card| C
+    M & C -.按需统计.-> Stats[statistics]
+    M & C --> V
+    V --> HTML[Jinja2 · HTML/CSS]
+    HTML --> Browser[Playwright · Chromium]
+    Browser --> Image[RenderedImage · PNG]
 ```
 
 API 负责组合调用，CLI 负责参数、日志、退出码和文件输出。Handler 决定如何获取数据、是否刷新、如何选择历史排名。通用缓存函数只处理文件。调用方已有数据时可直接渲染，无需创建 Handler。名片中的头像和站点图标仍可能联网。
@@ -49,11 +52,15 @@ peeper/
 ├── handlers/
 │   ├── base.py             BasicHandler
 │   └── hydro/              handler、client、ranking、submission、user、refresh、errors、verdict
-├── models/                 用户、提交、排名、日快照、榜单和评测状态
-├── statistics/             提交统计、排名计算、榜单数据整理
+├── models/
+│   ├── base/               用户、提交、排名、日快照、原始资料和评测状态
+│   └── view/               榜单与名片展示属性、并列折叠和分栏
+├── statistics/             纯函数，按 UID 和题目聚合、排名、统计
+├── rendering/              素材预处理、模板渲染、浏览器生命周期和 PNG 输出
+├── fonts/                  固定版本的 Na1coSans 子模块
 ├── views/
-│   ├── base.py             渲染和布局基类
-│   └── misc/               榜单、组件和用户名片
+│   ├── shared/             共享 HTML、字体、页脚和浏览器排版
+│   └── misc/               board.html、user_card.html 和 CSS
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
 test/                       离线测试和 Hydro 集成测试
 ```
@@ -61,13 +68,13 @@ test/                       离线测试和 Hydro 集成测试
 ## 迁移原则
 
 - 新平台实现 `BasicHandler`，在注册表中绑定平台名称。平台特有的登录、增量排名和回退规则留在对应平台包中。
-- 主题按视图注册。主题已注册但缺少某个视图时回退至 Misc，未知主题报错。
-- 模型不依赖 Pixie、HTTP 或具体平台。视图接收整理好的数据，不能读取榜单缓存或退出进程。
+- 新主题在 `views/<主题>/` 下提供 `board.html` 和 / 或 `user_card.html`，启动时自动发现。已注册主题缺失的视图回退至 Misc，未知主题报错。
+- 每次出图用基础数据构造一个展示模型。简单字段通过 `property` 读取，重复使用的统计用 `cached_property` 在本次出图内复用。模型不做网络或文件操作。模板通过 `board` 或 `card` 读取展示数据，负责样式与版式。
 - 保留 `--full` 刷新昨日数据和 `--full YYYY-MM-DD` 仅读取历史数据的区别。
 
 ## 从 Python 调用
 
-在仓库根目录运行 `uv sync --frozen`。以下示例使用本地配置的第一个平台，实际获取今日数据时可能登录 Hydro 并刷新统计。
+先按[快速开始](../README.md#快速开始)准备字体、Python 依赖和浏览器。以下示例使用本地配置的第一个平台，实际获取今日数据时可能登录 Hydro 并刷新统计。
 
 ```python
 from datetime import date
@@ -85,6 +92,8 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 ```
 
 `generate_full(config)` 会按 Hydro 规则准备昨日和今日数据。传入 `target=date(...)` 则只读缓存。历史排名快照若位于该日结束前后四小时内，只需当日文件。其他情况下，Hydro 读取次日文件中的排名，保留原日提交并在图中注明排名来源。缺少必要文件时 Python API 抛出带有 `ErrorCode.CACHE_MISS` 的 `PeeperError`。
+
+`render_user_card(profile, config)` 接收 `UserProfileData`，也兼容已经组装好字段的 `UserCardInfo`。所有图片入口返回 `RenderedImage`，其中 `data` 是可直接发送的 PNG 字节，另有 `width`、`height` 和 `write_file(path)`。
 
 ## 第一阶段记录
 
@@ -104,8 +113,8 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 - `uv run --frozen python -m unittest test.api_tests` 单独验证公开 API、模拟平台、主题回退、资源释放和 Hydro 缓存，不访问真实站点。
 - 默认运行 `uv run --frozen python -m test.audit`，即使存在本地配置也只使用合成数据。见[离线审计与回归检查](offline-audit.md)。
 - 另在临时目录用单日快照生成历史 PNG，检查版本输出、未知榜单 ID 和缺少历史文件时的退出码。
-- 后续用真实 Hydro 环境复核登录、分页和用户名片。当前 Hydro 仍负责组装 UserCardInfo，Config 副本向旧爬取函数传递会话。待第二个数据源接入时再验证通用用户资料接口。
-- 当前支持从源码目录调用，字体以外的项目资源仍从工作目录下的 data 读取。独立安装包的资源分发尚未验证。
+- 后续用真实 Hydro 环境复核登录、分页和用户名片。Hydro 返回结构化的 `UserProfileData`，今日统计和最近提交分别使用当日记录和跨日记录。
+- 当前支持从源码目录调用。主题和字体随源码提供，提示和可选的 `logo.png` 从工作目录下的 `data` 读取。独立安装包的资源分发尚未验证。
 
 ## 第二阶段 · 异步入口、回调和错误码
 
@@ -120,7 +129,7 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 | 需要立即返回的异步应用 | `asyncio.create_task(aio.generate_now(config))` | Task 的 `add_done_callback` 在事件循环线程执行 |
 | 无事件循环的应用 | `submit(generate_now, config)` | concurrent.futures.Future 的 `add_done_callback`，线程归属不固定 |
 
-`peeper.aio` 为六个同步入口提供同名协程。普通调用仍直接使用 `peeper`。两种后台入口共用 4 个工作线程。各 OJ 的数据获取可以并发，公开 API 在进程内串行构造视图和渲染。同步入口直接在调用线程执行，同样遵守文件锁和渲染锁。等待文件锁也占用线程，线程池满时新任务会排队。提交后不要修改任务使用的配置或数据。
+`peeper.aio` 为七个同步入口提供同名协程。普通调用仍直接使用 `peeper`。两种后台入口共用 4 个工作线程。数据获取、头像下载和模板填充可并发。浏览器由专用线程惰性启动并复用，逐个请求在独立的离线上下文内截图。退出进程时自动释放，也可以在空闲时调用 `peeper.rendering.browser.close_browser()`。等待文件锁也占用线程，线程池满时新任务会排队。提交后不要修改任务使用的配置或数据。
 
 ```python
 import asyncio
@@ -189,7 +198,7 @@ async def read_cached(config, day):
 |---|---|---|
 | 榜单文件锁 | 各自 `board_dir` 内按配置 `id`，跨进程 | 同一榜单会连续更新昨日和今日文件，因此两日共用一把锁，避免旧计算覆盖新结果 |
 | 实例文件锁 | Handler 名称和 `instance_id`，跨进程 | 复查刷新记录、接续远端任务、必要时刷新、抓取昨日快照并原子发布 |
-| 渲染锁 | 进程内，公开 API 共用 | 视图初始化和 Pixie 绘制，包括名片图片加载 |
+| 截图队列 | 进程内，公开 API 共用 | 只串行执行浏览器操作，名片图片下载在入队前完成 |
 
 每次实时生成先取榜单锁，需要准备昨日快照时再取实例锁，按相反顺序释放。直接刷新只取实例锁。持有实例锁时不再请求榜单锁。锁在异常路径上同样释放，进程退出后由操作系统回收。锁文件是否存在不能表示占用状态。
 

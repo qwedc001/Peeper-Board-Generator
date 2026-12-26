@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src file:; img-src data:; base-uri 'none'">
+  <style>
+    {% include "shared/fonts.css" %}
+    {% include "shared/base.css" %}
+    {% block styles %}{% endblock %}
+  </style>
+</head>
+<body>
+  <main class="sheet">{% block content %}{% endblock %}</main>
+</body>
+</html>

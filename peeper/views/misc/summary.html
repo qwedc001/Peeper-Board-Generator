@@ -1,0 +1,46 @@
+{% macro metric(label, value, unit="") %}
+  <div>
+    <dt>{{ label }}</dt>
+    <dd>
+      {%- if value is none %}—
+      {%- elif value is integer %}{{ value }}
+      {%- else %}
+        {%- set integer, fraction = ("%.2f" | format(value)).split(".") %}
+        {{- integer }}<span>.{{ fraction }}</span>{{ unit }}
+      {%- endif %}
+    </dd>
+  </div>
+{% endmacro %}
+{% set stats = board.summary %}
+<section class="summary">
+  <dl>
+    {{ metric("提交总数", stats.total) }}
+    {% if board.alias == "AC" %}
+      {{ metric("提交平均分", stats.average_score) }}
+      {{ metric("提交通过率", stats.ac_rate * 100 if stats.total else none, "%") }}
+    {% else %}
+      {% set count = stats.verdicts.get(board.verdict, 0) %}
+      {% set label = board.alias ~ " 占比" %}
+      {{ metric(label ~ "（" ~ count ~ " 次）" if stats.total else label,
+                100 * stats.share(board.verdict) if stats.total else none, "%") }}
+    {% endif %}
+  </dl>
+  {% if board.alias == "AC" and stats.total %}
+    <p class="hint">收到 {{ stats.users }} 人的提交，包含
+      {%- for group in board.breakdown %}<span class="verdict">{{ group }}{{ "、" if not loop.last else "" }}</span>{% endfor %}
+    </p>
+    {% set peak = board.peak_hour %}
+    <figure>
+      <h3>提交时间分布</h3>
+      <div class="chart">
+        {% for slot in board.hourly %}
+          <div style="--total:{{ slot.total / peak.total }}; --ac:{{ slot.accepted / peak.total }}">
+            <i></i>{% if slot.accepted %}<i></i>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <figcaption class="hint">高峰时段 {{ "%02d:00 – %02d:59" | format(peak.hour, peak.hour) }}，共 {{ peak.total }} 次提交，通过率 {{ "%.2f%%" | format(peak.rate * 100) }}。</figcaption>
+    </figure>
+  {% endif %}
+</section>

@@ -26,9 +26,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.13.13
       - run: uv sync --frozen --python "${{ matrix.python }}"
+      - run: .venv/bin/playwright install --with-deps --only-shell chromium
       - run: .venv/bin/python -m test.audit

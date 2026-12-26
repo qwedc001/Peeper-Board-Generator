@@ -1,0 +1,11 @@
+* { box-sizing: border-box; }
+body, h1, h2, h3, p, figure, dl, dd, ol { margin: 0; padding: 0; }
+body { font: 400 32px/1.45 Na1coSans, sans-serif; font-synthesis: none; }
+.sheet { width: max-content; padding: 32px; overflow-wrap: anywhere; }
+.logo { display: block; width: 1em; height: 1em; flex: none; }
+.logo.custom { background: currentColor; mask: var(--image) center / contain no-repeat; }
+.username { display: flex; min-width: 0; align-items: baseline; }
+.handle { white-space: nowrap; overflow: hidden; min-width: 0; }
+.suffix { flex: none; max-width: 75%; font-size: .75em; }
+.suffix:not(:empty) { margin-left: .35em; }
+[hidden] { display: none !important; }

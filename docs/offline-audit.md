@@ -4,7 +4,7 @@
 
 ## 运行方式
 
-在仓库根目录运行 `uv run --frozen python -m test.audit`。需要先安装锁定依赖。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
+在仓库根目录运行 `uv run --frozen python -m test.audit`。先按[快速开始](../README.md#快速开始)准备字体、锁定依赖和 Chromium。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
 
 ```sh
 uv run --frozen python -m unittest -v test.boundary_tests test.refresh_tests
@@ -38,7 +38,7 @@ uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image
 
 ## 真实 Hydro 验收
 
-默认离线测试在 HTTP 传输层返回预构造的登录、排名、提交和用户数据。模拟刷新使用固定种子的 2–15 毫秒延迟，仍执行实际解析、加锁、缓存写入和 Pixie 绘图，并回读 PNG。
+默认离线测试在 HTTP 传输层返回预构造的登录、排名、提交和用户数据。模拟刷新使用固定种子的 2–15 毫秒延迟，仍执行实际解析、加锁、缓存写入、HTML 模板渲染和 Chromium 截图，并回读 PNG。
 
 只在专用测试站点显式执行以下命令。**它会向远端提交 problemStat 和 rp 刷新任务。**
 
