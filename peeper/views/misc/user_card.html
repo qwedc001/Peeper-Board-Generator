@@ -22,8 +22,8 @@
     <section class="rating">
       <h2>Ranking Points</h2>
       <div>
-        <strong>{{ card.rating }}</strong>
-        {% if card.rank %}<b>{{ card.rank }}</b>{% endif %}
+        <strong data-fit="108">{{ card.rating }}</strong>
+        {% if card.rank %}<b data-fit="28">{{ card.rank }}</b>{% endif %}
       </div>
     </section>
   {% endif %}
@@ -32,9 +32,9 @@
   {% set count = metrics | length + (1 if rank_only else 0) %}
   {% if count %}
     <dl style="--metrics:{{ count if count <= 4 else 3 if count % 3 == 0 else 4 }}">
-      {% if rank_only %}<div><dt>排名</dt><dd>{{ card.rank }}</dd></div>{% endif %}
+      {% if rank_only %}<div><dt>排名</dt><dd data-fit="40" data-group="metrics">{{ card.rank }}</dd></div>{% endif %}
       {% for metric in metrics %}
-        <div><dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd></div>
+        <div><dt>{{ metric.label }}</dt><dd data-fit="40" data-group="metrics">{{ metric.value }}</dd></div>
       {% endfor %}
     </dl>
   {% endif %}

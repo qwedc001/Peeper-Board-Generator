@@ -2,8 +2,10 @@
   {% if image %}
     <span class="logo custom" style="--image:url('{{ image }}')"></span>
   {% else %}
-    <svg class="logo" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round">
-      <path d="M17 49V82 M50 16V82 M83 33V82"/>
+    <svg class="logo" fill="currentColor" aria-hidden="true">
+      <rect x="25%" y="43.75%" height="37.5%"/>
+      <rect x="50%" y="18.75%" height="62.5%"/>
+      <rect x="75%" y="31.25%" height="50%"/>
     </svg>
   {% endif %}
 {% endmacro %}

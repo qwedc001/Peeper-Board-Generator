@@ -1,13 +1,12 @@
-{% macro metric(label, value, unit="") %}
+{% macro metric(label, value) %}
   <div>
     <dt>{{ label }}</dt>
     <dd>
-      {%- if value is none %}—
-      {%- elif value is integer %}{{ value }}
+      {%- if value is integer %}{{ value }}
       {%- else %}
-        {%- set integer, fraction = ("%.2f" | format(value)).split(".") %}
-        {{- integer }}<span>.{{ fraction }}</span>{{ unit }}
-      {%- endif %}
+        {%- set integer, fraction = ("%.2f" | format(value)).split(".") -%}
+        <b>{{ integer }}</b><span>.{{ fraction }}</span>
+      {%- endif -%}
     </dd>
   </div>
 {% endmacro %}
@@ -15,32 +14,35 @@
 <section class="summary">
   <dl>
     {{ metric("提交总数", stats.total) }}
-    {% if board.alias == "AC" %}
-      {{ metric("提交平均分", stats.average_score) }}
-      {{ metric("提交通过率", stats.ac_rate * 100 if stats.total else none, "%") }}
-    {% else %}
-      {% set count = stats.verdicts.get(board.verdict, 0) %}
-      {% set label = board.alias ~ " 占比" %}
-      {{ metric(label ~ "（" ~ count ~ " 次）" if stats.total else label,
-                100 * stats.share(board.verdict) if stats.total else none, "%") }}
+    {% if stats.total %}
+      {% if board.alias == "AC" %}
+        {{ metric("提交平均分", stats.average_score) }}
+        {{ metric("提交通过率", stats.ac_rate * 100) }}
+      {% else %}
+        {% set count = stats.verdicts.get(board.verdict, 0) %}
+        {{ metric(board.alias ~ " 占比（" ~ count ~ " 次）", 100 * stats.share(board.verdict)) }}
+      {% endif %}
     {% endif %}
   </dl>
   {% if board.alias == "AC" and stats.total %}
-    <p class="hint">收到 {{ stats.users }} 人的提交，包含
-      {%- for group in board.breakdown %}<span class="verdict">{{ group }}{{ "、" if not loop.last else "" }}</span>{% endfor %}
+    <p class="hint">收到 {{ stats.users }} 个人的提交，其中包含
+      {% for group in board.breakdown %}<span class="verdict">{{ group }}{{ "," if not loop.last else "" }}</span> {% endfor %}
     </p>
     {% set peak = board.peak_hour %}
     <figure>
       <h3>提交时间分布</h3>
-      <div class="chart">
+      <svg class="chart" width="902" height="272" aria-label="每小时提交量及通过量">
+        <path d="M2 32 V10 H24 M2 248 V270 H24 M900 32 V10 H878 M900 248 V270 H878"/>
+        {# 2 × 11px 的圆端。补偿 Chromium 和旧版圆角覆盖一行像素的采样差。 #}
+        {% set cap = 22.05 %}
         {% for slot in board.hourly %}
-          <div style="--total:{{ slot.total / peak.total }}; --ac:{{ slot.accepted / peak.total }}">
-            <i></i>{% if slot.accepted %}<i></i>{% endif %}
-          </div>
+          <g transform="translate({{ 26 + 36 * slot.hour }} 252) scale(1 -1)">
+            <rect height="{{ cap + 198 * slot.total / peak.total }}"/>
+            <rect height="{{ cap + 198 * slot.accepted / peak.total }}"/>
+          </g>
         {% endfor %}
-      </div>
-      <div class="hours"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-      <figcaption class="hint">高峰时段 {{ "%02d:00 – %02d:59" | format(peak.hour, peak.hour) }}，共 {{ peak.total }} 次提交，通过率 {{ "%.2f%%" | format(peak.rate * 100) }}。</figcaption>
+      </svg>
+      <figcaption class="hint">提交高峰时段为 {{ "%02d:00 - %02d:59" | format(peak.hour, peak.hour) }}. 在 {{ peak.total }} 份提交中，通过率为 {{ "%.2f%%" | format(peak.rate * 100) }}.</figcaption>
     </figure>
   {% endif %}
 </section>
