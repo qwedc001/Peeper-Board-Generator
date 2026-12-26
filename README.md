@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-需要 Python 3.11+、Git 和 uv。当前锁定了 [支持 XML 布局并内置 Na1coSans 的 Easy-Pixie 版本](https://github.com/qwedc001/Easy-Pixie/commit/73cf37f6c0c36eb85cf13be26635aa949e454c82)，首次安装需要访问 GitHub。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、Git 和 uv。当前锁定了 [支持 XML 布局并内置 Na1coSans 的 Easy-Pixie 版本](https://github.com/qwedc001/Easy-Pixie/commit/97e6cc24a00b3a6e9e6a65d2bd44e9120420c961)，首次安装需要访问 GitHub。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
 uv sync --frozen
