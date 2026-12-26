@@ -3,6 +3,7 @@
 import logging
 import tempfile
 from pathlib import Path
+from threading import BoundedSemaphore
 
 import pixie
 from easy_pixie import Layout, template
@@ -14,6 +15,9 @@ from . import RENDER_LOCK
 from .logo import logo_image
 from .providers.user_card_provider import UserCardProvider
 
+_IMAGE_LIMIT = 8 * 1024 * 1024
+_IMAGE_SLOTS = BoundedSemaphore(2)
+
 
 def download_image(url: str) -> pixie.Image | None:
     if not url:
@@ -21,9 +25,15 @@ def download_image(url: str) -> pixie.Image | None:
     if url.startswith("//"):
         url = "https:" + url
     try:
-        with tempfile.TemporaryDirectory() as folder:
+        with _IMAGE_SLOTS, tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "image.png"
-            path.write_bytes(fetch_url(url, method="get").content)
+            with fetch_url(url, method="get", stream=True) as response, path.open("wb") as output:
+                if int(response.headers.get("Content-Length", 0)) > _IMAGE_LIMIT:
+                    raise ValueError("图片过大")
+                for chunk in response.iter_content(64 * 1024):
+                    if output.tell() + len(chunk) > _IMAGE_LIMIT:
+                        raise ValueError("图片过大")
+                    output.write(chunk)
             with RENDER_LOCK:
                 return pixie.read_image(str(path))
     except (OSError, PeeperError, pixie.PixieError, ValueError) as exc:

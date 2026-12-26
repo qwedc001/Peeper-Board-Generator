@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event, Lock
+from threading import Barrier, BoundedSemaphore, Event, Lock
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from xml.etree import ElementTree
 
 import pixie
@@ -18,6 +18,7 @@ from peeper.models import UserCardInfo
 from peeper.registry import THEMES, discover_themes, get_view
 from peeper.statistics.ranking import pack_verdict_rank_data
 from peeper.views import ROOT
+from peeper.views import user_card_layout as cards
 from test.preview import long_board
 
 
@@ -41,6 +42,75 @@ class LayoutAuditTests(TestCase):
         with patch.dict(THEMES, preview={"rank": Preview}), patch("peeper.views.RENDER_LOCK", lock):
             render_daily(long_board(2), config, target=date.today(), mode="rank", theme="preview")
         self.assertEqual(stages, [("create", True), ("preload", False), ("render", True)])
+
+    def test_card_image_stream_limit(self):
+        for headers, chunks in (({"Content-Length": "5"}, []), ({}, [b"123", b"45"]),
+                                ({"Content-Length": "2"}, [b"12", b"345"])):
+            response = MagicMock(headers=headers)
+            response.__enter__.return_value = response
+            response.iter_content.return_value = iter(chunks)
+            with (
+                self.subTest(headers=headers),
+                patch.object(cards, "_IMAGE_LIMIT", 4),
+                patch.object(cards, "fetch_url", return_value=response) as fetch,
+                patch.object(pixie, "read_image") as decode,
+                self.assertLogs(cards.__name__, level="WARNING"),
+            ):
+                self.assertIsNone(cards.download_image("https://example.invalid/image"))
+                self.assertTrue(fetch.call_args.kwargs["stream"])
+                decode.assert_not_called()
+                response.__exit__.assert_called_once()
+                if not chunks:
+                    response.iter_content.assert_not_called()
+
+    def test_image_download_concurrency(self):
+        started, release = Barrier(3), Event()
+
+        def fetch(*args, **kwargs):
+            started.wait(5)
+            release.wait(5)
+            raise TimeoutError
+
+        with (
+            patch.object(cards, "fetch_url", fetch),
+            self.assertLogs(cards.__name__, level="WARNING"),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            images = [pool.submit(cards.download_image, "https://example.invalid/image") for _ in range(2)]
+            try:
+                started.wait(5)
+                self.assertFalse(cards._IMAGE_SLOTS.acquire(blocking=False))
+            finally:
+                release.set()
+            for image in images:
+                self.assertIsNone(image.result(timeout=5))
+
+    def test_rejected_image_response_is_closed(self):
+        response = MagicMock(status_code=404)
+        with (
+            patch("requests.get", return_value=response),
+            self.assertLogs(cards.__name__, level="WARNING"),
+        ):
+            self.assertIsNone(cards.download_image("https://example.invalid/image"))
+        response.close.assert_called_once()
+        response.iter_content.assert_not_called()
+
+    def test_image_slots_and_file_released_after_failure(self):
+        response = MagicMock(headers={})
+        response.__enter__.return_value = response
+        response.iter_content.side_effect = [TimeoutError, iter([b"12", b"34"])]
+        with (
+            patch.object(cards, "_IMAGE_SLOTS", BoundedSemaphore(1)),
+            patch.object(cards, "_IMAGE_LIMIT", 4),
+            patch.object(cards, "fetch_url", return_value=response),
+            patch.object(pixie, "read_image", side_effect=lambda path: Path(path).read_bytes()) as decode,
+            self.assertLogs(cards.__name__, level="WARNING"),
+        ):
+            self.assertIsNone(cards.download_image("https://example.invalid/image"))
+            self.assertTrue(cards._IMAGE_SLOTS.acquire(blocking=False))
+            cards._IMAGE_SLOTS.release()
+            self.assertEqual(cards.download_image("https://example.invalid/image"), b"1234")
+            self.assertFalse(Path(decode.call_args.args[0]).exists())
 
     def test_rank_can_render_while_card_waits_for_avatar(self):
         started, release = Event(), Event()

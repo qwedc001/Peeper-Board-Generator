@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
@@ -63,7 +64,9 @@ class OfflineHydro(unittest.TestCase):
             body = self.respond(session, request)
             if not isinstance(body, (str, bytes)):
                 body = json.dumps(body)
-            response._content = body if isinstance(body, bytes) else body.encode()
+            response.raw = BytesIO(body if isinstance(body, bytes) else body.encode())
+            if not kwargs.get("stream"):
+                _ = response.content
             return response
 
         self.enterContext(patch.object(requests.Session, "send", send))
