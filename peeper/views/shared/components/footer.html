@@ -1,0 +1,12 @@
+<footer>
+  {% if tip %}<p class="tip"><strong>Tips</strong><span>{{ tip }}</span></p>{% endif %}
+  <div class="credits">
+    <div>
+      <p class="brand">Peeper Board Generator <span>{{ version }}</span></p>
+      <p>{{ "Data cutoff" if cutoff else "Generated at" }} {{ (cutoff or now).strftime("%Y/%m/%d %H:%M:%S") }}</p>
+      {% if source %}<p>From {{ source }}</p>{% endif %}
+      {% if palette is defined %}<p>{{ palette.name }}</p>{% endif %}
+    </div>
+    <span>{{ copyright }}</span>
+  </div>
+</footer>

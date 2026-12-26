@@ -7,11 +7,10 @@ import unittest
 from datetime import datetime, timedelta
 
 from main import parse_full_date
-from peeper import generate_user_card, get_daily
+from peeper import generate_user_card, get_daily, render_daily
 from peeper.config import Config, Configs
-from peeper.statistics.board import build_board
+from peeper.models.view import BoardViewDataModel
 from peeper.utils import get_cache_fresh_time, rand_tips
-from peeper.views.misc.board import MiscBoardView
 from test.offline_hydro import OfflineHydro
 
 
@@ -123,8 +122,7 @@ class TestStaleRankingFallback(unittest.TestCase):
         work_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.data_dir = os.path.join(work_dir, "data")
         os.mkdir(self.data_dir)
-        for name in ("tips.json", "logo.png"):
-            shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", name), self.data_dir)
+        shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data/tips.json"), self.data_dir)
         self.target_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.TARGET_DATE}.json")
         self.next_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.NEXT_DATE}.json")
         self.config = Config(work_dir, {
@@ -153,22 +151,14 @@ class TestStaleRankingFallback(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"submissions": submissions, "rankings": rankings}, f, ensure_ascii=False)
 
-    def _rank_section(self, generator):
-        for section in generator.section_content.section_bundle:
-            if getattr(section, "str_header", None) and section.str_header.content == "训练榜单":
-                return section
-
     def test_falls_back_to_next_day_cache(self):
         target = datetime.fromisoformat(self.TARGET_DATE).date()
         daily = get_daily(self.config, target, cache_only=True)
-        model = build_board(daily, target, "full", "Accepted", 10, False)
-        generator = MiscBoardView(self.config, model, os.path.join(self.data_dir, "logo.png"))
-        self.assertIsNone(generator._cache_fresh_time)
-        section = self._rank_section(generator)
-        self.assertEqual([item["str_uname"].content for item in section.section_render_materials],
-                         ["alice", "bob", "carol"])
-        self.assertIn("次日本地缓存", section.str_hint.content)
-        generator.render()  # 回退分支能正常出图
+        model = BoardViewDataModel(daily, target, mode="full", show_unrated=False)
+        self.assertIsNone(daily.snapshot_at)
+        self.assertEqual([row.user.name for row in model.cumulative_ranking.rows], ["alice", "bob", "carol"])
+        self.assertIn("次日本地缓存", model.note)
+        self.assertGreater(render_daily(daily, self.config, target=target, mode="full").width, 0)
 
 
 class TestParseFullDate(unittest.TestCase):

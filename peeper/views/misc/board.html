@@ -1,0 +1,67 @@
+{% extends "shared/base.html" %}
+{% from "shared/components/common.html" import logo as mark, username %}
+{% from "misc/palette.html" import palette with context %}
+{% from "misc/ranking.html" import ranking %}
+{% set full = board.mode == "full" %}
+{% set daily = board.daily_ranking %}
+{% set cumulative = board.cumulative_ranking %}
+{% block styles %}
+  {% include "misc/style.css" %}
+  {% include "misc/board.css" %}
+{% endblock %}
+
+{% macro highlight(label, title, hint="") %}
+  <section class="highlight">
+    <h3>{{ label }}</h3>
+    <h2>{{ title }}</h2>
+    {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
+  </section>
+{% endmacro %}
+
+{% block content %}
+<article class="board" style="--columns:{{ board.columns }}; --start:{{ palette.start }}; --end:{{ palette.end }}">
+  <header>
+    <h1>{{ mark(logo) }}{{ board.title }}</h1>
+    <p>{{ board.target.strftime("%Y.%m.%d") }} <span>·</span> {{ source }}</p>
+  </header>
+  <div class="flow">
+    {% if board.alias != "AC" %}
+      {% include "misc/summary.html" %}
+      {% if daily.rows %}
+        {{ ranking(daily, "分类型提交榜单", board.alias ~ " 排行榜") }}
+      {% else %}
+        {{ highlight("暂无排行", "当前排行榜为空") }}
+      {% endif %}
+    {% else %}
+      {% if daily %}
+        {% if not daily.rows %}
+          {{ highlight(board.day ~ "无 AC 提交", "记录为空") }}
+        {% elif full %}
+          {% set tie = "并列第一 · " ~ (board.champion.first_at | clock) ~ " 率先通过" if board.tied_first else "" %}
+          {{ highlight(board.day ~ "卷王", username(board.champion.user), tie) }}
+          {{ ranking(board.leaders, "过题数榜单", board.day ~ "过题数") }}
+        {% else %}
+          {{ ranking(daily, "过题数榜单", "今日过题数") }}
+        {% endif %}
+        {% if board.summary.total %}{% include "misc/summary.html" %}{% endif %}
+        {% if board.first_ac %}
+          {% set first = board.first_ac %}
+          {{ highlight(board.day ~ "最速通过", username(board.names[first.user.uid]),
+                       (first.at | clock) ~ " 通过了 " ~ first.problem_name) }}
+          {% if full %}
+            {{ highlight(board.day ~ "最受欢迎的题目", board.popular_problem.title,
+                         "共有 " ~ board.popular_problem.users ~ " 人提交本题") }}
+          {% endif %}
+        {% endif %}
+      {% endif %}
+      {% if cumulative.rows %}
+        {{ ranking(cumulative, "训练榜单", "题数排名", board.note) }}
+      {% else %}
+        {{ highlight("暂无排行", "当前排行榜为空", board.note) }}
+      {% endif %}
+      {% if full and daily.rows %}{{ ranking(daily, "完整榜单", board.day ~ " OJ 总榜") }}{% endif %}
+    {% endif %}
+  </div>
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

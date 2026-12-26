@@ -1,0 +1,55 @@
+.card {
+    --accent: color-mix(in srgb, var(--color) 32%, #091725);
+    width: 1408px;
+    background: linear-gradient(150deg, #fbfcff, color-mix(in srgb, var(--color) 24%, white));
+    display: flex;
+    flex-direction: column;
+    gap: 92px;
+    padding-top: 132px;
+}
+.identity { display: flex; gap: 40px; align-items: center; margin-bottom: 30px; }
+.identity img {
+    flex: none;
+    width: 188px;
+    height: 188px;
+    object-fit: cover;
+    border: 7px solid color-mix(in srgb, var(--color) 35%, transparent);
+    border-radius: 52px;
+}
+.identity p { display: flex; align-items: center; gap: 16px; font-size: 36px; font-weight: 900; color: var(--accent); }
+.identity h1 { margin-top: 12px; }
+header > p { font-size: 30px; margin-top: 10px; color: var(--muted); font-weight: 700; }
+.rating {
+    border-radius: 48px;
+    padding: 56px 64px;
+    background: color-mix(in srgb, var(--color) 14%, transparent);
+}
+.rating h2 { font-size: 32px; color: var(--muted); font-weight: 400; }
+.rating div { margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 32px; }
+.rating strong { font-size: 160px; color: var(--accent); line-height: 1.12; }
+.rating b {
+    font-size: 42px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--color) 20%, transparent);
+    border-radius: 80px;
+    padding: 10px 32px 14px;
+    max-width: 45%;
+}
+dl { display: grid; grid-template-columns: repeat(var(--metrics), minmax(0, 1fr)); gap: 26px; }
+dl div { display: flex; flex-direction: column-reverse; justify-content: center; gap: 8px; background: #fff9; border-radius: 36px; padding: 38px 22px; }
+dd { font-size: 50px; font-weight: 900; line-height: 1.2; }
+dt { font-size: 28px; color: var(--muted); font-weight: 700; }
+.detail { padding-left: 30px; }
+.detail h3 { font-weight: 900; position: relative; margin-bottom: 20px; }
+.detail h3::before {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 32px;
+    border-radius: 6px;
+    background: var(--color);
+    opacity: .55;
+    left: -30px;
+    top: 12px;
+}
+.detail p { font-size: 32px; line-height: 1.6; color: #102133d9; margin-top: 8px; }

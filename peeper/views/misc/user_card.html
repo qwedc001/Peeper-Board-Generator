@@ -1,0 +1,50 @@
+{% extends "shared/base.html" %}
+{% from "shared/components/common.html" import logo as mark %}
+{% block styles %}
+  {% include "misc/style.css" %}
+  {% include "misc/user_card.css" %}
+{% endblock %}
+{% block content %}
+<article class="card" style="--color:{{ accent or ['#0072ff', '#00a79d', '#e47742', '#8467ed', '#db4b78'] | random }}">
+  <header>
+    <div class="identity">
+      {% if avatar %}<img src="{{ avatar }}" alt="">{% endif %}
+      <div>
+        <p>{{ mark(logo) }} {{ card.platform_name }} ID</p>
+        <h1>{{ card.handle }}</h1>
+      </div>
+    </div>
+    {% if card.social %}<p>{{ card.social | join(" · ") }}</p>{% endif %}
+    {% if card.timeline %}<p>{{ card.timeline | join(" · ") }}</p>{% endif %}
+  </header>
+
+  {% if card.rating %}
+    <section class="rating">
+      <h2>Ranking Points</h2>
+      <div>
+        <strong>{{ card.rating }}</strong>
+        {% if card.rank %}<b>{{ card.rank }}</b>{% endif %}
+      </div>
+    </section>
+  {% endif %}
+
+  {% set rank_only = card.rank and not card.rating %}
+  {% set count = metrics | length + (1 if rank_only else 0) %}
+  {% if count %}
+    <dl style="--metrics:{{ count if count <= 4 else 3 if count % 3 == 0 else 4 }}">
+      {% if rank_only %}<div><dt>排名</dt><dd>{{ card.rank }}</dd></div>{% endif %}
+      {% for metric in metrics %}
+        <div><dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd></div>
+      {% endfor %}
+    </dl>
+  {% endif %}
+
+  {% for section in card.sections if section.lines %}
+    <section class="detail">
+      <h3>{{ section.title }}</h3>
+      {% for line in section.lines if line | trim %}<p>{{ line }}</p>{% endfor %}
+    </section>
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

@@ -1,0 +1,4 @@
+[submodule "peeper/fonts/na1co-sans"]
+	path = peeper/fonts/na1co-sans
+	url = https://github.com/Floating-Ocean/na1co-sans.git
+	shallow = true

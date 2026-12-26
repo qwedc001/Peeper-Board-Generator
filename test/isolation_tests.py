@@ -9,7 +9,7 @@ from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
-import pixie
+from PIL import Image
 
 from peeper import ErrorCode, PeeperError, get_daily
 from peeper.config import Configs
@@ -21,7 +21,9 @@ class Isolation(OfflineHydro):
     def setUp(self):
         super().setUp()
         shutil.copy(ROOT / "main.py", self.root)
-        shutil.copytree(ROOT / "peeper", self.root / "peeper", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "peeper", self.root / "peeper", ignore=shutil.ignore_patterns("__pycache__", "fonts"))
+        fonts = Path("peeper/fonts/na1co-sans/ttf")
+        shutil.copytree(ROOT / fonts, self.root / fonts)
         self.enterContext(patch("peeper.config.__file__", str(self.root / "peeper/config.py")))
         self.default = self.root / "config.json"
         self.default.write_text(json.dumps([self.config.get_config()]))
@@ -93,7 +95,8 @@ class Isolation(OfflineHydro):
         self.assertEqual(first.returncode, 0, first.stderr)
         image = folder / "demo-output.png"
         original = image.read_bytes()
-        self.assertGreater(pixie.read_image(str(image)).width, 0)
+        with Image.open(image) as png:
+            self.assertGreater(png.width, 0)
         self.assertNotEqual(self.cli(*self.args, "--request-dir", str(folder)).returncode, 0)
         self.assertEqual(image.read_bytes(), original)
         self.assertEqual((folder / "last_traceback.log").read_text(), "ok")

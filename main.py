@@ -13,7 +13,8 @@ from peeper import generate_full, generate_now, generate_rank, generate_user_car
 from peeper.config import Config, Configs
 from peeper.constants import VERSION_INFO
 from peeper.errors import PeeperError
-from peeper.models.verdict import ALIAS_MAP
+from peeper.models.base.verdict import ALIAS_MAP
+from peeper.registry import THEMES
 from peeper.utils import format_date_string
 from peeper.utils.lock import file_mutex
 
@@ -23,7 +24,7 @@ _YESTERDAY = object()
 
 @contextmanager
 def publication(path: Path):
-    # Pixie selects its encoder from the extension. Close the temporary file before reopening it.
+    # Reopen by path only after closing the temporary file on Windows.
     with NamedTemporaryFile(dir=path.parent, suffix=path.suffix, delete=False) as stream:
         tmp = Path(stream.name)
     try:
@@ -57,7 +58,7 @@ def parse_full_date(value: str) -> str:
 
 
 def generate(config: Config, args: argparse.Namespace):
-    options = {"separate_columns": args.separate_cols}
+    options = {"separate_columns": args.separate_cols, "theme": args.theme}
     if args.full is not None:
         target = None if args.full is _YESTERDAY else date.fromisoformat(args.full)
         return generate_full(config, target=target, **options)
@@ -65,7 +66,7 @@ def generate(config: Config, args: argparse.Namespace):
         return generate_now(config, verdict=args.verdict or "AC", **options)
     if args.rank is not None:
         return generate_rank(config, limit=args.rank, **options)
-    return generate_user_card(config, uid=args.query_uid, name=args.query_name)
+    return generate_user_card(config, uid=args.query_uid, name=args.query_name, theme=args.theme)
 
 
 def run(directory, request_parser):
@@ -109,6 +110,7 @@ def run(directory, request_parser):
         "--query_name", type=str, help="根据用户名查询指定用户的信息，生成用户名片图片"
     )
     parser.add_argument("--output", type=str, help="指定生成图片的路径 (包含文件名)")
+    parser.add_argument("--theme", choices=THEMES, help="本次出图使用的主题，覆盖配置文件中的 theme")
     parser.add_argument("--verdict", choices=ALIAS_MAP, help="指定 --now 对应 verdict (使用简写)")
     parser.add_argument("--id", type=str, help="生成指定 id 的榜单(省略则生成全部榜单)")
     parser.add_argument(

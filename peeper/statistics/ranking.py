@@ -1,53 +1,128 @@
-from peeper.models import RankingData
+"""用 UID 合并身份，独立处理排名和展示名。"""
+
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from peeper.models.base import RankingData, SubmissionData
 
 
-def slice_rank_data(rank: list[dict], lim: int, show_unrated: bool = True) -> list[dict]:
-    """针对有排名并列时的切片"""
-    unrated_excluded = [rank_data for rank_data in rank if not rank_data.get('unrated')]
-    if len(unrated_excluded) == 0:
-        return []
-
-    max_rank = min(lim, unrated_excluded[len(unrated_excluded) - 1]['rank'])
-    if not show_unrated:  # 预处理，避免后续无效绘图对象的预绘制
-        max_rank = lim
-        rank = unrated_excluded
-
-    sliced_data = [rank_data for rank_data in rank if rank_data['rank'] <= max_rank]
-    while len(sliced_data) > 0 and sliced_data[-1].get('unrated'):
-        sliced_data.pop()  # 保证后面的打星不会计入
-
-    return sliced_data
+def best_rankings_by_uid(rows: Iterable[RankingData]) -> dict[str, RankingData]:
+    """分页重叠时保留题数最高的一条，同分优先取首次记录。"""
+    best = {}
+    for row in rows:
+        if row.uid not in best or int(row.accepted) > int(best[row.uid].accepted):
+            best[row.uid] = row
+    return best
 
 
-def pack_rank_data(rank: list[RankingData], lim: int, show_unrated: bool) -> list[dict]:
-    rank_by_ac = sorted(rank, key=lambda x: int(x.accepted), reverse=True)
-    rank_data = []
-    rank, last_ac, unrated_cnt = 1, -1, 0
-
-    for i, ranking_data in enumerate(rank_by_ac):
-        if i > 0 and int(ranking_data.accepted) != last_ac and not ranking_data.unrated:
-            rank = i + 1 - unrated_cnt
-        if ranking_data.unrated:
-            unrated_cnt += 1
-        else:
-            last_ac = int(ranking_data.accepted)
-        rank_data.append({'user': ranking_data.user_name, 'rank': rank,
-                          'Accepted': ranking_data.accepted, 'unrated': ranking_data.unrated})
-
-    return slice_rank_data(rank_data, lim, show_unrated)
+def visible_name(name: str) -> str:
+    return " ".join(name.split())
 
 
-def pack_verdict_rank_data(verdict_desc: dict | None, verdict: str, lim: int = -1) -> list[dict]:
-    if verdict_desc is None:
-        return []
+@dataclass(frozen=True)
+class DisplayName:
+    uid: str
+    name: str
+    uid_suffix: str
+    ambiguous: bool
 
-    total_board = []
+    @property
+    def visible(self) -> str:
+        return visible_name(self.name)
+
+    @property
+    def qualified(self) -> str:
+        return self.visible + self.uid_suffix
+
+    @property
+    def text(self) -> str:
+        return self.qualified if self.ambiguous else self.name
+
+
+def display_names(
+    submissions: Iterable[SubmissionData], rankings: Iterable[RankingData]
+) -> dict[str, DisplayName]:
+    """用最后一次提交的名字覆盖旧排名。额外保留排版截断后重名时可用的后缀。"""
+    names = {row.uid: row.user_name for row in rankings}
+    latest = {}
+    for row in submissions:
+        uid = row.user.uid
+        if uid not in latest or row.at > latest[uid]:
+            names[uid] = row.user.name
+            latest[uid] = row.at
+
+    labels = {uid: visible_name(name) for uid, name in names.items()}
+    counts = Counter(labels.values())
+    result = {}
+    for uid, name in labels.items():
+        suffix = f" (UID {uid})" if name else f"(UID {uid})"
+        # 真实用户名可能恰好含有相同的 UID 标记。
+        while name + suffix in counts:
+            suffix += "*"
+        counts[name + suffix] = 1
+        result[uid] = DisplayName(uid, names[uid], suffix, counts[name] > 1 or not name)
+    return result
+
+
+@dataclass(frozen=True)
+class RankingRow:
+    user: DisplayName
+    rank: int
+    value: int
+    unrated: bool = False
+    first_at: int | None = None
+    tied: bool = False
+
+
+def rank_submissions(
+    rows: Iterable[SubmissionData], verdict: str, names: dict[str, DisplayName]
+) -> list[RankingRow]:
+    """AC 按用户和题目去重，其他结果统计次数。同分按首次提交时间排序。"""
+    scores = Counter()
+    first = {}
+    solved = set()
+    for row in rows:
+        if row.verdict != verdict:
+            continue
+        uid = row.user.uid
+        first[uid] = min(first.get(uid, row.at), row.at)
+        if verdict == "Accepted":
+            key = uid, row.problem_key
+            if key in solved:
+                continue
+            solved.add(key)
+        scores[uid] += 1
+
+    result = []
+    for uid in sorted(scores, key=lambda u: (-scores[u], first[u])):
+        tied = bool(result) and scores[uid] == result[-1].value
+        rank = result[-1].rank if tied else len(result) + 1
+        result.append(RankingRow(names[uid], rank, scores[uid], first_at=first[uid], tied=tied))
+    return result
+
+
+def rank_cumulative(
+    rows: Iterable[RankingData], names: dict[str, DisplayName], limit: int, show_unrated: bool
+) -> list[RankingRow]:
+    """打星用户不占名次，保留截止位并列，不展示最后一个有效名次之后的星标。"""
+    result = []
+    rated = last_rated = 0
     rank = 1
-    for i, (user, verdict_cnt) in enumerate(verdict_desc.items()):
-        if i > 0 and verdict_cnt[1] != verdict_desc[list(verdict_desc.keys())[i - 1]][1]:
-            rank = i + 1
-        total_board.append({"user": user, f"{verdict}": verdict_cnt, "rank": rank})
-
-    if lim >= 0:
-        total_board = slice_rank_data(total_board, lim)
-    return total_board
+    previous = None
+    for item in sorted(rows, key=lambda r: int(r.accepted), reverse=True):
+        score = int(item.accepted)
+        if item.unrated:
+            if not show_unrated:
+                continue
+        else:
+            rated += 1
+            if score != previous:
+                rank, previous = rated, score
+            if rank > limit:
+                break
+            last_rated = len(result) + 1
+        result.append(
+            RankingRow(names[item.uid], rank, score, item.unrated, tied=not item.unrated and rank < rated)
+        )
+    return result[:last_rated]

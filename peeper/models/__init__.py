@@ -1,16 +1,15 @@
-from .board import BoardModel, BoardStats
-from .daily import DailyJson
-from .ranking import RankingData
-from .submission import SubmissionData
-from .user import UserCardInfo, UserCardSection, UserData
+"""平台模型及既有 Python 调用方使用的名片输入。"""
+
+from .base import DailyJson, RankingData, SubmissionData, UserData, UserProfileData
+from .view.fields import UserCardInfo, UserCardMetric, UserCardSection
 
 __all__ = [
-    "BoardModel",
-    "BoardStats",
     "DailyJson",
     "RankingData",
     "SubmissionData",
-    "UserData",
-    "UserCardSection",
     "UserCardInfo",
+    "UserCardMetric",
+    "UserCardSection",
+    "UserData",
+    "UserProfileData",
 ]

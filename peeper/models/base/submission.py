@@ -1,0 +1,31 @@
+from dataclasses import dataclass
+
+from .user import UserData
+
+
+@dataclass
+class SubmissionData:
+    user: UserData
+    score: int
+    verdict: str
+    problem_id: str | int | None
+    problem_name: str
+    at: int
+
+    @property
+    def problem_key(self) -> tuple[str, str]:
+        """旧快照缺少题号时用题名近似识别，题名与正式题号分开计数。"""
+        if self.problem_id in (None, ""):
+            return "title", self.problem_name
+        return "id", str(self.problem_id)
+
+    @classmethod
+    def from_json(cls, row: dict):
+        return cls(
+            UserData.from_json(row["user"]),
+            row["score"],
+            row["verdict"],
+            row.get("problem_id", ""),
+            row["problem_name"],
+            row["at"],
+        )

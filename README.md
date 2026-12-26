@@ -6,12 +6,16 @@
 
 ## 快速开始
 
-需要 Python 3.11+ 和 uv。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、uv 和 Git。Misc 使用本地字体、HTML/CSS 和无头 Chromium 出图。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
+git submodule update --init --recursive
 uv sync --frozen
+uv run --frozen playwright install --only-shell chromium
 cp -n config_example.json config.json
 ```
+
+Linux 上缺少浏览器运行库时，可用 `uv run --frozen playwright install --with-deps --only-shell chromium` 安装。字体子模块和浏览器只需在首次使用或版本更新时准备。
 
 已有 `config.json` 时跳过复制。填写 Hydro 站点或域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
 
@@ -35,6 +39,7 @@ uv run python main.py --now --id demo --output today.png
 | 历史榜单，只读本地缓存 | `--full 2026-09-01` |
 | 过题数前 20 名，保留并列 | `--rank 20` |
 | 按 UID 或用户名生成名片 | `--query_uid 2` 或 `--query_name Alice` |
+| 临时指定主题 | `--now --theme misc`，覆盖配置中的 `theme` |
 | 关闭自动分栏 | `--full --no-separate_cols` |
 
 默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`。

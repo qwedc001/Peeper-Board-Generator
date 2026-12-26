@@ -5,7 +5,7 @@ from typing import Self
 
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
-from peeper.models import DailyJson, UserCardInfo
+from peeper.models import DailyJson, UserCardInfo, UserProfileData
 from peeper.utils.lock import file_mutex, resource_key
 
 
@@ -30,7 +30,7 @@ class BasicHandler(ABC):
     def get_daily(self, target: date, *, cache_only: bool = False) -> DailyJson:
         """Return a snapshot. With cache_only, never contact the platform."""
 
-    def get_user(self, *, uid: str | None = None, name: str | None = None) -> UserCardInfo | None:
+    def get_user(self, *, uid: str | None = None, name: str | None = None) -> UserProfileData | UserCardInfo | None:
         raise PeeperError(ErrorCode.UNSUPPORTED, f"{self.config.handler} 不支持用户查询")
 
     def close(self):

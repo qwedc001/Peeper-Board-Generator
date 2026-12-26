@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import requests
+from jinja2 import TemplateNotFound
 
 from peeper import ErrorCode, PeeperError, aio, get_daily, render_daily, submit
 from peeper.config import Config
@@ -102,10 +103,10 @@ class TestBackground(unittest.TestCase):
         self.assertEqual(future.exception().code, ErrorCode.UNKNOWN_HANDLER)
 
     def test_render_error(self):
-        with patch.dict(THEMES, broken={"daily": None}), self.assertRaises(PeeperError) as caught:
+        with patch.dict(THEMES, broken={"daily": "broken/missing.html"}), self.assertRaises(PeeperError) as caught:
             render_daily(DailyJson([], []), config(), target=date.today(), theme="broken")
         self.assertEqual(caught.exception.code, ErrorCode.RENDER)
-        self.assertIsInstance(caught.exception.__cause__, TypeError)
+        self.assertIsInstance(caught.exception.__cause__, TemplateNotFound)
 
     def test_timeout_does_not_expose_request_details(self):
         with (

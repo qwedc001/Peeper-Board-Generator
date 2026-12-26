@@ -1,0 +1,16 @@
+{% macro logo(image) %}
+  {% if image %}
+    <span class="logo custom" style="--image:url('{{ image }}')"></span>
+  {% else %}
+    <svg class="logo" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round">
+      <path d="M17 49V82 M50 16V82 M83 33V82"/>
+    </svg>
+  {% endif %}
+{% endmacro %}
+
+{% macro username(user) -%}
+  <span class="username" data-uid="{{ user.uid }}">
+    <span class="handle">{{ user.visible }}</span>
+    <span class="suffix"{% if not user.ambiguous %} hidden{% endif %}>{{ user.uid_suffix | trim }}</span>
+  </span>
+{%- endmacro %}

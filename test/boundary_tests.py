@@ -14,7 +14,7 @@ from peeper.handlers.hydro.errors import HydroErrorCode
 from peeper.handlers.hydro.refresh import HydroRefresh
 from peeper.handlers.hydro.submission import fetch_submissions
 from peeper.models import DailyJson, SubmissionData, UserData
-from peeper.statistics.board import generate_board_data
+from peeper.models.view import BoardViewDataModel
 from peeper.statistics.submission import get_first_ac
 from peeper.utils.storage import atomic_json
 from test import live_hydro
@@ -274,27 +274,28 @@ class TestContracts(OfflineHydro):
         rows = [row("Alice", 900), row("Bob", 1000), row("Carol", 500, "Wrong Answer")]
         for order in itertools.permutations(rows):
             items = list(order)
-            self.assertIs(generate_board_data(items, "Accepted").first_ac, rows[0])
+            self.assertIs(BoardViewDataModel(DailyJson(items, []), date.today()).first_ac, rows[0])
             self.assertEqual(tuple(items), order)
-        self.assertEqual(get_first_ac([rows[-1]]).user.uid, "-1")
+        self.assertIsNone(get_first_ac([rows[-1]]))
 
     def test_filtered_board_keeps_totals_when_no_verdict_matches(self):
         row = SubmissionData(UserData("Alice", "1", 0), 100, "Accepted", "1", "A", 900)
-        stats = generate_board_data([row], "Wrong Answer")
-        self.assertEqual(stats.total_board, [])
-        self.assertEqual(stats.total_submits, 1)
-        self.assertEqual(stats.ac_rate, 1)
-        self.assertEqual(stats.verdict_data["verdicts"], {"Accepted": 1})
-        self.assertEqual(stats.users_submitted, 1)
+        stats = BoardViewDataModel(DailyJson([row], []), date.today(), verdict="Wrong Answer")
+        self.assertEqual(stats.daily_ranking.rows, ())
+        self.assertEqual(stats.summary.total, 1)
+        self.assertEqual(stats.summary.ac_rate, 1)
+        self.assertEqual(stats.summary.verdicts, {"Accepted": 1})
+        self.assertEqual(stats.summary.users, 1)
 
     def test_duplicate_ac_counts_once_but_preserves_submit_count(self):
         alice = UserData("Alice", "1", 0)
         rows = [SubmissionData(alice, 100, "Accepted", "1", "A", t) for t in (100, 500)]
         for submissions in (rows, rows[::-1]):
-            stats = generate_board_data(submissions, "Accepted")
-            self.assertEqual(stats.total_submits, 2)
-            self.assertEqual(stats.total_board[0]["Accepted"], (100, 1))
-            self.assertEqual(stats.ac_rate, 1)
+            stats = BoardViewDataModel(DailyJson(submissions, []), date.today())
+            self.assertEqual(stats.summary.total, 2)
+            first = stats.daily_ranking.rows[0]
+            self.assertEqual((first.first_at, first.value), (100, 1))
+            self.assertEqual(stats.summary.ac_rate, 1)
 
     def test_no_ac_and_empty_snapshot_are_distinct(self):
         row = SubmissionData(
@@ -302,11 +303,11 @@ class TestContracts(OfflineHydro):
         )
         for rows in ([], [row]):
             with self.subTest(count=len(rows)):
-                stats = generate_board_data(rows, "Accepted")
-                self.assertEqual(stats.total_submits, len(rows))
-                self.assertEqual(stats.total_board, [])
-                self.assertEqual(stats.first_ac.user.uid, "-1")
-                self.assertEqual(stats.ac_rate, 0)
+                stats = BoardViewDataModel(DailyJson(rows, []), date.today())
+                self.assertEqual(stats.summary.total, len(rows))
+                self.assertEqual(stats.daily_ranking.rows, ())
+                self.assertIsNone(stats.first_ac)
+                self.assertEqual(stats.summary.ac_rate, 0 if rows else None)
                 self.assertGreater(
                     render_daily(
                         DailyJson(rows, []), self.config, target=date.today()

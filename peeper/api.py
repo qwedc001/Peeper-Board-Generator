@@ -1,19 +1,14 @@
 """Public entry points for the CLI and Python callers."""
 
 from datetime import date, timedelta
-from pathlib import Path
-from threading import RLock
-
-import pixie
 
 from .config import Config
 from .errors import ErrorCode, PeeperError, wrap_errors
-from .models import DailyJson, UserCardInfo
-from .models.verdict import ALIAS_MAP
+from .models import DailyJson, UserCardInfo, UserProfileData
+from .models.base.verdict import ALIAS_MAP
+from .models.view import BoardViewDataModel, UserCardViewDataModel
 from .registry import get_handler, get_view
-from .statistics.board import build_board
-
-_render_lock = RLock()
+from .rendering.renderer import RenderedImage, render
 
 
 def _validate_target(target: date) -> None:
@@ -29,10 +24,6 @@ def get_daily(config: Config, target: date, *, cache_only: bool = False) -> Dail
         return handler.get_daily(target, cache_only=cache_only)
 
 
-def _logo(config: Config) -> str:
-    return str(Path(config.work_dir) / "data" / "logo.png")
-
-
 def render_daily(
     daily: DailyJson,
     config: Config,
@@ -43,7 +34,7 @@ def render_daily(
     limit: int = 10,
     theme: str | None = None,
     separate_columns: bool = True,
-) -> pixie.Image:
+) -> RenderedImage:
     """Render an in-memory snapshot without creating a platform handler."""
     _validate_target(target)
     if not isinstance(daily, DailyJson):
@@ -71,7 +62,7 @@ def _generate(
     limit=10,
     theme=None,
     separate_columns=True,
-) -> pixie.Image:
+) -> RenderedImage:
     # Validate before an OJ can refresh remote statistics.
     if type(limit) is not int:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为整数")
@@ -85,17 +76,22 @@ def _generate(
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"该榜单不支持 {verdict}")
     if daily is None:
         daily = get_daily(config, target, cache_only=cache_only)
-    with wrap_errors(ErrorCode.INTERNAL, "整理榜单数据失败"):
-        model = build_board(
-            daily, target, mode, verdict, max(5, min(100, limit)), config.get_config()["show_unrated"]
-        )
-    with _render_lock, wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
-        return view(config, model, _logo(config), separate_columns=separate_columns).render()
+    model = BoardViewDataModel(
+        daily,
+        target,
+        mode,
+        verdict,
+        max(5, min(100, limit)),
+        show_unrated=config.get_config()["show_unrated"],
+        separate_columns=separate_columns,
+    )
+    with wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
+        return render(view, config, model)
 
 
 def generate_now(
     config: Config, *, verdict: str = "Accepted", theme: str | None = None, separate_columns: bool = True
-) -> pixie.Image:
+) -> RenderedImage:
     return _generate(
         config, date.today(), "now", verdict=verdict, theme=theme, separate_columns=separate_columns
     )
@@ -103,7 +99,7 @@ def generate_now(
 
 def generate_full(
     config: Config, *, target: date | None = None, theme: str | None = None, separate_columns: bool = True
-) -> pixie.Image:
+) -> RenderedImage:
     day = target if target is not None else date.today() - timedelta(days=1)
     return _generate(
         config, day, "full", cache_only=target is not None, theme=theme, separate_columns=separate_columns
@@ -112,7 +108,7 @@ def generate_full(
 
 def generate_rank(
     config: Config, *, limit: int = 10, theme: str | None = None, separate_columns: bool = True
-) -> pixie.Image:
+) -> RenderedImage:
     return _generate(
         config, date.today(), "rank", limit=limit, theme=theme, separate_columns=separate_columns
     )
@@ -120,7 +116,7 @@ def generate_rank(
 
 def generate_user_card(
     config: Config, *, uid: str | None = None, name: str | None = None, theme: str | None = None
-) -> pixie.Image:
+) -> RenderedImage:
     query = uid if uid is not None else name
     if (uid is not None and name is not None) or not isinstance(query, str) or not query.strip():
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "请指定 UID 或用户名中的一项")
@@ -131,8 +127,24 @@ def generate_user_card(
         info = UserCardInfo(
             config.handler,
             "用户不存在",
+            missing=True,
             timeline=[f"未找到用户 {uid or name}"],
             data_source=config.get_config().get("board_name", config.handler),
         )
-    with _render_lock, wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
-        return view(config, info, _logo(config)).render()
+    return _render_card(view, config, info)
+
+
+def render_user_card(
+    profile: UserProfileData | UserCardInfo, config: Config, *, theme: str | None = None
+) -> RenderedImage:
+    """直接用内存中的用户资料出图，头像和站点标志仍按需获取。"""
+    if not isinstance(profile, (UserProfileData, UserCardInfo)):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "用户资料类型无效")
+    view = get_view(theme or config.get_config().get("theme", "misc"), "user")
+    return _render_card(view, config, profile)
+
+
+def _render_card(view: str, config: Config, profile: UserProfileData | UserCardInfo) -> RenderedImage:
+    model = UserCardViewDataModel(profile) if isinstance(profile, UserProfileData) else profile
+    with wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
+        return render(view, config, model)

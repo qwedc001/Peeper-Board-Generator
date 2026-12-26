@@ -1,0 +1,84 @@
+.board {
+    --accent: color-mix(in srgb, var(--start) 24%, #071927);
+    --gap: 76px;
+    width: calc(192px + 1056px * var(--columns));
+    background:
+        linear-gradient(rgb(255 255 255 / 70%) 0 0),
+        linear-gradient(155deg, var(--start), var(--end));
+}
+header { margin-bottom: 92px; }
+h1 { display: flex; align-items: center; gap: 28px; }
+header p { margin-top: 18px; font-size: 36px; font-weight: 700; color: var(--muted); }
+header p span { padding: 0 12px; }
+.flow { column-count: var(--columns); column-gap: 92px; }
+section { break-inside: avoid; padding-bottom: var(--gap); }
+.wide { column-span: all; }
+h3 { margin-bottom: 12px; }
+h2 small { margin-left: 12px; font-size: 44px; white-space: nowrap; }
+.hint { color: var(--muted); font-size: 29px; margin-top: 18px; line-height: 1.55; }
+
+/* 各栏平分可用宽度，条形的长度始终采用同一张表的数值范围。 */
+.rank-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--tracks), minmax(0, 1fr));
+    gap: 92px;
+    margin-top: 32px;
+}
+ol { display: grid; align-content: start; gap: 28px; list-style: none; }
+li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 120px;
+    font-weight: 700;
+    font-size: 38px;
+    align-items: center;
+    line-height: 1.15;
+}
+.track {
+    display: grid;
+    grid-template-columns: 126px minmax(0, 1fr);
+    align-items: center;
+    min-height: 82px;
+    position: relative;
+    isolation: isolate;
+}
+.track b { font-size: 62px; text-align: center; padding-bottom: 9px; }
+.track i {
+    position: absolute;
+    z-index: -1;
+    height: 56px;
+    top: calc(50% - 25px);
+    width: calc(30% + 70% * var(--progress));
+    border-radius: 32px;
+    background: linear-gradient(95deg, #051a3114, #051a3123);
+}
+li strong { font-size: 42px; text-align: right; }
+.tied i { opacity: .72; }
+.unrated { opacity: .51; }
+.omitted { font-size: 33px; }
+.omitted i {
+    mask: repeating-linear-gradient(to right, black 0 88px, transparent 88px 104px);
+    opacity: .65;
+}
+
+/* 统计区只消费数值，空时段也占一格。 */
+.summary dl { display: flex; gap: 32px; justify-content: space-between; flex-wrap: wrap; }
+.verdict { display: inline-block; }
+.summary dt { font-size: 36px; font-weight: 700; }
+.summary dd { margin-top: 12px; font-size: 68px; font-weight: 900; line-height: 1.3; }
+.summary dd span { opacity: .56; }
+figure { margin-top: var(--gap); }
+.chart { height: 232px; display: flex; gap: 14px; padding: 0 10px; margin-top: 38px; }
+.chart div { position: relative; flex: 1; }
+.chart i {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: calc((100% - 16px) * var(--total) + 16px);
+    border-radius: 16px;
+    background: #051a3120;
+}
+.chart i + i {
+    height: calc((100% - 16px) * var(--ac) + 16px);
+    background: #051a3138;
+}
+.hours { display: flex; justify-content: space-between; color: var(--muted); margin-top: 12px; font-size: 23px; }

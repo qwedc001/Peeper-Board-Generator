@@ -1,1 +1,2 @@
 VERSION_INFO = "v1.2.5"
+IMAGE_COPYRIGHT = "©2023-2026 P.B.G. Dev Team."
