@@ -2,11 +2,11 @@
 
 把 Hydro 的提交记录和排名生成 PNG 榜单或用户名片。可以直接使用命令行，也可以在机器人里调用同步或异步 Python API。
 
-[样图](#样图) · [Python API 与架构](docs/architecture.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
+[主题](#榜单主题) · [样图](#样图) · [Python API 与架构](docs/architecture.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
 
 ## 快速开始
 
-需要 Python 3.11+ 和 uv。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、Git 和 uv。当前锁定了 [支持 XML 布局并内置 Na1coSans 的 Easy-Pixie 版本](https://github.com/qwedc001/Easy-Pixie/commit/97e6cc24a00b3a6e9e6a65d2bd44e9120420c961)，首次安装需要访问 GitHub。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
 uv sync --frozen
@@ -22,6 +22,31 @@ uv run python main.py --now --id demo --output today.png
 ```
 
 成功后打开当前目录的 `today.png`。一个配置文件可包含多个榜单，每个榜单的 `id` 必须唯一且不能包含路径分隔符。省略 `--id` 会按顺序生成全部榜单。
+
+## 榜单主题
+
+默认使用 `misc`。四套主题都支持榜单和用户名片，PNG 图片保留透明外边距。赛点晨报使用直角，其余主题使用圆角。单栏和多栏排名都同时显示数值和进度条，同一张表各栏使用相同的比例尺。页脚统一显示生成器版本、版权、时间和数据来源。下图从左到右依次为 Misc、赛点晨报、夜航和苔庭。
+
+![四个主题的多栏昨日榜单对照](docs/images/themes.png)
+
+| 主题 | 视觉设计 | 适用场景 |
+| --- | --- | --- |
+| Misc `misc` | 渐变底色、横向进度条，分区展示统计与排名 | 查看完整日榜和提交详情 |
+| 赛点晨报 `press` | 冲刺剪影、黑红双线、终点旗。两张长度相近的榜单并排显示 | 在一屏内对照当日和累计过题数 |
+| 夜航 `night` | 月夜赛道、底边进度条。分时折线图展示每小时的总提交数和通过数 | 快速比较提交量和通过情况 |
+| 苔庭 `garden` | 植物版画、花朵名次标记。每小时的提交量以幼苗高度表示 | 观察一天里的训练节奏 |
+
+在单个榜单配置中设置 `"theme": "garden"` 即可使用苔庭。命令行的 `--theme` 和 Python 同步、异步接口的 `theme` 参数可临时覆盖配置。
+
+### 用户名片
+
+按用户名或 UID 查询，例如 `--query_name Alice --theme night`。
+
+![李华的四主题用户名片](docs/images/cards.png)
+
+### 自动分栏
+
+单张排名表从 15 行起分两栏，从 30 行起分三栏。先从上往下读，再向右换栏。传入 `--no-separate_cols` 或在 Python 中设置 `separate_columns=False` 可保持单栏。
 
 ## 常用命令
 
@@ -51,12 +76,17 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 ## 样图
 
-[昨日榜单](docs/images/example_full.png) · [今日榜单](docs/images/example_now.png) · [WA 榜单](docs/images/example_verdict_wa.png) · [多栏榜单](docs/images/example_full_multi.png)
+| 样图 | 命令行参数 |
+| --- | --- |
+| [Misc · 多栏昨日榜](docs/images/example_full_multi.png) | `--full --theme misc` |
+| [赛点晨报 · 单栏昨日榜](docs/images/example_full.png) | `--full --theme press --no-separate_cols` |
+| [夜航 · WA 榜](docs/images/example_verdict_wa.png) | `--now --verdict WA --theme night` |
+| [苔庭 · 今日榜](docs/images/example_now.png) | `--now --theme garden` |
 
 <details>
-<summary>展开预览多栏榜单</summary>
+<summary>查看四套主题的累计过题排行</summary>
 
-![多栏展示的昨日榜单](docs/images/example_full_multi.png)
+![四主题累计过题排行](docs/images/columns.png)
 
 </details>
 

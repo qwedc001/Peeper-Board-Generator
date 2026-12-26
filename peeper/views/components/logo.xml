@@ -1,0 +1,7 @@
+<View name="Logo">
+    <Shape>
+        <Rect centerX="25%" y="43.75%" width="@stroke" height="37.5%" radius="@radius" color="@color"/>
+        <Rect centerX="50%" y="18.75%" width="@stroke" height="62.5%" radius="@radius" color="@color"/>
+        <Rect centerX="75%" y="31.25%" width="@stroke" height="50%" radius="@radius" color="@color"/>
+    </Shape>
+</View>

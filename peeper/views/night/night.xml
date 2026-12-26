@@ -1,0 +1,291 @@
+<Views name="night">
+    <Resources>
+        <Dimen name="columnExpansion" value="264"/>
+        <Dimen name="detailLabel" value="184"/>
+        <Dimen name="detailSize" value="26"/>
+        <Color name="frame" value="#0B1220"/>
+        <Color name="panel" value="#111F32"/>
+        <Color name="rule" value="#253950"/>
+        <Color name="ink" value="#EAF2FF"/>
+        <Color name="muted" value="#A3BAD0"/>
+        <Color name="mint" value="#52E5B7"/>
+        <Color name="amber" value="#FFBB55"/>
+        <Dimen name="icon" value="66"/>
+        <String name="iconWeight" value="M"/>
+        <Dimen name="single" value="38"/>
+        <Dimen name="multi" value="35"/>
+        <Dimen name="span" value="1080"/>
+        <Dimen name="margin" value="96"/>
+        <Color name="accent" value="#52E5B7"/>
+        <Color name="alternate" value="#FFBB55"/>
+        <Dimen name="logo" value="118"/>
+        <Dimen name="logoFont" value="81"/>
+    </Resources>
+    <Import name="RankName" src="../components/rank_name.xml"/>
+    <Import name="Footer" src="../components/footer.xml"/>
+    <Frame padding="32" top="92" radius="88" color="@color.frame"/>
+    <View name="BoardView">
+        <Column width="match_parent" padding="0 96" background="@color.frame">
+            <Stack height="266">
+                <Skyline width="696" height="190"/>
+                <Column padding="38 0 0 0" gap="6">
+                    <Row verticalAlign="center" gap="6">
+                        <Image id="logo" fit="fill" width="@dimen.logo" height="@dimen.logo"/>
+                        <Text lineHeight="em" maxLines="1" inkAlign="top" autoSize="true" color="@color.ink" id="title" size="81" fontWeight="H" width="550"/>
+                    </Row>
+                    <Text lineHeight="em" maxLines="1" id="date_label" size="26" color="@color.muted" width="match_parent" margin="0 530 0 0"/>
+                </Column>
+            </Stack>
+            <Summary if="@model.stats" stats="@model.stats" extra="@summary"/>
+            <Column for="table in tables" width="match_parent" margin="0 0 52 0">
+                <Heading title="@table.data.title" color="@table.accent" height="79" padding="10 0 0 0" size="44"/>
+                <Row gap="40" equal="true" roundMode="floor">
+                    <Column for="column in table.columns">
+                        <Group for="row in column">
+                            <Text lineHeight="em" maxLines="1" if="@row.message" id="row.message" size="28" color="@color.muted"
+                                   width="match_parent" height="79" align="center" verticalAlign="center"/>
+                            <Group if="!@row.message">
+                                <RankRow if="@row.leader" row="@row" size="@table.size" ink="@color.ink" color="@color.amber" bar="#BD8748" fontWeight="B"/>
+                                <RankRow if="@row.data.unrated" row="@row" size="@table.size" ink="@color.muted" color="@color.muted" bar="#30786E" fontWeight="M"/>
+                                <RankRow if="@row.normal" row="@row" size="@table.size" ink="@color.ink" color="@table.accent" bar="#30786E" fontWeight="M"/>
+                            </Group>
+                        </Group>
+                    </Column>
+                    <Text lineHeight="em" maxLines="1" if="!@table.columns" size="32" color="@color.muted" height="79" width="match_parent"
+                           background="@color.panel" radius="10" align="center" verticalAlign="center">暂无排名</Text>
+                </Row>
+                <Text lineHeight="em" maxLines="1" if="@table.omitted" id="table.omitted" size="29" color="@color.muted"
+                       height="54" width="match_parent" align="right" verticalAlign="center"/>
+            </Column>
+            <Divider color="@color.rule" thickness="2" margin="-8 0 6 0"/>
+            <Footer data="@footer" ink="@color.ink" muted="@color.muted" accent="@color.accent" size="24" fontWeight="M" height="145"/>
+        </Column>
+    </View>
+
+    <Component name="RankRow">
+        <Column height="79">
+            <Row height="75" width="match_parent">
+                <Text lineHeight="em" maxLines="1" id="row.rank" margin="17 0 0 0" width="90" size="32" fontWeight="B" color="@color" align="center"/>
+                <RankName data="@row.data" weight="1" size="@size" ink="@ink" fontWeight="@font_weight" margin="13 31 0 3"/>
+                <Text lineHeight="em" maxLines="1" autoSize="true" id="row.data.value" margin="12 0 0 0" width="126" size="39" fontWeight="H" color="@color" align="right"/>
+            </Row>
+            <Shape height="4">
+                <Rect color="#1B2C42"/>
+                <Rect color="@bar" fraction="@row.progress"/>
+            </Shape>
+        </Column>
+    </Component>
+
+    <Component name="Heading">
+        <Row height="@height" gap="18" padding="@padding">
+            <Shape width="42" height="37">
+                <Path color="@color" d="M0 37L11 0H23L12 37Z M19 37L30 0H42L31 37Z"/>
+            </Shape>
+            <Text lineHeight="em" maxLines="1" inkAlign="top" autoSize="true" color="@color.ink" id="title" size="@size" fontWeight="H" weight="1"/>
+        </Row>
+    </Component>
+
+    <Component name="Metric">
+        <Column weight="1" padding="@padding" gap="11" align="@align">
+            <Text lineHeight="em" maxLines="1" id="label" size="@label_size" color="@color.muted"/>
+            <Text lineHeight="em" maxLines="1" autoSize="true" width="match_parent" id="value" format="@pattern" fontWeight="H" size="@size" color="@color" align="@align"/>
+        </Column>
+    </Component>
+
+    <Component name="Stat">
+        <Metric label="@label" value="@value" color="@color" pattern="@pattern"
+                padding="0 15" align="center" labelSize="28" size="56"/>
+    </Component>
+
+    <Component name="Summary">
+        <Column width="match_parent">
+            <Column height="444" width="match_parent" background="@color.panel" radius="20">
+                <Row height="195" padding="26 0 0 0">
+                    <Stat label="提交总数" value="@stats.total_submits" color="@color.ink" pattern=""/>
+                    <Divider color="@color.rule" thickness="2" vertical="true" height="91" margin="8 0 0 0"/>
+                    <Stat label="提交人数" value="@stats.users_submitted" color="@color.ink" pattern=""/>
+                    <Divider color="@color.rule" thickness="2" vertical="true" height="91" margin="8 0 0 0"/>
+                    <Stat label="通过率" value="@stats.ac_rate" color="@color.mint" pattern=".2%"/>
+                    <Divider color="@color.rule" thickness="2" vertical="true" height="91" margin="8 0 0 0"/>
+                    <Stat label="平均分" value="@stats.avg_score" color="@color.ink" pattern=".2f"/>
+                </Row>
+                <Column padding="0 22" gap="17">
+                    <Row gap="18" height="42" padding="0 16">
+                        <Text lineHeight="em" maxLines="1" color="@color.ink" size="31" fontWeight="B">分时提交</Text>
+                        <Text lineHeight="em" maxLines="1" id="extra.peak" size="26" color="@color.muted" margin="5 0 0 0"/>
+                        <Spacer weight="1"/>
+                        <Divider width="36" thickness="4" color="#7EA6DA" margin="18 0 0 0"/>
+                        <Text lineHeight="em" maxLines="1" size="27" color="@color.muted" margin="1 22 0 0">总提交</Text>
+                        <Divider width="36" thickness="4" color="@color.mint" margin="18 0 0 0"/>
+                        <Text lineHeight="em" maxLines="1" size="27" color="@color.muted" margin="1 8 0 0">通过</Text>
+                    </Row>
+                    <Hourly series="@extra.series"/>
+                </Column>
+            </Column>
+            <Grid columns="2" gap="40" height="146" margin="68 0 0 0">
+                <Column for="feature in extra.features" gap="19">
+                    <Row gap="20">
+                        <Text lineHeight="em" maxLines="1" id="feature.label" fontWeight="B" size="28" color="@color.amber"/>
+                        <Text lineHeight="em" maxLines="1" id="feature.detail" size="28" weight="1" color="@color.muted"/>
+                    </Row>
+                    <Text lineHeight="em" maxLines="1" color="@color.ink" id="feature.name" fontWeight="B" size="40"/>
+                </Column>
+            </Grid>
+            <Row for="detail in extra.details">
+                <Text lineHeight="em" maxLines="1" id="detail.label" width="@dimen.detailLabel" size="@dimen.detailSize" color="@color.mint" fontWeight="B"/>
+                <Text id="detail.items" separator=" · " lineHeight="46" weight="1" size="@dimen.detailSize" color="@color.muted"/>
+            </Row>
+            <Spacer if="@extra.details" height="20"/>
+            <Spacer height="16"/>
+        </Column>
+    </Component>
+
+    <Component name="Hourly">
+        <Column>
+            <Chart if="@series" id="series" height="158" legend="false" labelSize="26" strokeWidth="5" tickStep="3"
+               colors="#7EA6DA #52E5B7" axisColor="@color.muted"
+               labels="00 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23"/>
+            <Text lineHeight="em" maxLines="1" if="!@series" width="match_parent" height="150" size="32" color="@color.muted" align="center" verticalAlign="center">暂无提交</Text>
+        </Column>
+    </Component>
+
+    <View name="UserCardView">
+        <Column width="match_parent" padding="0 96" background="@color.frame">
+            <Stack height="357">
+                <Skyline width="888" height="243"/>
+                <Column padding="60 0 0 0">
+                    <Shape height="24">
+                        <Path color="@color.mint" d="M0 0h4v24h-4Z M120 0h4v24h-4Z M180 0h4v24h-4Z M240 0h4v24h-4Z M300 0h4v24h-4Z M60 0h4v24h-4Z"/>
+                        <Path color="@color.muted" d="M105 0h4v12h-4Z M135 0h4v12h-4Z M15 0h4v12h-4Z M150 0h4v12h-4Z M165 0h4v12h-4Z M195 0h4v12h-4Z M210
+                            0h4v12h-4Z M225 0h4v12h-4Z M255 0h4v12h-4Z M270 0h4v12h-4Z M285 0h4v12h-4Z M30 0h4v12h-4Z M315
+                            0h4v12h-4Z M330 0h4v12h-4Z M345 0h4v12h-4Z M45 0h4v12h-4Z M75 0h4v12h-4Z M90 0h4v12h-4Z"/>
+                    </Shape>
+                    <Text lineHeight="em" maxLines="1" color="@color.ink" size="74" fontWeight="H" height="100" margin="21 0 21 -3">选手名片</Text>
+                    <Row gap="20" height="76" verticalAlign="center">
+                        <Image fit="cover" clipRadius="10" id="icon" width="76" height="76" padding="5" background="@color.ink" radius="14"/>
+                        <Column width="368" gap="18">
+                            <Text lineHeight="em" maxLines="1" id="source" size="28" color="@color.muted"/>
+                            <Text lineHeight="em" maxLines="1" if="@platform" id="platform" size="27" color="@color.muted"/>
+                        </Column>
+                    </Row>
+                </Column>
+            </Stack>
+            <Row gap="26" margin="0 0 38 0">
+                <Portrait avatar="@avatar" initial="@initial"/>
+                <Column weight="1" justify="center" minHeight="250">
+                    <Text lineHeight="em" maxLines="1" color="@color.ink" id="info.handle" size="63" fontWeight="H" height="93"/>
+                    <Text for="line in info.timeline" if="@line" id="line" size="31" lineHeight="45" color="@color.muted"/>
+                    <Text for="line in info.social" if="@line" id="line" size="31" lineHeight="45" color="@color.mint"/>
+                </Column>
+            </Row>
+            <Row for="panel in card.panels" width="match_parent" height="141" background="@color.panel" radius="18" margin="0 0 16 0">
+                <Row if="@panel.gauge" width="match_parent" padding="0 29" gap="44" verticalAlign="center" height="141">
+                    <Text lineHeight="em" maxLines="1" id="panel.gauge.label" size="35" color="@color.muted" width="465"/>
+                    <Text lineHeight="em" maxLines="1" autoSize="true" if="@panel.gauge.featured" id="panel.gauge.value" size="52" color="@color.amber" fontWeight="H" weight="1" align="right"/>
+                    <Text lineHeight="em" maxLines="1" autoSize="true" if="@panel.gauge.accepted" id="panel.gauge.value" size="52" color="@color.mint" fontWeight="H" weight="1" align="right"/>
+                    <Text lineHeight="em" maxLines="1" autoSize="true" if="@panel.gauge.normal" id="panel.gauge.value" size="52" color="@color.ink" fontWeight="H" weight="1" align="right"/>
+                </Row>
+                <Group for="item in panel.items">
+                    <Divider if="@item_index" color="@color.rule" thickness="2" vertical="true" height="87" margin="27 0 0 0"/>
+                    <Metric if="@item.featured" label="@item.label" value="@item.value" color="@color.amber" pattern="" padding="15 28 0 28" align="left" labelSize="29" size="52"/>
+                    <Metric if="@item.accepted" label="@item.label" value="@item.value" color="@color.mint" pattern="" padding="15 28 0 28" align="left" labelSize="29" size="52"/>
+                    <Metric if="@item.normal" label="@item.label" value="@item.value" color="@color.ink" pattern="" padding="15 28 0 28" align="left" labelSize="29" size="52"/>
+                </Group>
+            </Row>
+            <Column for="section in card.sections" margin="0 0 28 0">
+                <Heading if="@section.title" title="@section.title" color="@color.mint" height="83" padding="19 0 0 0" size="43"/>
+                <Row for="event in section.events" gap="23" margin="0 0 20 0">
+                    <Shape width="32" height="match_parent">
+                        <Group if="!@event_last">
+                            <Rect x="15" y="23" width="3" height="20" color="@color.rule"/>
+                            <Rect x="15" y="43" width="3" color="@color.rule"/>
+                        </Group>
+                        <Circle x="16" y="23" radius="16" color="@color.frame"/>
+                        <Circle if="@event.accepted" x="16" y="23" radius="10" color="@color.mint"/>
+                        <Circle if="!@event.accepted" x="16" y="23" radius="10" color="@color.muted"/>
+                    </Shape>
+                    <Text id="event.text" weight="1" size="34" lineHeight="50" color="@color.ink"/>
+                </Row>
+                <Text for="line in section.paragraphs" id="line" size="34" lineHeight="50" margin="0 0 4 0" color="@color.ink"/>
+            </Column>
+            <Divider color="@color.rule" thickness="2" margin="0 0 -2 0"/>
+            <Footer data="@footer" ink="@color.ink" muted="@color.muted" accent="@color.accent" size="24" fontWeight="M" height="145"/>
+        </Column>
+    </View>
+
+    <Component name="Portrait">
+        <Stack width="250" height="250">
+            <Shape width="250" height="250">
+                <Circle x="124" y="125" radius="125" color="@color.panel"/>
+                <Rays center="124 125" radii="104 120" start="90" step="30" count="8" strokeWidth="4" color="@color.mint"/>
+                <Rays center="124 125" radii="104 120" start="360" step="30" count="3" strokeWidth="4" color="@color.mint"/>
+                <Rays center="124 125" radii="110 120" start="97.5" step="30" count="8" strokeWidth="4" color="#40677F"/>
+                <Rays center="124 125" radii="110 120" start="367.5" step="30" count="3" strokeWidth="4" color="#40677F"/>
+                <Rays center="124 125" radii="110 120" start="105" step="30" count="12" strokeWidth="4" color="#40677F"/>
+                <Rays center="124 125" radii="110 120" start="112.5" step="30" count="7" strokeWidth="4" color="#40677F"/>
+                <Rays center="124 125" radii="110 120" start="352.5" step="30" count="4" strokeWidth="4" color="#40677F"/>
+                <Rays center="124 125" radii="110 120" start="322.5" step="15" count="2" strokeWidth="4" color="@color.amber"/>
+                <Rays center="124 125" radii="104 120" start="330" step="0" count="1" strokeWidth="4" color="@color.amber"/>
+                <Circle x="124" y="125" radius="97" color="@color.rule"/>
+            </Shape>
+            <Image fit="cover" clipRadius="96" if="@avatar" id="avatar" width="192" height="192" margin="29 0 0 28"/>
+            <Text lineHeight="em" maxLines="1" if="!@avatar" id="initial" width="144" size="100" color="@color.ink" fontWeight="H"
+                   margin="60 0 0 52" align="center"/>
+        </Stack>
+    </Component>
+
+    <Component name="Skyline">
+        <Row width="match_parent" margin="43 0 0 0">
+            <Spacer weight="1"/>
+            <Shape width="@width" height="@height" viewBox="1200 328">
+                <Rect color="@color.frame"/>
+                <Circle x="968" y="145" radius="122" color="#112439"/>
+                <Circle x="968" y="145" radius="104" color="#17364A"/>
+                <Circle x="968" y="145" radius="84" color="#A1FFE1"/>
+                <Path color="#17364A" d="M880 142h176v2.2h-176Z M880 155h176v3.5h-176Z M880 171h176v5.1h-176Z M880 190h176v7h-176Z"/>
+                <Path color="#456780" d="M599,120 689,92 684,96Z"/>
+                <Circle x="684" y="94" radius="3" color="@color.ink"/>
+                <Path color="#456780" d="M733,87 823,59 818,63Z"/>
+                <Circle x="818" y="61" radius="3" color="@color.ink"/>
+                <Path color="#456780" d="M1003,116 1093,88 1088,92Z"/>
+                <Circle x="1088" y="90" radius="3" color="@color.ink"/>
+                <Path color="#456780" d="M1059,68 1149,40 1144,44Z"/>
+                <Circle x="1144" y="42" radius="3" color="@color.ink"/>
+                <Path color="#456780" d="M694,165 784,137 779,141Z"/>
+                <Circle x="779" y="139" radius="3" color="@color.ink"/>
+                <Path color="#284761" d="M600,245 754,172 840,201 935,173 1010,204 1132,145 1200,159 1200,254Z"/>
+                <Path color="#18344E" d="M572,252 717,211 830,226 940,204 1012,216 1200,174 1200,264Z"/>
+                <Path color="@color.frame" d="M670 232h30v22h-30Z M698 217h30v37h-30Z M726 231h30v23h-30Z M754 168h30v86h-30Z M782 199h30v55h-30Z M810
+                    188h30v66h-30Z M838 229h30v25h-30Z M866 209h30v45h-30Z M894 213h30v41h-30Z M922 232h30v22h-30Z M950
+                    240h30v14h-30Z M978 233h30v21h-30Z M1006 225h30v29h-30Z M1034 194h30v60h-30Z M1062 212h30v42h-30Z M1090
+                    171h30v83h-30Z M1118 122h30v132h-30Z M1146 166h30v88h-30Z M1174 209h30v45h-30Z"/>
+                <Path color="@color.rule" d="M766 144h3v25h-3Z M1102 147h3v25h-3Z M1130 98h3v25h-3Z M1158 142h3v25h-3Z"/>
+                <Path color="#3C7483" d="M685 242h7v4h-7Z M703 227h7v4h-7Z M713 237h7v4h-7Z M741 241h7v4h-7Z M759 178h7v4h-7Z M769 188h7v4h-7Z
+                    M759 198h7v4h-7Z M759 218h7v4h-7Z M769 228h7v4h-7Z M797 209h7v4h-7Z M787 219h7v4h-7Z M787 239h7v4h-7Z
+                    M815 198h7v4h-7Z M815 218h7v4h-7Z M825 228h7v4h-7Z M815 238h7v4h-7Z M871 219h7v4h-7Z M881 229h7v4h-7Z
+                    M871 239h7v4h-7Z M909 223h7v4h-7Z M899 233h7v4h-7Z M927 242h7v4h-7Z M1021 235h7v4h-7Z M1049 214h7v4h-7Z
+                    M1039 224h7v4h-7Z M1049 234h7v4h-7Z M1077 222h7v4h-7Z M1067 232h7v4h-7Z M1095 181h7v4h-7Z M1105
+                    191h7v4h-7Z M1095 201h7v4h-7Z M1105 211h7v4h-7Z M1095 221h7v4h-7Z M1133 132h7v4h-7Z M1123 142h7v4h-7Z
+                    M1133 152h7v4h-7Z M1123 162h7v4h-7Z M1123 182h7v4h-7Z M1133 192h7v4h-7Z M1123 202h7v4h-7Z M1133
+                    212h7v4h-7Z M1123 222h7v4h-7Z M1133 232h7v4h-7Z M1151 176h7v4h-7Z M1161 186h7v4h-7Z M1151 196h7v4h-7Z
+                    M1151 216h7v4h-7Z M1161 226h7v4h-7Z M1151 236h7v4h-7Z M1189 219h7v4h-7Z M1179 229h7v4h-7Z"/>
+                <Circle x="767" y="144" radius="3" color="@color.amber"/>
+                <Path color="@color.amber" d="M769 208h7v4h-7Z M797 229h7v4h-7Z M825 208h7v4h-7Z M853 239h7v4h-7Z M1039 204h7v4h-7Z"/>
+                <Circle x="1103" y="147" radius="3" color="@color.amber"/>
+                <Path color="@color.amber" d="M1105 231h7v4h-7Z"/>
+                <Circle x="1131" y="98" radius="3" color="@color.amber"/>
+                <Path color="@color.amber" d="M1133 172h7v4h-7Z"/>
+                <Circle x="1159" y="142" radius="3" color="@color.amber"/>
+                <Path color="@color.amber" d="M1161 206h7v4h-7Z M1189 239h7v4h-7Z"/>
+                <Path color="@color.frame" d="M564 254h636v66h-636Z"/>
+                <Path color="@color.panel" d="M940,243 968,243 1200,315 634,315Z"/>
+                <Path color="#2A5564" d="M933.22222222,243 935.22222222,243 616,315 580,315Z"/>
+                <Path color="@color.mint" d="M936.27777778,243 938.27777778,243 653,315 635,315Z"/>
+                <Path color="@color.ink" d="M948.5,243 950.5,243 867,315 855,315Z M959.88888889,243 961.88888889,243 1070,315 1060,315Z"/>
+                <Path color="@color.mint" d="M966.22222222,243 968.22222222,243 1197,315 1174,315Z"/>
+                <Path color="@color.amber" d="M889.6 257h9.5v4h-9.5Z M1003 257h9.5v4h-9.5Z M806.8 275h14v4h-14Z M1066 275h14v4h-14Z M678 303h21v4h-21Z
+                    M1164 303h21v4h-21Z"/>
+            </Shape>
+        </Row>
+    </Component>
+</Views>

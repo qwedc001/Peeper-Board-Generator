@@ -26,7 +26,7 @@ def rand_tips(config: Config):
     path = os.path.join(config.work_dir, "data", "tips.json")
     with open(path, encoding="utf-8") as file:
         tips = [tip for section in json.load(file) for tip in section["tips"]]
-    return random.choice(tips)
+    return random.choice(tips) if tips else ""
 
 
 def performance_test(func):

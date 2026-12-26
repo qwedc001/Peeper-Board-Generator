@@ -7,10 +7,12 @@ import tempfile
 import time
 import unittest
 from datetime import datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+import pixie
 import requests
 
 from peeper.config import Config
@@ -22,8 +24,7 @@ class OfflineHydro(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.root / "data").mkdir()
-        for name in ("logo.png", "tips.json"):
-            shutil.copy(ROOT / "data" / name, self.root / "data")
+        shutil.copy(ROOT / "data/tips.json", self.root / "data")
         self.config = Config(
             str(self.root),
             {
@@ -63,9 +64,16 @@ class OfflineHydro(unittest.TestCase):
             body = self.respond(session, request)
             if not isinstance(body, (str, bytes)):
                 body = json.dumps(body)
-            response._content = body if isinstance(body, bytes) else body.encode()
+            response.raw = BytesIO(body if isinstance(body, bytes) else body.encode())
+            if not kwargs.get("stream"):
+                _ = response.content
             return response
 
+        def fetch_image(url, path, _deadline):
+            request = requests.Request("GET", url).prepare()
+            path.write_bytes(self.respond(None, request))
+
+        self.enterContext(patch("peeper.views.user_card_layout._fetch_image", fetch_image))
         self.enterContext(patch.object(requests.Session, "send", send))
 
     def respond(self, session, request):
@@ -77,7 +85,9 @@ class OfflineHydro(unittest.TestCase):
             session.cookies.update({"sid": "mock", "sid.sig": "mock"})
             return {}
         if path == "/favicon-96x96.png":
-            return (self.root / "data/logo.png").read_bytes()
+            icon = self.root / "data/favicon.png"
+            pixie.Image(16, 16).write_file(str(icon))
+            return icon.read_bytes()
         self.assertEqual(request.headers.get("Cookie"), "sid=mock;sid.sig=mock;")
         if path == "/manage/script":
             script = json.loads(request.body)["id"]

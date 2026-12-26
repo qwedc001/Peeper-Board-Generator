@@ -17,6 +17,15 @@ class BoardStats:
     hourly_data: dict
     popular_problem: tuple[str, int]
     users_submitted: int
+    first_ac_name: str = ""
+
+    def __post_init__(self):
+        if not self.first_ac_name:
+            self.first_ac_name = self.first_ac.user.name
+
+    @property
+    def play_of_the_oj_uid(self) -> str | None:
+        return self.total_board[0].get("uid") if self.total_board else None
 
 
 @dataclass

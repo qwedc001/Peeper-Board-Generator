@@ -21,11 +21,21 @@ from peeper.errors import ErrorCode, PeeperError
 from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.ranking import fetch_rankings
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
-from peeper.models import DailyJson, RankingData, SubmissionData, UserData
+from peeper.models import (
+    DailyJson,
+    RankingData,
+    SubmissionData,
+    UserCardInfo,
+    UserCardMetric,
+    UserData,
+)
 from peeper.models.verdict import ALIAS_MAP
+from peeper.registry import get_view
 from peeper.statistics.board import build_board
 from peeper.statistics.ranking import pack_rank_data
+from peeper.views.providers.user_card_provider import prepare_card
 from test.offline_hydro import ROOT, OfflineHydro
+from test.preview import long_board
 
 
 class CommandPaths(OfflineHydro):
@@ -120,6 +130,34 @@ class CommandPaths(OfflineHydro):
                 self.assertNotEqual(self.status.read_text(), "ok")
                 self.assertEqual(self.paths, [])
 
+    def test_cli_theme_override(self):
+        with patch("peeper.generate_now") as generate:
+            generate.return_value = pixie.Image(10, 10)
+            # Use a real image to verify the file publication step too.
+            self.assertEqual(self.invoke("--now", "--theme", "night"), 0)
+            self.assertEqual(generate.call_args.kwargs["theme"], "night")
+            generate.reset_mock()
+            self.assertEqual(self.invoke("--now", "--theme", "unknown"), 2)
+            generate.assert_not_called()
+
+    def test_cli_native_cards_and_column_switch(self):
+        for theme in ("press", "night", "garden"):
+            with self.subTest(theme=theme), patch("peeper.api.get_view", wraps=get_view) as view:
+                card = self.root / "data/demo-user.png"
+                card.unlink(missing_ok=True)
+                self.assertEqual(self.invoke("--query_name", "Alice", "--theme", theme), 0)
+                view.assert_called_once_with(theme, "user")
+                self.assertGreater(pixie.read_image(str(card)).width, 0)
+                output = self.root / "data/demo-output.png"
+                args = ("--rank", "30", "--theme", theme)
+                with patch.object(HydroHandler, "get_daily", return_value=long_board(30)):
+                    self.assertEqual(self.invoke(*args), 0)
+                    split = pixie.read_image(str(output))
+                    self.assertEqual(self.invoke(*args, "--no-separate_cols"), 0)
+                    single = pixie.read_image(str(output))
+                    self.assertGreater(split.width, single.width)
+                    self.assertLess(split.height, single.height)
+
     def test_custom_config_and_failed_output(self):
         custom = self.root / "custom.json"
         (self.root / "config.json").rename(custom)
@@ -132,6 +170,87 @@ class CommandPaths(OfflineHydro):
 
 
 class PlatformPaths(OfflineHydro):
+    def test_ambiguous_name_never_fetches_an_arbitrary_profile(self):
+        daily = DailyJson(
+            [SubmissionData(UserData("Alice", "1", 0), 100, "Accepted", "A", "A", 1)],
+            [RankingData(UserData("Alice", uid, 0), "1", "1", False) for uid in ("1", "2")],
+        )
+        with (
+            patch.object(HydroHandler, "get_daily", return_value=daily),
+            patch.object(HydroHandler, "_user_info") as fetch,
+        ):
+            for name in ("Alice", "Alic"):
+                for _ in range(2):
+                    with self.assertRaisesRegex(PeeperError, "UID") as caught:
+                        generate_user_card(self.config, name=name)
+                    self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+                    daily.rankings.reverse()
+            fetch.assert_not_called()
+            with HydroHandler(self.config) as handler:
+                handler.get_user(uid="2")
+            fetch.assert_called_once_with("2", daily)
+
+    def test_repeated_and_historical_names_of_one_user_are_unambiguous(self):
+        daily = DailyJson(
+            [SubmissionData(UserData(name, "1", 0), 100, "Accepted", "A", "A", i)
+             for i, name in enumerate(("旧名", "新名", "新名"))],
+            [RankingData(UserData("旧名", 1, 0), "1", "1", False)],
+        )
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
+        ):
+            self.assertEqual(handler.get_user(name="旧名"), "1")
+            self.assertEqual(handler.get_user(name="新名"), "1")
+
+    def test_fuzzy_ties_require_a_single_uid_across_all_best_matches(self):
+        daily = DailyJson(
+            [SubmissionData(UserData("Alex3", "2", 0), 100, "Accepted", "A", "A", 1)],
+            [RankingData(UserData(f"Alex{uid}", uid, 0), "1", "1", False) for uid in ("1", "2")],
+        )
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info") as fetch,
+        ):
+            with self.assertRaisesRegex(PeeperError, "UID") as caught:
+                handler.get_user(name="Alex")
+            self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+            fetch.assert_not_called()
+            daily.rankings.pop(0)
+            handler.get_user(name="Alex")
+            fetch.assert_called_once_with("2", daily)
+
+    def test_metric_role_survives_relabeling_and_legacy_pairs(self):
+        info = UserCardInfo(
+            "OJ", "Alice",
+            metrics=[
+                UserCardMetric("通过题目", "0"),
+                UserCardMetric("Solved", "10", role="accepted"),
+                ("AC 率", "80%"),
+            ],
+        )
+        self.assertEqual(dict(info.metrics), {"通过题目": "0", "Solved": "10", "AC 率": "80%"})
+        self.assertEqual(info.metrics[1][1], "10")
+        self.assertEqual([m["accepted"] for m in prepare_card(info)["card"].metrics], [False, True, True])
+        info.accepted_metrics = {"通过题目"}
+        self.assertEqual([m["accepted"] for m in prepare_card(info)["card"].metrics], [False, True, False])
+
+    def test_hydro_provides_structured_card_metrics(self):
+        user = UserData("Alice", "1", 0)
+        user.progress = "解决了 8 道题目"
+        daily = DailyJson([SubmissionData(user, 100, "Accepted", "A", "A", 1)], [])
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch("peeper.handlers.hydro.handler.fetch_user", return_value=user),
+            patch("peeper.handlers.hydro.handler.fetch_recent_submissions", return_value=[]),
+        ):
+            info = handler.get_user(uid="1")
+        self.assertEqual(dict(info.metrics)["通过题目"], "8")
+        self.assertEqual([item.role for item in info.metrics], ["accepted", "normal", "normal", "accepted"])
+
     def test_exact_submission_name_beats_similar_ranked_name(self):
         daily = DailyJson(
             [SubmissionData(UserData("Alicia", "4", 0), 0, "Wrong Answer", "1", "A", 0)],
@@ -248,6 +367,7 @@ class PlatformPaths(OfflineHydro):
         with patch.object(HydroHandler, "get_user", return_value=None), patch("peeper.api.get_view") as view:
             generate_user_card(self.config, uid="404")
             info = view.return_value.call_args.args[1]
+            self.assertTrue(info.missing)
             self.assertEqual(info.handle, "用户不存在")
             self.assertIn("404", info.timeline[0])
 

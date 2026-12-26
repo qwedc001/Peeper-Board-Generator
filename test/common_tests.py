@@ -5,13 +5,16 @@ import shutil
 import tempfile
 import unittest
 from datetime import datetime, timedelta
+from unittest.mock import patch
+
+from easy_pixie.lines import Line
 
 from main import parse_full_date
 from peeper import generate_user_card, get_daily
 from peeper.config import Config, Configs
+from peeper.registry import get_view
 from peeper.statistics.board import build_board
 from peeper.utils import get_cache_fresh_time, rand_tips
-from peeper.views.misc.board import MiscBoardView
 from test.offline_hydro import OfflineHydro
 
 
@@ -123,8 +126,7 @@ class TestStaleRankingFallback(unittest.TestCase):
         work_dir = self.enterContext(tempfile.TemporaryDirectory())
         self.data_dir = os.path.join(work_dir, "data")
         os.mkdir(self.data_dir)
-        for name in ("tips.json", "logo.png"):
-            shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", name), self.data_dir)
+        shutil.copy(os.path.join(os.path.dirname(__file__), "..", "data", "tips.json"), self.data_dir)
         self.target_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.TARGET_DATE}.json")
         self.next_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.NEXT_DATE}.json")
         self.config = Config(work_dir, {
@@ -153,22 +155,20 @@ class TestStaleRankingFallback(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"submissions": submissions, "rankings": rankings}, f, ensure_ascii=False)
 
-    def _rank_section(self, generator):
-        for section in generator.section_content.section_bundle:
-            if getattr(section, "str_header", None) and section.str_header.content == "训练榜单":
-                return section
-
     def test_falls_back_to_next_day_cache(self):
         target = datetime.fromisoformat(self.TARGET_DATE).date()
         daily = get_daily(self.config, target, cache_only=True)
         model = build_board(daily, target, "full", "Accepted", 10, False)
-        generator = MiscBoardView(self.config, model, os.path.join(self.data_dir, "logo.png"))
-        self.assertIsNone(generator._cache_fresh_time)
-        section = self._rank_section(generator)
-        self.assertEqual([item["str_uname"].content for item in section.section_render_materials],
+        generator = get_view("misc", "daily")(self.config, model, os.path.join(self.data_dir, "logo.png"))
+        self.assertIsNone(model.snapshot_at)
+        with patch.object(Line, "draw", autospec=True, side_effect=Line.draw) as draw:
+            generator.render()
+        texts = [call.args[0].text for call in draw.call_args_list]
+        start = texts.index("训练榜单")
+        end = texts.index("完整榜单", start)
+        self.assertEqual([t for t in texts[start:end] if t in {"alice", "bob", "carol"}],
                          ["alice", "bob", "carol"])
-        self.assertIn("次日本地缓存", section.str_hint.content)
-        generator.render()  # 回退分支能正常出图
+        self.assertIn("次日本地缓存", "".join(texts[start:end]))
 
 
 class TestParseFullDate(unittest.TestCase):

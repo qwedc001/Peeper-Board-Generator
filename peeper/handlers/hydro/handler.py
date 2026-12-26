@@ -2,6 +2,8 @@ import datetime
 import difflib
 import logging
 import re
+from collections import defaultdict
+from itertools import chain
 
 import requests
 
@@ -16,8 +18,10 @@ from peeper.models import (
     RankingData,
     SubmissionData,
     UserCardInfo,
+    UserCardMetric,
     UserCardSection,
 )
+from peeper.models.ranking import best_rankings_by_uid
 from peeper.utils import get_site_icon_url, save_json
 from peeper.utils.cache import (
     fresh_time,
@@ -29,6 +33,32 @@ from peeper.utils.lock import file_mutex, resource_key, timeout_seconds
 
 from .client import login
 from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
+
+
+def _uid_by_name(daily: DailyJson, name: str) -> str | None:
+    """保留当日用过的名称。精确和近似匹配都必须能确定唯一的 UID。"""
+    candidates = defaultdict(set)
+    for row in chain(daily.submissions, daily.rankings):
+        candidates[row.user.name].add(row.user.uid)
+    uids = candidates.get(name)
+    if uids is None:
+        # 保留 get_close_matches 的阈值和方向，合并所有最高分名称对应的 UID。
+        matcher = difflib.SequenceMatcher(b=name)
+        best = 0.4
+        uids = set()
+        for candidate, matches in candidates.items():
+            matcher.set_seq1(candidate)
+            if matcher.real_quick_ratio() < best or matcher.quick_ratio() < best:
+                continue
+            score = matcher.ratio()
+            if score > best:
+                best = score
+                uids.clear()
+            if score == best:
+                uids.update(matches)
+    if len(uids) > 1:
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "名称匹配到多个用户，请使用 UID 查询")
+    return next(iter(uids), None)
 
 
 class HydroHandler(BasicHandler):
@@ -140,7 +170,7 @@ class HydroHandler(BasicHandler):
     def calculate_ranking(self, submissions: list[SubmissionData]) -> list[RankingData]:
         logging.info("正在根据昨日排名和今日提交计算当前排名")
         yesterday, file_timestamp = load_snapshot(self.config, True)
-        ranking = yesterday.rankings
+        ranking_by_uid = best_rankings_by_uid(yesterday.rankings)
 
         # 获取当前配置中的排除规则
         exclude_uid: list = self.config.get_config()["exclude_uid"]
@@ -149,7 +179,7 @@ class HydroHandler(BasicHandler):
         ).timestamp()
 
         # 按当前配置重新判定所有用户的 unrated 状态。
-        for rank in ranking:
+        for rank in ranking_by_uid.values():
             if rank.user.register_at > 0:
                 rank.unrated = is_unrated_user(
                     rank.user.uid, rank.user.register_at, exclude_uid, exclude_time
@@ -157,29 +187,28 @@ class HydroHandler(BasicHandler):
             else:
                 rank.unrated |= int(rank.user.uid) in exclude_uid  # fallback
 
-        ranking_by_uid = {rank.uid: rank for rank in ranking}
-        problem_ac_list: set[tuple[str, str]] = set()  # uid, pid
+        solved = set()
         for submission in submissions:
             if submission.at < file_timestamp or submission.verdict != "Accepted":
                 continue
-            if (submission.user.uid, submission.problem_id) in problem_ac_list:
+            key = submission.user.uid, submission.problem_key
+            if key in solved:
                 continue  # 排除同一道题重复ac
-            problem_ac_list.add((submission.user.uid, submission.problem_id))
+            solved.add(key)
             rank = ranking_by_uid.get(submission.user.uid)
             if rank is None:
                 # 新用户不会被昨日的 ranking 收录，需要根据今日提交补建记录
                 unrated = is_unrated_user(
                     submission.user.uid, submission.user.register_at, exclude_uid, exclude_time
                 )
-                rank = RankingData(submission.user, "0", str(len(ranking)), unrated)
-                ranking.append(rank)
+                rank = RankingData(submission.user, "0", str(len(ranking_by_uid) + 1), unrated)
                 ranking_by_uid[submission.user.uid] = rank
                 logging.info(
                     f"检测到新用户 {submission.user.name} (UID {submission.user.uid})，已补入今日榜单。"
                 )
             rank.accepted = str(int(rank.accepted) + 1)
         # 根据新的 accepted 数量重新排序
-        ranking.sort(key=lambda x: int(x.accepted), reverse=True)
+        ranking = sorted(ranking_by_uid.values(), key=lambda x: int(x.accepted), reverse=True)
         for i in range(len(ranking)):
             ranking[i].rank = str(i + 1)
         return ranking
@@ -187,13 +216,7 @@ class HydroHandler(BasicHandler):
     def get_user(self, *, uid: str | None = None, name: str | None = None) -> UserCardInfo | None:
         daily = self.get_daily(datetime.date.today())
         if name is not None:
-            names = {item.user.name: item.user.uid for item in daily.submissions}
-            names.update((item.user.name, item.user.uid) for item in daily.rankings)
-            uid = names.get(name)
-            if uid is None:
-                matches = difflib.get_close_matches(name, names, cutoff=0.4, n=1)
-                if matches:
-                    uid = names[matches[0]]
+            uid = _uid_by_name(daily, name)
         if uid is None:
             return None
         return self._user_info(uid, daily)
@@ -215,12 +238,13 @@ class HydroHandler(BasicHandler):
         total_score = sum(submission.score for submission in submission_info)
         accepted_submissions = sum(1 for submission in submission_info if submission.verdict == "Accepted")
         metrics = [
-            ("通过题目", solved.group(1) if solved else "-"),
-            ("今日提交", str(total_submissions)),
-            ("平均分数", f"{total_score / total_submissions:.2f}" if total_submissions else "-"),
-            (
+            UserCardMetric("通过题目", solved.group(1) if solved else "-", role="accepted"),
+            UserCardMetric("今日提交", str(total_submissions)),
+            UserCardMetric("平均分数", f"{total_score / total_submissions:.2f}" if total_submissions else "-"),
+            UserCardMetric(
                 "AC 率",
                 (f"{accepted_submissions / total_submissions * 100:.2f}" if total_submissions else "-"),
+                role="accepted",
             ),
         ]
 
@@ -242,7 +266,7 @@ class HydroHandler(BasicHandler):
 
         sections = []
         if recent_lines:
-            sections.append(UserCardSection("最近提交", recent_lines))
+            sections.append(UserCardSection("最近提交", recent_lines, [item.verdict for item in recent_submissions]))
         if description:
             sections.append(UserCardSection("用户描述", description))
 

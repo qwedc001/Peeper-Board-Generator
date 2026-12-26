@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from .user import UserData
 
 
@@ -28,3 +30,13 @@ class RankingData:
                             json_data.get('register_at', 0))
         return RankingData(user, json_data['accepted'],
                            json_data['rank'], json_data['unrated'])
+
+
+def best_rankings_by_uid(rows: Iterable[RankingData]) -> dict[str, RankingData]:
+    """分页重叠或旧快照含重复 UID 时，保留题数最多的一条，同分保留首次记录。"""
+    best = {}
+    for row in rows:
+        previous = best.get(row.uid)
+        if previous is None or int(row.accepted) > int(previous.accepted):
+            best[row.uid] = row
+    return best

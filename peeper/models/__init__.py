@@ -2,7 +2,7 @@ from .board import BoardModel, BoardStats
 from .daily import DailyJson
 from .ranking import RankingData
 from .submission import SubmissionData
-from .user import UserCardInfo, UserCardSection, UserData
+from .user import UserCardInfo, UserCardMetric, UserCardSection, UserData
 
 __all__ = [
     "BoardModel",
@@ -10,7 +10,8 @@ __all__ = [
     "DailyJson",
     "RankingData",
     "SubmissionData",
-    "UserData",
-    "UserCardSection",
     "UserCardInfo",
+    "UserCardMetric",
+    "UserCardSection",
+    "UserData",
 ]

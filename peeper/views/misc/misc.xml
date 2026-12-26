@@ -1,0 +1,182 @@
+<Views>
+    <Resources>
+        <String name="flow" value="balanced"/>
+        <String name="cardPalette" value="gradient"/>
+        <Dimen name="cardWidth" value="1472"/>
+        <Dimen name="margin" value="128"/>
+        <Dimen name="inset" value="32"/>
+        <Dimen name="logo" value="140"/>
+        <Dimen name="logoFont" value="96"/>
+        <Dimen name="sectionGap" value="108"/>
+        <Dimen name="columnWidth" value="1024"/>
+        <Dimen name="columnGap" value="32"/>
+        <Dimen name="columnEnd" value="32"/>
+        <Color name="muted" value="#00000088"/>
+        <Color name="secondary" value="#00000074"/>
+        <Color name="ink" value="#000000D0"/>
+    </Resources>
+    <Import name="Footer" src="../components/footer.xml"/>
+    <Frame inset="@dimen.inset" radius="96"/>
+    <View name="BoardView">
+        <Column gradient="@gradient" background="#ffffffb2" margin="@dimen.inset" padding="@board_padding" gap="@dimen.sectionGap">
+            <Header title="@title" subtitle="@subtitle" logo="@logo" accent="@accent" muted="@muted"/>
+            <BalancedColumns columns="@columns" columnWidth="@dimen.columnWidth"
+                             columnGap="@dimen.columnGap" gap="@dimen.sectionGap">
+                <Group for="item in sections">
+                    <Column if="@item.text" gap="16">
+                        <Text lineHeight="font" id="item.text.header" size="36" fontWeight="B"/>
+                        <Text lineHeight="font" id="item.text.title" size="72" fontWeight="H" maxLines="2"/>
+                        <Text lineHeight="font" if="@item.text.hint" id="item.text.hint" size="28" color="@color.muted"/>
+                    </Column>
+                    <Ranking if="@item.table" table="@item.table"/>
+                    <Column if="@item.stats" gap="@dimen.sectionGap">
+                        <Summary stats="@item.stats"/>
+                        <Distribution if="@item.chart" chart="@item.chart"/>
+                    </Column>
+                    <Group if="!@item.stats">
+                        <Distribution if="@item.chart" chart="@item.chart"/>
+                    </Group>
+                </Group>
+            </BalancedColumns>
+            <Footer data="@footer" ink="@color.ink" muted="@color.muted" accent="@color.ink" size="20" fontWeight="B" height="163"/>
+        </Column>
+    </View>
+    <Component name="Header">
+        <Column>
+            <Row verticalAlign="center" gap="12">
+                <Image id="logo" fit="fill" width="@dimen.logo" height="@dimen.logo"/>
+                <Text lineHeight="em" maxLines="1" inkAlign="top" autoSize="true" id="title" size="96" fontWeight="H" color="@accent" weight="1"/>
+            </Row>
+            <Text lineHeight="font" id="subtitle" size="36" fontWeight="H" maxWidth="@dimen.columnWidth" color="@muted"/>
+        </Column>
+    </Component>
+    <Component name="Ranking">
+        <Column>
+            <Text lineHeight="font" id="table.header" size="36" fontWeight="B" margin="0 0 16 0"/>
+            <Row gap="28">
+                <Text lineHeight="font" id="table.title" size="72" fontWeight="H"/>
+                <Text lineHeight="font" if="@table.top" id="table.top" size="48" fontWeight="H" margin="25 0 0 0"/>
+            </Row>
+            <Spacer if="!@table.top" height="16"/>
+            <Group if="@table.top">
+                <Spacer if="@table.hint" height="17"/>
+                <Spacer if="!@table.hint" height="9"/>
+            </Group>
+            <Text lineHeight="font" if="@table.hint" id="table.hint" size="28" color="@color.muted" margin="0 0 16 0"/>
+            <ProgressGrid columns="@table.columns" columnWidth="@dimen.columnWidth" columnGap="@dimen.columnGap"
+                          barHeight="52" barTop="38" barMin="360" barMax="840" gap="36"
+                          dashLength="96" dashGap="18" margin="0 0 -32 0">
+                <Group for="row in table.rows">
+                    <Entry if="@row.unrated" row="@row" ink="#00000050" colors="#00000008 #0000000a #0000000c"/>
+                    <Entry if="@row.tied" row="@row" ink="#000000ff" colors="#0000000a #00000012 #00000020"/>
+                    <Entry if="@row.normal" row="@row" ink="#000000ff" colors="#00000012 #0000001c #00000020"/>
+                </Group>
+            </ProgressGrid>
+        </Column>
+    </Component>
+    <Component name="Entry">
+        <ProgressRow fraction="@row.fraction" dashed="@row.dashed" colors="@colors" gap="28">
+            <Text lineHeight="font" if="@row.hide_rank" id="row.rank" size="64" fontWeight="H" color="#00000000" margin="8 0 0 32"/>
+            <Text lineHeight="font" if="!@row.hide_rank" id="row.rank" size="64" fontWeight="H" color="@ink" margin="8 0 0 32"/>
+            <Text lineHeight="font" id="row.name" size="36" fontWeight="B" color="@ink" maxLines="1" overflow="middle" margin="40 0 0 0"/>
+            <Text lineHeight="font" id="row.value" size="36" fontWeight="H" color="@ink" margin="40 0 32 0"/>
+        </ProgressRow>
+    </Component>
+    <Component name="Summary">
+        <Column gap="16">
+            <Row gap="132" minGap="16">
+                <Column gap="16">
+                    <Text lineHeight="font" size="36" fontWeight="B">提交总数</Text>
+                    <Text lineHeight="font" id="stats.total" size="72" fontWeight="H" maxWidth="360" minSize="24"/>
+                </Column>
+                <Column for="metric in stats.numbers" gap="16">
+                    <Text lineHeight="font" id="metric.label" size="36" fontWeight="B"/>
+                    <Row>
+                        <Text lineHeight="font" id="metric.integer" size="72" fontWeight="H"/>
+                        <Text lineHeight="font" id="metric.suffix" size="72" fontWeight="H" color="#00000040"/>
+                    </Row>
+                </Column>
+            </Row>
+            <Text lineHeight="font" if="@stats.detail" id="stats.detail" size="28" maxWidth="928"
+                       lineMultiplier="1.2" color="@color.muted"/>
+        </Column>
+    </Component>
+    <Component name="Distribution">
+        <Column>
+            <Text lineHeight="font" size="36" fontWeight="B" margin="0 0 24 0">提交时间分布</Text>
+            <Row height="260" padding="8 0 0 0">
+                <Shape width="26" height="264">
+                    <Rect width="24" height="4" color="#00000020"/>
+                    <Rect y="4" width="4" height="20" color="#00000020"/>
+                    <Rect y="260" width="24" height="4" color="#00000020"/>
+                    <Rect y="240" width="4" height="20" color="#00000020"/>
+                </Shape>
+                <Row gap="14" margin="24 2 0 0">
+                    <Shape for="bar in chart.bars" width="22" height="220">
+                        <Rect vertical="true" base="22" radius="11" color="#0000001a" fraction="@bar.total"/>
+                        <Rect vertical="true" base="22" radius="11" color="#00000016" fraction="@bar.accepted"/>
+                    </Shape>
+                </Row>
+                <Shape width="24" height="264">
+                    <Rect width="24" height="4" color="#00000020"/>
+                    <Rect y="4" x="20" width="4" height="20" color="#00000020"/>
+                    <Rect y="260" width="24" height="4" color="#00000020"/>
+                    <Rect y="240" x="20" width="4" height="20" color="#00000020"/>
+                </Shape>
+            </Row>
+            <Text lineHeight="font" id="chart.caption" size="28" color="@color.muted" margin="40 0 0 0"/>
+        </Column>
+    </Component>
+    <View name="UserCardView">
+        <Column gradient="@gradient" background="#ffffff98" margin="@dimen.inset" padding="144 96 0 96" gap="@dimen.sectionGap">
+            <Column>
+                <Spacer if="@avatar" height="8"/>
+                <Row verticalAlign="center" gap="34">
+                    <Column if="@avatar" padding="7" background="@ring" radius="51" margin="-7 0 -7 0">
+                        <Image id="avatar" width="176" height="176" fit="fill" clipRadius="44"/>
+                    </Column>
+                    <Column weight="1" gap="24">
+                        <Row gap="16">
+                            <Image tint="@accent" id="icon" width="44" height="44" margin="2 0 0 0" fit="fill"/>
+                            <Text lineHeight="font" id="platform_id" color="@accent" weight="1" size="36" fontWeight="H"/>
+                        </Row>
+                        <Text lineHeight="font" id="info.handle" color="@accent" size="92" fontWeight="H"/>
+                    </Column>
+                </Row>
+                <Text lineHeight="font" if="@social" id="social" size="28" fontWeight="B" color="@color.secondary"
+                           margin="28 0 10 0" lineMultiplier="1.3"/>
+                <Group if="@timeline">
+                    <Spacer if="!@social" height="28"/>
+                    <Text lineHeight="font" id="timeline" size="28" fontWeight="B" color="@color.secondary" lineMultiplier="1.3"/>
+                </Group>
+            </Column>
+            <Column if="@info.rating" background="@panel" radius="48" width="match_parent" padding="60 64 40 64">
+                <Text lineHeight="font" size="30" color="@color.secondary" margin="0 0 10 0">Ranking Points</Text>
+                <Row gap="72" width="match_parent">
+                    <Text lineHeight="font" id="info.rating" size="168" minSize="108" fontWeight="H" weight="1"
+                               color="@accent" margin="0 8 0 -8"/>
+                    <Column if="@info.rank" background="@pill" radius="999" padding="14 28" margin="28 -28 22 28">
+                        <Text lineHeight="font" id="info.rank" size="40" minSize="28" fontWeight="H" maxWidth="608" color="@rank_ink"/>
+                    </Column>
+                    <Spacer if="!@info.rank" width="56"/>
+                </Row>
+            </Column>
+            <UniformGrid cellHeight="168" if="@metrics" columns="@columns" gap="32" inset="40" radius="36" fill="#ffffff88">
+                <Column for="metric in metrics" padding="36 0" gap="6">
+                    <Text lineHeight="font" id="metric.value" sizeGroup="metrics" size="56" minSize="40" fontWeight="H" color="@color.ink"/>
+                    <Text lineHeight="font" id="metric.label" size="26" fontWeight="B" color="@color.secondary"/>
+                </Column>
+            </UniformGrid>
+            <Row for="section in info.sections" gap="22">
+                <Column width="6" height="30" radius="3" background="@bar" margin="8 0 0 0"/>
+                <Column weight="1">
+                    <Text lineHeight="font" id="section.title" size="34" fontWeight="H" color="@color.ink"
+                               maxWidth="1024" margin="0 0 26 0"/>
+                    <Text lineHeight="font" for="line in section.lines" id="line" size="30" color="#000000ac"
+                               lineMultiplier="1.3" margin="0 0 10 0"/>
+                </Column>
+            </Row>
+            <Footer data="@footer" ink="#182330" muted="#465568" accent="#164F89" size="24" fontWeight="M" height="145"/>
+        </Column>
+    </View>
+</Views>

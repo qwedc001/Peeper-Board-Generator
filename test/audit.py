@@ -3,6 +3,7 @@
 import socket
 import sys
 import unittest
+from unittest.mock import patch
 
 blocked_events = set()
 
@@ -22,7 +23,8 @@ if __name__ in {"__main__", "__mp_main__"}:
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.discover(".")
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    with patch("pycurl.Curl", side_effect=AssertionError("Unexpected image request")):
+        result = unittest.TextTestRunner(verbosity=2).run(suite)
     if blocked_events:
         sys.exit(f"Blocked network attempts during offline audit: {sorted(blocked_events)}")
     if not result.testsRun or not result.wasSuccessful() or result.skipped:

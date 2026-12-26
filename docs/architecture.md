@@ -1,6 +1,6 @@
 # Peeper 架构与迁移记录
 
-分支 `codex/modular-python-api`，起点 `48aebec`。本轮先贯通 Hydro 和 Misc，保留旧版配置和日缓存，统一从 `peeper` 导入。Codeforces 和第二套主题尚未实现。
+公共 API 统一从 `peeper` 导入。内置平台为 Hydro，默认主题为 Misc，另提供赛点晨报、夜航和苔庭。
 
 ## 调用与数据流
 
@@ -15,7 +15,7 @@ flowchart TD
     API -.业务异常.-> Error[PeeperError]
     API --> Registry[registry.py]
     Registry -.选择平台.-> H[HydroHandler]
-    Registry -.选择主题.-> V[Misc 视图]
+    Registry -.选择主题.-> V[榜单与名片视图]
     API -->|get_daily| H
     H <-->|读写快照| Cache[utils.cache]
     H --> Refresh[HydroRefresh]
@@ -52,11 +52,93 @@ peeper/
 ├── models/                 用户、提交、排名、日快照、榜单和评测状态
 ├── statistics/             提交统计、排名计算、榜单数据整理
 ├── views/
-│   ├── base.py             渲染和布局基类
-│   └── misc/               榜单、组件和用户名片
+│   ├── board_layout.py     BoardLayout 榜单布局
+│   ├── user_card_layout.py UserCardLayout 名片布局和远程图片加载
+│   ├── logo.py            两个视图共用的站点标志
+│   ├── providers/
+│   │   ├── board_data_provider.py   将榜单内容绑定到主题入口
+│   │   ├── board_content.py         排名表选择、统计摘要和快照说明
+│   │   ├── board_tables.py          排名行、并列折叠、分栏和分组
+│   │   ├── board_sections.py        均衡分栏的区块和进度行
+│   │   ├── user_card_provider.py    名片指标和提交记录
+│   │   ├── palette.py               主题请求的渐变色和强调色
+│   │   └── footer_provider.py       时间、提示、版权与数据来源
+│   ├── components/logo.xml
+│   ├── components/footer.xml
+│   ├── components/rank_name.xml
+│   ├── misc/misc.xml
+│   ├── press/press.xml
+│   ├── night/night.xml
+│   └── garden/garden.xml
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
 test/                       离线测试和 Hydro 集成测试
 ```
+
+## 榜单主题
+
+`peeper.registry.THEMES` 按主题名和视图类型查找渲染器。命令行 `--theme` 和 API 的 `theme` 参数优先于单个榜单配置，未指定则使用配置值或默认的 `misc`。四个内置主题都注册了 `daily`、`rank` 和 `user`。
+
+启动时，注册表在 `peeper/views/<主题名>/<主题名>.xml` 查找主题。只注册模板实际声明的入口。单入口可直接用 `View`，多入口用 `Views`。已注册主题缺少的入口回退到 Misc，未知主题仍报错。日榜和累计榜都使用 `BoardView`，可通过 `model.mode` 区分。Easy-Pixie 缓存模板，解析资源，负责组件测量、排版、绘图和最终的透明边距。四套主题的外边距均为 32 px。晨报保留直角，Misc 的圆角半径为 96 px，夜航与苔庭为 88 px。
+
+新增主题时，将下面的内容保存为 `peeper/views/plain/plain.xml`，重启进程后即可使用 `--theme plain`。完整的名次、图表和页脚写法见[夜航](../peeper/views/night/night.xml)。
+
+```xml
+<Views>
+    <Resources>
+        <Color name="ink" value="#183D32"/>
+        <Dimen name="margin" value="60"/>
+    </Resources>
+    <Frame padding="32" radius="48"/>
+    <View name="BoardView">
+        <Column padding="@dimen.margin" gap="16" background="#FFFFFF">
+            <Text lineHeight="em" maxLines="1" id="title" size="52" color="@color.ink"/>
+            <Text lineHeight="em" maxLines="1" for="table in tables" id="table.title"/>
+        </Column>
+    </View>
+    <View name="UserCardView">
+        <Column padding="@dimen.margin" gap="16" background="#FFFFFF">
+            <Text lineHeight="em" maxLines="1" id="info.handle" size="52" color="@color.ink"/>
+            <Text lineHeight="em" maxLines="1" id="source"/>
+        </Column>
+    </View>
+</Views>
+```
+
+`model` 和 `info` 是原始榜单与名片模型。直接用 `id` 读取内容，用 `@` 绑定属性。排名、折叠和汇总在共享 Python 函数中处理。模板来自本地项目，按代码管理。渲染前加载名片头像与站点图标，缺失图标时使用本地标志。名片通过 `UserCardSection.verdicts` 读取每条提交的判题结果。没有该字段的区块按普通段落展示，标题和正文不参与判定。
+
+`views/providers` 负责把模型转换成 XML 需要的字段。`BoardDataProvider` 接收 `BoardModel`，`UserCardProvider` 接收 `UserCardInfo`，两者共用 `FooterProvider` 生成页脚。三个 Provider 的 `provide()` 都返回字典，可以单独测试，无需下载图片或绘制画布。
+
+注册表将日榜和累计榜交给 `BoardLayout`，用户名片交给 `UserCardLayout`。API 通过 `render_view` 构造视图，在渲染锁外调用可选的 `preload()` 获取网络资源。创建视图、解码图片和绘制仍由锁保护。两种布局都沿用 Easy-Pixie 的 `Layout.render()`。
+
+1. `DataProvider.provide()` 准备字段。父类为本次渲染单独复制顶层字典。
+2. 布局可在 `prepare(data)` 中补充标志、头像等资源。该步骤只修改顶层绑定，嵌套模型与模板资源按只读使用。
+3. 两个布局通过 `width_key = "width"` 声明画布宽度字段。父类读取该字段，调用 Easy-Pixie 的 `Views.render()`，统一完成测量、绘图和边框处理。
+
+榜单入口始终可读取 `model`、`tables`、`columns` 和 `summary`，累计榜的 `summary` 为空。`string.flow` 为 `paired` 时额外提供 `groups`，为 `balanced` 时提供 `sections` 和 `board_padding`。修改 XML 资源后重新加载模板，画布宽度与子项采用同一份尺寸配置。
+
+名片入口可读取 `info`、`card`、`metrics`、`columns` 和 `source`。可单独指定 `dimen.cardWidth`，用 `string.cardPalette="gradient"` 启用动态配色。榜单的分栏方式不会影响名片。新平台可用 `UserCardMetric("Solved", "42", role="accepted")` 标明指标含义，旧的标签与数值二元组仍可配合 `accepted_metrics` 使用。
+
+`BoardDataProvider` 将日榜和累计榜转换成排名行。日榜 AC 统计去重题数，其他判题类型显示提交次数前十名及并列，页脚占比使用全部提交。四个主题共用折叠和分栏规则，每张表折叠后最多展示 100 行，超出时优先保留计入排名的用户，并标出省略数量。
+
+统计以 UID 汇总。重复的累计记录保留过题数最高的一条，同分保留首次记录。展示名优先取最后一次提交使用的名称，日榜、累计榜、首过和卷王共用这一名称。排版后重名的用户附加 UID。Hydro 按名称查询时先精确匹配，若最佳匹配仍涉及多个 UID，会提示改用 UID 查询。
+
+每次绑定都从当前模型生成排名表。列数据在首次访问时生成，晨报的分组与表格共用列数据。苔庭根据峰值标记在 XML 中选择颜色。页脚按首行基线对齐不同字号，来源文字使用版权信息以外的剩余宽度。XML 的 `Text` 在实际列宽内按摘要条目折行，并优先保留长用户名后的过题数。名片的 `card` 字段只在 XML 访问时才组织对应的指标和区块。图片尺寸、裁切和圆角由 `Image` 节点指定。
+
+四个主题先通过 `fold_rows` 折叠连续并列或连续打星的行。超过 5 人时保留前后各两人。恰好位于 Top N 截止名次的并列组保留前四人。省略行显示隐藏人数，统计模型不变。
+
+`rank_columns` 按每张表实际展示的行数决定栏数，少于 15 行用单栏，15 至 29 行用两栏，30 行起用三栏。`rank_depth` 统一计算每栏行数。Misc 的正文栏宽为 1024 px，每栏含 32 px 尾部间距，外侧各 128 px（含透明边距），单栏、双栏和三栏图片宽度分别为 1312、2368 和 3424 px。赛点晨报、夜航和苔庭按整张表的可见最大值计算条长，零值不绘制填充。夜航与苔庭的进度条列指定 `roundMode="floor"`，确保各栏同分同宽。三个主题在分栏时会加宽画布，各栏从上往下排列，最后一栏可留空位。赛点晨报还会将两张长度相近的短表并排展示。`--no-separate_cols` 或 `separate_columns=False` 同时关闭这两种并排方式。
+
+Easy-Pixie 使用主题指定的字体族和 Pixie 路径绘图。长文本按像素宽度截断，成绩优先缩小字号。夜航使用共用纵轴的平滑双曲线及渐变填充，各小时之间采用单调三次插值，并限制通过数曲线不超过总提交数。其余三套主题沿用柱状图。Misc 与夜航共用标题图标，排名表头只展示标题，正文保留计数单位。图片不展示主题名称。
+
+Misc 和夜航使用 Easy-Pixie 内置的 Na1coSans。赛点晨报使用思源宋体，苔庭使用资源圆体。详见[字体来源及许可](../peeper/fonts/README.md)。
+
+在主题的 `Resources` 内用 `<Font weights="B H" src="../../fonts/SourceHanSerifCN/SourceHanSerifCN-Heavy.otf"/>` 指定字重与字体文件。路径相对于主题 XML，导入的组件继承所在主题的字体，未指定的字重使用内置字体。Easy-Pixie 按整行测量和绘制，处理限宽、换行、数字缩放和长用户名的首尾保留。四个主题共用同一套基线坐标。
+
+[三柱标志](../peeper/views/components/logo.xml) 用百分比指定位置和高度，柱宽取自当前字号下“一”的横画粗细，字体不含该字时使用“I”的宽度。可在工作目录放置 `data/logo.png` 覆盖默认标志。名片优先使用站点图标。
+
+四个主题均用 `Import` 引入 [footer.xml](../peeper/views/components/footer.xml)。页脚作为布局树的一部分参与测量。榜单有快照时间时显示数据截止时间，其他情况显示生成时间。`data/tips.json` 缺失或提示列表为空时跳过提示。名片不读取提示，缺少来源时使用平台名称。Misc 榜单将版本号单独排版，配色名排在来源下方。
+
+在安装了支持 XML 的 Easy-Pixie 的环境中运行 `python -m test.preview misc press night garden` 可用固定种子的合成数据比较布局。
 
 ## 迁移原则
 
@@ -189,7 +271,7 @@ async def read_cached(config, day):
 |---|---|---|
 | 榜单文件锁 | 各自 `board_dir` 内按配置 `id`，跨进程 | 同一榜单会连续更新昨日和今日文件，因此两日共用一把锁，避免旧计算覆盖新结果 |
 | 实例文件锁 | Handler 名称和 `instance_id`，跨进程 | 复查刷新记录、接续远端任务、必要时刷新、抓取昨日快照并原子发布 |
-| 渲染锁 | 进程内，公开 API 共用 | 视图初始化和 Pixie 绘制，包括名片图片加载 |
+| 渲染锁 | 进程内，公开 API 共用 | 视图初始化、图片解码和 Pixie 绘制。头像与站点图标在锁外流式下载，每进程最多并发 2 张，单张上限 8 MiB，超限时使用原有回退逻辑 |
 
 每次实时生成先取榜单锁，需要准备昨日快照时再取实例锁，按相反顺序释放。直接刷新只取实例锁。持有实例锁时不再请求榜单锁。锁在异常路径上同样释放，进程退出后由操作系统回收。锁文件是否存在不能表示占用状态。
 
