@@ -72,7 +72,7 @@ class GenerateTest(OfflineHydro):
             self.check_png(generate_full(self.config), "full.png")
         self.assertEqual(
             pages,
-            [{"fonts": ["400", "700", "900"], "heading": "昨日卷王天梯榜", "logo": True, "offline": True}],
+            [{"fonts": ["500", "700", "900"], "heading": "昨日卷王天梯榜", "logo": True, "offline": True}],
         )
 
     def test_now_and_custom_logo(self):

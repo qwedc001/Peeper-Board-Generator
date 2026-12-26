@@ -48,14 +48,13 @@ class TestTemplates(TestCase):
 
     def test_empty_denominator_and_zero_verdict_count_are_distinct(self):
         data = DailyJson([], [])
-        empty = self.board(data, verdict="Wrong Answer").find("body").text_content()
-        self.assertIn("WA 占比", empty)
-        self.assertIn("—", empty)
-        self.assertNotIn("0.00%", empty)
+        empty = self.board(data, verdict="Wrong Answer")
+        self.assertEqual(empty.xpath("//dt/text()"), ["提交总数"])
+        self.assertEqual(empty.xpath("//dd/text()"), ["0"])
         data.submissions.append(SubmissionData(UserData("甲", "1", 0), 100, "Accepted", "1", "题", 0))
-        zero = self.board(data, verdict="Wrong Answer").find("body").text_content()
-        self.assertIn("WA 占比（0 次）", zero)
-        self.assertIn("0.00%", zero)
+        zero = self.board(data, verdict="Wrong Answer")
+        self.assertEqual(zero.xpath("//dt/text()"), ["提交总数", "WA 占比（0 次）"])
+        self.assertEqual([v.text_content() for v in zero.xpath("//dd")], ["1", "0.00"])
 
     def test_history_and_attribution_appear_once_without_tip_file(self):
         data = long_board(3)
@@ -90,7 +89,7 @@ class TestTemplates(TestCase):
         user = UserData("甲", "1", 0)
         rows = [SubmissionData(user, 0, result, "1", "题", 0) for result in ("Wrong Answer", "Unknown Error")]
         doc = self.board(DailyJson(rows, []), mode="full")
-        self.assertEqual(len(doc.xpath('//div[@class="chart"]/div')), 24)
-        self.assertEqual(doc.xpath('//span[@class="verdict"]/text()'), ["1WA、", "1其他"])
+        self.assertEqual(len(doc.xpath('//svg[@class="chart"]/g')), 24)
+        self.assertEqual(doc.xpath('//span[@class="verdict"]/text()'), ["1WA,", "1其他"])
         self.assertIn("0.00%", doc.find("body").text_content())
         self.assertNotIn("最速通过", doc.find("body").text_content())
