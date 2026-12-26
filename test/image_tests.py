@@ -129,7 +129,7 @@ class GenerateTest(OfflineHydro):
     def test_download_timeout_cleanup(self):
         with (
             patch("tempfile.tempdir", str(self.root)),
-            patch("peeper.views.user_card_layout.fetch_url", side_effect=TimeoutError),
+            patch("peeper.views.user_card_layout._fetch_image", side_effect=TimeoutError),
             self.assertLogs(level="WARNING"),
         ):
             self.assertIsNone(download_image("https://hydro.invalid/avatar"))

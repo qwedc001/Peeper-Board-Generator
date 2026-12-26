@@ -793,7 +793,7 @@ class CardTests(OfflineHydro):
         for theme in REGISTERED_THEMES:
             with (
                 self.subTest(theme=theme),
-                patch("peeper.views.user_card_layout.fetch_url", side_effect=TimeoutError) as get,
+                patch("peeper.views.user_card_layout._fetch_image", side_effect=TimeoutError) as get,
                 self.assertLogs(level="WARNING"),
             ):
                 view = get_view(theme, "user")(self.config, info, logo)

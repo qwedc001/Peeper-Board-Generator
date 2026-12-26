@@ -10,6 +10,8 @@ from unittest.mock import MagicMock, patch
 from xml.etree import ElementTree
 
 import pixie
+import pycurl
+from PIL import Image
 from easy_pixie import apply_tint, inflate, square_image
 
 from peeper import generate_user_card, render_daily
@@ -44,24 +46,54 @@ class LayoutAuditTests(TestCase):
         self.assertEqual(stages, [("create", True), ("preload", False), ("render", True)])
 
     def test_card_image_stream_limit(self):
-        for headers, chunks in (({"Content-Length": "5"}, []), ({}, [b"123", b"45"]),
-                                ({"Content-Length": "2"}, [b"12", b"345"])):
-            response = MagicMock(headers=headers)
-            response.__enter__.return_value = response
-            response.iter_content.return_value = iter(chunks)
-            with (
-                self.subTest(headers=headers),
-                patch.object(cards, "_IMAGE_LIMIT", 4),
-                patch.object(cards, "fetch_url", return_value=response) as fetch,
-                patch.object(pixie, "read_image") as decode,
-                self.assertLogs(cards.__name__, level="WARNING"),
-            ):
-                self.assertIsNone(cards.download_image("https://example.invalid/image"))
-                self.assertTrue(fetch.call_args.kwargs["stream"])
-                decode.assert_not_called()
-                response.__exit__.assert_called_once()
-                if not chunks:
-                    response.iter_content.assert_not_called()
+        options = {}
+        request = MagicMock()
+        request.setopt.side_effect = options.__setitem__
+
+        def stream():
+            write = options[pycurl.WRITEFUNCTION]
+            self.assertEqual(write(b"123"), 3)
+            self.assertEqual(write(b"45"), 0)
+            raise pycurl.error(pycurl.E_WRITE_ERROR, "limit")
+
+        request.perform.side_effect = stream
+        with (
+            patch.object(cards, "_IMAGE_LIMIT", 4),
+            patch.object(pycurl, "Curl", return_value=request),
+            patch.object(cards, "_thumbnail") as thumbnail,
+            self.assertLogs(cards.__name__, level="WARNING"),
+        ):
+            self.assertIsNone(cards.download_image("https://example.invalid/image"))
+        self.assertEqual(options[pycurl.MAXFILESIZE], 4)
+        thumbnail.assert_not_called()
+        request.close.assert_called_once()
+
+    def test_image_slot_timeout(self):
+        with (
+            patch.object(cards, "_IMAGE_SLOTS", BoundedSemaphore(0)),
+            patch.object(cards, "_IMAGE_TIMEOUT", 0.01),
+            patch.object(cards, "_fetch_image") as fetch,
+            self.assertLogs(cards.__name__, level="WARNING"),
+        ):
+            self.assertIsNone(cards.download_image("https://example.invalid/image"))
+            fetch.assert_not_called()
+
+    def test_image_transfer_uses_remaining_budget(self):
+        options = {}
+        request = MagicMock()
+        request.setopt.side_effect = options.__setitem__
+        request.perform.side_effect = pycurl.error(pycurl.E_OPERATION_TIMEDOUT, "timeout")
+        with (
+            patch.object(cards, "_IMAGE_SLOTS", BoundedSemaphore(1)),
+            patch.object(cards, "_IMAGE_TIMEOUT", 10),
+            patch.object(cards, "monotonic", side_effect=[20, 20, 28.5]),
+            patch.object(pycurl, "Curl", return_value=request),
+            self.assertLogs(cards.__name__, level="WARNING"),
+        ):
+            self.assertIsNone(cards.download_image("https://example.invalid/image"))
+            self.assertTrue(cards._IMAGE_SLOTS.acquire(blocking=False))
+        self.assertEqual(options[pycurl.TIMEOUT_MS], 1500)
+        request.close.assert_called_once()
 
     def test_image_download_concurrency(self):
         started, release = Barrier(3), Event()
@@ -72,7 +104,7 @@ class LayoutAuditTests(TestCase):
             raise TimeoutError
 
         with (
-            patch.object(cards, "fetch_url", fetch),
+            patch.object(cards, "_fetch_image", fetch),
             self.assertLogs(cards.__name__, level="WARNING"),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
@@ -86,31 +118,58 @@ class LayoutAuditTests(TestCase):
                 self.assertIsNone(image.result(timeout=5))
 
     def test_rejected_image_response_is_closed(self):
-        response = MagicMock(status_code=404)
+        request = MagicMock()
+        request.getinfo.return_value = 404
         with (
-            patch("requests.get", return_value=response),
+            patch.object(pycurl, "Curl", return_value=request),
+            patch.object(cards, "_thumbnail") as thumbnail,
             self.assertLogs(cards.__name__, level="WARNING"),
         ):
             self.assertIsNone(cards.download_image("https://example.invalid/image"))
-        response.close.assert_called_once()
-        response.iter_content.assert_not_called()
+        request.close.assert_called_once()
+        thumbnail.assert_not_called()
+
+    def test_image_pixel_limit_precedes_decode_and_render_lock(self):
+        def fetch(url, path, _deadline):
+            Image.new("RGB", (65, 64)).save(path, format=url)
+
+        with (
+            patch.object(cards, "_PIXEL_LIMIT", 4096),
+            patch.object(cards, "_fetch_image", fetch),
+            patch.object(Image.Image, "thumbnail") as resize,
+            patch.object(cards, "RENDER_LOCK") as lock,
+            patch.object(pixie, "read_image") as decode,
+            self.assertLogs(cards.__name__, level="WARNING"),
+        ):
+            for fmt in ("PNG", "JPEG", "WEBP", "GIF", "BMP"):
+                with self.subTest(fmt=fmt):
+                    self.assertIsNone(cards.download_image(fmt))
+        resize.assert_not_called()
+        lock.__enter__.assert_not_called()
+        decode.assert_not_called()
 
     def test_image_slots_and_file_released_after_failure(self):
-        response = MagicMock(headers={})
-        response.__enter__.return_value = response
-        response.iter_content.side_effect = [TimeoutError, iter([b"12", b"34"])]
+        paths = []
+
+        def fetch(url, path, _deadline):
+            paths.append(path)
+            if url == "bad":
+                path.write_bytes(b"invalid")
+            else:
+                Image.new("RGBA", (1024, 512), (0, 255, 0, 128)).save(path)
+
         with (
             patch.object(cards, "_IMAGE_SLOTS", BoundedSemaphore(1)),
-            patch.object(cards, "_IMAGE_LIMIT", 4),
-            patch.object(cards, "fetch_url", return_value=response),
-            patch.object(pixie, "read_image", side_effect=lambda path: Path(path).read_bytes()) as decode,
+            patch.object(cards, "_fetch_image", fetch),
             self.assertLogs(cards.__name__, level="WARNING"),
         ):
-            self.assertIsNone(cards.download_image("https://example.invalid/image"))
+            self.assertIsNone(cards.download_image("bad"))
             self.assertTrue(cards._IMAGE_SLOTS.acquire(blocking=False))
             cards._IMAGE_SLOTS.release()
-            self.assertEqual(cards.download_image("https://example.invalid/image"), b"1234")
-            self.assertFalse(Path(decode.call_args.args[0]).exists())
+            image = cards.download_image("good")
+        self.assertEqual((image.width, image.height), (512, 256))
+        self.assertAlmostEqual(image.get_color(0, 0).a, 128/255, places=2)
+        self.assertFalse(any(path.exists() for path in paths))
 
     def test_rank_can_render_while_card_waits_for_avatar(self):
         started, release = Event(), Event()
@@ -124,7 +183,7 @@ class LayoutAuditTests(TestCase):
         info = UserCardInfo("Hydro", "李华", avatar_url="https://example.invalid/photo")
         with (
             patch("peeper.api.get_handler") as handler,
-            patch("peeper.views.user_card_layout.fetch_url", delayed_fetch),
+            patch("peeper.views.user_card_layout._fetch_image", delayed_fetch),
             self.assertLogs("peeper.views.user_card_layout", level="WARNING"),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):

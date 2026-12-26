@@ -69,6 +69,11 @@ class OfflineHydro(unittest.TestCase):
                 _ = response.content
             return response
 
+        def fetch_image(url, path, _deadline):
+            request = requests.Request("GET", url).prepare()
+            path.write_bytes(self.respond(None, request))
+
+        self.enterContext(patch("peeper.views.user_card_layout._fetch_image", fetch_image))
         self.enterContext(patch.object(requests.Session, "send", send))
 
     def respond(self, session, request):
