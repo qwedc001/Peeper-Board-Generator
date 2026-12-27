@@ -71,7 +71,7 @@ li:not(:first-child, .omitted)::before { left: 0; top: -1px; height: 2px; opacit
 li svg { position: absolute; top: 0; left: 0; }
 li i { position: absolute; left: 76px; top: 12px; height: 52px; border-radius: 26px; background: #DEE8CD; }
 .leader i { background: #F6DDC0; }
-li b { position: absolute; top: 18px; left: 0; width: 64px; font-size: 29px; text-align: center; font-weight: 900; }
+li b { position: absolute; top: 18px; left: 0; width: 64px; line-height: 42px; text-align: center; font-weight: 900; white-space: nowrap; }
 li strong, li .username { position: relative; }
 li .username { flex: 1; }
 ol:not(:only-child) .username { top: 1px; }

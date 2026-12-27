@@ -1,16 +1,61 @@
-"""Publication contracts that require POSIX filesystem semantics."""
+"""Contracts that require POSIX filesystems or fork()."""
 
+import asyncio
 import json
+import multiprocessing
 import os
 import tempfile
 import unittest
 from datetime import date, datetime
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
 
-from peeper import get_daily
+from PIL import Image
+
+from peeper import aio, get_daily, render_user_card, submit
+from peeper.models import UserCardInfo
+from peeper.rendering import assets, close_renderer, renderer
 from peeper.utils.storage import atomic_json
 from test.refresh_tests import config
+
+
+class TestFork(unittest.TestCase):
+    def test_render_after_parent_warmup(self):
+        cfg = config(Path(self.enterContext(tempfile.TemporaryDirectory())))
+        card = UserCardInfo("OJ", "李华", accent_color="#238c70")
+        clock = self.enterContext(patch("peeper.rendering.renderer.datetime"))
+        clock.now.return_value = datetime(2026, 1, 1)
+        expected = submit(render_user_card, card, cfg).result(timeout=10)
+        parent_cache = renderer._templates.cache
+
+        def pixels(image):
+            with Image.open(BytesIO(image.data)) as png:
+                self.assertEqual(png.format, "PNG")
+                return png.size, png.convert("RGBA").tobytes()
+
+        def child():
+            # The parent owns both download slots and has already started both pools.
+            self.assertIsNot(renderer._templates.cache, parent_cache)
+            self.assertTrue(assets._IMAGE_SLOTS.acquire(blocking=False))
+            assets._IMAGE_SLOTS.release()
+            self.assertEqual(pixels(render_user_card(card, cfg)), pixels(expected))
+            close_renderer()
+            self.assertEqual(pixels(asyncio.run(aio.render_user_card(card, cfg))), pixels(expected))
+            close_renderer()
+
+        process = multiprocessing.get_context("fork").Process(target=child)
+        with assets._IMAGE_SLOTS, assets._IMAGE_SLOTS:
+            process.start()
+            try:
+                process.join(timeout=20)
+                self.assertEqual(process.exitcode, 0)
+            finally:
+                if process.is_alive():
+                    process.kill()
+                    process.join()
+                process.close()
+        self.assertEqual(render_user_card(card, cfg), expected)
 
 
 @unittest.skipUnless(os.name == "posix", "requires POSIX filesystem semantics")

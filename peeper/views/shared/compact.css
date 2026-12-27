@@ -1,6 +1,6 @@
 /* 三种紧凑榜单的姓名、统计明细和页脚沿用相同的字号与间距。 */
 .username { column-gap: 8px; }
-.username .suffix { font-size: 22px; font-weight: 500; max-width: 60%; margin-left: auto; }
+.username .suffix { font-size: 22px; font-weight: 500; margin-left: auto; }
 .detail-row {
     display: grid;
     grid-template-columns: 184px minmax(0, 1fr);

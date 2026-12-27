@@ -1,8 +1,11 @@
 """一个渲染线程独占一个 Takumi 实例，复用字体和有限的资源缓存。"""
 
+import os
+from io import BytesIO
 from math import atan2, ceil
 from pathlib import Path
 
+from PIL import Image
 from takumi_py import FontResource, MeasuredNode, Renderer
 
 _FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
@@ -23,6 +26,7 @@ _FONTS = {
     },
 }
 _MAX_PIXELS = 64_000_000
+_png_pid: int | None = None
 
 
 class Engine:
@@ -48,6 +52,11 @@ class Engine:
     def measure(self, html: str, width: int | None = None) -> MeasuredNode:
         return self._renderer.measure_html(html, width=width, height=None, lang="zh-CN")
 
+    def text_mask(self, html: str) -> bytes:
+        """只取文字的透明度通道，比较当前字体实际绘出的字形。"""
+        rgba = self._renderer.render_html(html, width=None, height=None, lang="zh-CN", format="raw")
+        return rgba[3::4]
+
     def render(self, html: str, width: int, *, inset: int = 0) -> bytes:
         """同一份 HTML 只解析一次。在分配位图前检查画布尺寸。"""
         if not 0 < width <= _MAX_PIXELS:
@@ -65,6 +74,25 @@ class Engine:
             angle = atan2(width - 2 * inset, 2 * inset - height)
             rule = self._renderer.compile_stylesheet(f":root {{ --diagonal: {angle}rad; }}")
             styles = (*styles, rule)
-        return self._renderer.render_compiled(
-            doc.node, stylesheets=styles, width=width, height=None, lang="zh-CN", format="png"
+        # Takumi 的原生 PNG 编码线程池在进程内共享，重建 Renderer 也无法在 fork 后恢复它。
+        # 仅在继承了已使用过的编码器时改用 Pillow，像素仍由 Takumi 绘制。
+        global _png_pid
+        pid = os.getpid()
+        if _png_pid is None:
+            _png_pid = pid
+        native = _png_pid == pid
+        data = self._renderer.render_compiled(
+            doc.node,
+            stylesheets=styles,
+            width=width,
+            height=None,
+            lang="zh-CN",
+            format="png" if native else "raw",
         )
+        if native:
+            return data
+        size = (width, len(data) // (4 * width))
+        with Image.frombuffer("RGBA", size, data, "raw", "RGBA", 0, 1) as image:
+            output = BytesIO()
+            image.save(output, format="PNG", compress_level=1)
+            return output.getvalue()

@@ -12,24 +12,26 @@
   {% if board.summary.total %}<p>深色茎段为通过</p>{% endif %}
   <svg width="{{ span }}" height="155" aria-hidden="true">
     {% set peak = board.peak_hour.total if board.peak_hour else 0 %}
+    {% set scale = 104 / peak if peak else 0 %}
+    <path d="M0 145H{{ span }}" stroke-width="2" stroke="var(--muted)"/>
     {% for slot in board.hourly %}
       {% set x = span * (slot.hour + 0.5) / 24 %}
       {% if slot.total %}
-        {% set height = 18 + 104 * slot.total / peak %}
+        {# 叶片占用的 18px 不计入提交量和通过量。 #}
+        {% set height = [1, scale * slot.total] | max %}
         {% set color = "var(--accent)" if slot.total == peak else "var(--moss)" %}
         <g transform="translate({{ x }} 145)" stroke-width="6">
-          <path d="M0 0V{{ -height }}" stroke="var(--sage)"/>
+          <path d="M0 0V{{ -height - 18 }}" stroke="var(--sage)"/>
+          {{ leaf(0, -6 - height, 18, -19, color) }}
+          {{ leaf(0, 1 - height, -17, -15, color) }}
           {% if slot.accepted %}
-            <path d="M0 0V{{ -height * slot.rate }}" stroke="var(--ink)"/>
+            <path d="M0 0V-{{ [1, scale * slot.accepted] | max }}" stroke="var(--ink)"/>
           {% endif %}
-          {{ leaf(0, 12 - height, 18, -19, color) }}
-          {{ leaf(0, 19 - height, -17, -15, color) }}
         </g>
       {% else %}
         <circle cx="{{ x }}" cy="138" r="4" fill="#ABB798"/>
       {% endif %}
     {% endfor %}
-    <path d="M0 145H{{ span }}" stroke-width="2" stroke="var(--muted)"/>
   </svg>
   <figcaption>
     {% for hour in range(0, 24, 3) %}<span>{{ "%02d:00" | format(hour) }}</span>{% endfor %}

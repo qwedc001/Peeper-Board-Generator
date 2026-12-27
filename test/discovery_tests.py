@@ -32,7 +32,11 @@ class TestAuditDiscovery(unittest.TestCase):
         self.assertEqual(set(windows) - set(posix), set())
         self.assertEqual(
             {name.split(".")[-1] for name in set(posix) - set(windows)},
-            {"test_preserve_existing_modes_only", "test_snapshot_and_timestamp_from_same_file"},
+            {
+                "test_preserve_existing_modes_only",
+                "test_snapshot_and_timestamp_from_same_file",
+                "test_render_after_parent_warmup",
+            },
         )
         self.assertTrue(
             any(name.endswith(".test_failed_publication_leaves_no_partial_write") for name in windows)

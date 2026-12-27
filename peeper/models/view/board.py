@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from functools import cached_property
 from typing import Literal
 
+from peeper.errors import ErrorCode, wrap_errors
 from peeper.models.base import DailyJson, SubmissionData
 from peeper.models.base.verdict import ALIAS_MAP, VERDICT_ALIASES
 from peeper.statistics.ranking import (
@@ -27,6 +28,16 @@ from peeper.statistics.submission import (
 )
 
 from .ranking import RankingTable
+
+
+def _statistic(getter):
+    """统计在模板读取时才执行，数据错误仍沿用公开 API 的 INTERNAL 错误码。"""
+    return cached_property(wrap_errors(ErrorCode.INTERNAL, "整理榜单数据失败")(getter))
+
+
+@wrap_errors(ErrorCode.INTERNAL, "整理榜单数据失败")
+def submission_clock(at: int) -> str:
+    return datetime.fromtimestamp(at).strftime("%H:%M:%S")
 
 
 @dataclass(frozen=True)
@@ -74,7 +85,7 @@ class BoardViewDataModel:
             return ("昨日" if self.day == "昨日" else "往期") + "卷王天梯榜"
         return f"今日当前{'提交' if self.alias == 'AC' else self.alias}榜单"
 
-    @cached_property
+    @_statistic
     def summary(self) -> SubmissionSummary:
         return summarize(self.data.submissions)
 
@@ -87,7 +98,7 @@ class BoardViewDataModel:
             parts.append(f"{other}其他")
         return parts
 
-    @cached_property
+    @_statistic
     def hourly(self) -> tuple[Hour, ...]:
         return analyze_hourly(self.data.submissions)
 
@@ -96,23 +107,23 @@ class BoardViewDataModel:
         peak = max(self.hourly, key=lambda item: (item.total, item.hour))
         return peak if peak.total else None
 
-    @cached_property
+    @_statistic
     def first_ac(self) -> SubmissionData | None:
         return get_first_ac(self.data.submissions)
 
-    @cached_property
+    @_statistic
     def popular_problem(self) -> PopularProblem | None:
         return get_most_popular_problem(self.data.submissions)
 
-    @cached_property
+    @_statistic
     def _by_uid(self):
         return best_rankings_by_uid(self.data.rankings)
 
-    @cached_property
+    @_statistic
     def names(self) -> dict[str, DisplayName]:
         return display_names(self.data.submissions, self._by_uid.values())
 
-    @cached_property
+    @_statistic
     def _daily_rows(self) -> list[RankingRow]:
         return rank_submissions(self.data.submissions, self.verdict, self.names)
 
@@ -123,6 +134,10 @@ class BoardViewDataModel:
     @property
     def tied_first(self) -> bool:
         return len(self._daily_rows) > 1 and self._daily_rows[1].rank == 1
+
+    @property
+    def tied_first_time(self) -> bool:
+        return self.tied_first and self._daily_rows[0].first_at == self._daily_rows[1].first_at
 
     @cached_property
     def leaders(self) -> RankingTable:
@@ -135,7 +150,7 @@ class BoardViewDataModel:
         limit = None if self.verdict == "Accepted" else 10
         return RankingTable.build(self._daily_rows, self.separate_columns, limit)
 
-    @cached_property
+    @_statistic
     def cumulative_ranking(self) -> RankingTable | None:
         if self.verdict != "Accepted":
             return None
@@ -175,7 +190,7 @@ class BoardViewDataModel:
             return BoardFeature(f"{self.day}卷王", self.champion.user, f"过题 {self.champion.value} 道")
         first = self.first_ac
         user = self.names[first.user.uid] if first else None
-        time = datetime.fromtimestamp(first.at).strftime("%H:%M:%S") if first else ""
+        time = submission_clock(first.at) if first else ""
         return BoardFeature(f"{self.day}最速通过", user, time)
 
     @cached_property
@@ -186,11 +201,13 @@ class BoardViewDataModel:
         rows: list[DetailRow] = []
         first = self.first_ac
         if self.mode == "full" and first:
-            if self.champion and self.tied_first:
-                at = datetime.fromtimestamp(self.champion.first_at)
-                rows.append(("卷王判定", [f"并列第一 · {at:%H:%M:%S} 率先通过"]))
+            if self.tied_first_time:
+                rows.append(("卷王判定", ["并列第一 · 多人同秒首次通过"]))
+            elif self.champion and self.tied_first:
+                at = submission_clock(self.champion.first_at)
+                rows.append(("卷王判定", [f"并列第一 · {at} 率先通过"]))
             parts: list[str | DetailName] = [
-                datetime.fromtimestamp(first.at).strftime("%H:%M:%S"),
+                submission_clock(first.at),
                 DetailName(self.names[first.user.uid]),
                 first.problem_name,
             ]

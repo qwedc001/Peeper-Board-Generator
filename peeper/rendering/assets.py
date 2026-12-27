@@ -1,6 +1,7 @@
 """在渲染前限制远程图片的下载耗时、并发、大小和解码像素数。"""
 
 import logging
+import os
 from base64 import b64encode
 from contextlib import closing
 from io import BytesIO
@@ -15,9 +16,18 @@ from PIL import Image
 from peeper.utils import default_headers
 
 _IMAGE_LIMIT = 8 * 1024 * 1024
-_IMAGE_SLOTS = BoundedSemaphore(2)
 _IMAGE_TIMEOUT = 10
 _PIXEL_LIMIT = 4 * 1024 * 1024
+
+
+def _init_slots() -> None:
+    global _IMAGE_SLOTS
+    _IMAGE_SLOTS = BoundedSemaphore(2)
+
+
+_init_slots()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_init_slots)
 
 
 def _fetch_image(url: str, deadline: float) -> BytesIO:

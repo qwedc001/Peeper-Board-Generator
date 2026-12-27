@@ -58,6 +58,19 @@ class TypographyTests(TestCase):
 
         worker.run(check)
 
+    def test_mixed_direction_title_counts_lines_instead_of_text_runs(self):
+        def check(engine):
+            text = Typography(engine)
+            title = "算法 甲乙 中文 شرح 题面 答题 答题"
+            self.assertEqual(text.ellipsize(title, 1024, 72, lines=2), title)
+            shortened = text.ellipsize(title * 3, 1024, 72, lines=2)
+            self.assertTrue(shortened.startswith("算法 甲乙 中文 شرح 题面 答题"))
+            self.assertIn("…", shortened)
+            runs = text._measure(shortened, 72, 900, 1024).runs
+            self.assertEqual(len({run.y for run in runs}), 2)
+
+        worker.run(check)
+
     def test_single_line_summary_collapses_whitespace_before_shortening(self):
         def check(engine):
             text = Typography(engine, "ResourceHanRoundedCN", "none")

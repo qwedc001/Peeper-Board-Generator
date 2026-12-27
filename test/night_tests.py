@@ -5,6 +5,7 @@ from io import BytesIO
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+from lxml import html
 from PIL import Image
 
 from peeper import render_daily, render_user_card
@@ -43,6 +44,23 @@ class NightTests(TestCase):
             self.assertEqual(png.getpixel((559, 652))[:3], (126, 166, 218))
             self.assertEqual(png.getpixel((559, 727))[:3], (82, 229, 183))
             self.assertEqual(png.getpixel((821, 764))[:3], (82, 229, 183))
+
+    def test_tied_peak_marker_matches_the_reported_hour(self):
+        user = UserData("李华", "1", 0)
+        day = datetime(2026, 1, 3)
+        rows = [
+            SubmissionData(user, score, verdict, "1", "练习", int(day.replace(hour=hour).timestamp()))
+            for hour, score, verdict in [(2, 100, "Accepted"), (17, 0, "Wrong Answer")]
+        ]
+        with inspect_render() as pages:
+            render_daily(DailyJson(rows, []), self.config, target=day.date())
+        doc = html.fromstring(pages[0].html)
+        self.assertIn("17:00 – 17:59", doc.text_content())
+        chart = doc.xpath('//svg[@class="chart"]')[0]
+        step = (float(chart.get("width")) - 32) / 23
+        total, passed = chart.xpath("./circle/@cx")
+        self.assertAlmostEqual(float(total), 16 + 17 * step)
+        self.assertAlmostEqual(float(passed), 16 + 2 * step)
 
     def test_portrait_initial_and_single_metric_alignment(self):
         card = UserCardInfo("Hydro", "李华", rating="1500", metrics=[("AC 率", "100%")])

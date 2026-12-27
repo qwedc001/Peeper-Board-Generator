@@ -54,7 +54,7 @@ uv run python main.py --now --id demo --output today.png
 | 临时指定主题 | `--now --theme garden`，覆盖配置中的 `theme` |
 | 关闭自动分栏 | `--full --no-separate_cols` |
 
-默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`。
+默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`，文件名须以 `.png` 结尾（不区分大小写）。
 
 ### 机器人与多配置
 

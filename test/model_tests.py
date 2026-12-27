@@ -109,7 +109,7 @@ class TestIdentity(TestCase):
 
     def test_whitespace_and_real_suffixes(self):
         names = ["甲  乙", "甲\t乙", "甲  乙   (UID 1)", "  保留  原文 "]
-        rows = [submission(str(i), name) for i, name in enumerate(names, 1)]
+        rows = [submission(str(i), name, at=i) for i, name in enumerate(names, 1)]
         self.assertEqual(
             [r.user.text for r in board(rows).daily_ranking.rows],
             ["甲 乙 (UID 1)*", "甲 乙 (UID 2)", *names[2:]],

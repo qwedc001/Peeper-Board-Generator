@@ -57,7 +57,7 @@ li {
     align-items: start;
     --bar: #30786e;
 }
-li b { margin-top: 17px; color: var(--accent); font-size: 32px; text-align: center; }
+li b { margin-top: 17px; color: var(--accent); line-height: 42px; text-align: center; white-space: nowrap; }
 li .username { margin: 13px 31px 0 3px; font-size: var(--name-size); }
 li strong {
     margin-top: calc(12px + (39px - 1em) / 2);

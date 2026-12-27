@@ -36,7 +36,8 @@
                 {% set leader = row.rank == 1 and not row.unrated %}
                 {% set progress = [row.value, 0] | max / [table.maximum, 1] | max %}
                 <li class="{{ 'leader' if leader else 'unrated' if row.unrated else '' }}">
-                  <b>{{ "*" if row.unrated else "%02d" | format(row.rank) }}</b>
+                  {% set rank = "*" if row.unrated else "%02d" | format(row.rank) %}
+                  <b style="font-size:{{ text.fit_size(rank, 90, 32, 12, 700) }}px">{{ rank }}</b>
                   {# 姓名两侧为 90px 名次、126px 分数与 34px 留白。 #}
                   {{ username(text, row.user, width - 250, size, 700 if leader else 500, 22) }}
                   <strong style="font-size:{{ text.fit_size(row.value, 126, 39, 12) }}px">{{ row.value }}</strong>

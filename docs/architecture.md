@@ -104,7 +104,7 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 
 `generate_full(config)` 会按 Hydro 规则准备昨日和今日数据。传入 `target=date(...)` 则只读缓存。历史排名快照若位于该日结束前后四小时内，只需当日文件。其他情况下，Hydro 读取次日文件中的排名，保留原日提交并在图中注明排名来源。缺少必要文件时 Python API 抛出带有 `ErrorCode.CACHE_MISS` 的 `PeeperError`。
 
-`render_user_card(profile, config)` 接收 `UserProfileData`，也兼容已经组装好字段的 `UserCardInfo`。所有图片入口返回 `RenderedImage`，其中 `data` 是可直接发送的 PNG 字节，另有 `width`、`height` 和 `write_file(path)`。
+`render_user_card(profile, config)` 接收 `UserProfileData`，也兼容已经组装好字段的 `UserCardInfo`。所有图片入口返回 `RenderedImage`，其中 `data` 是可直接发送的 PNG 字节，另有 `width`、`height` 和 `write_file(path)`。写入文件时请使用 `.png` 扩展名（不区分大小写）。其他扩展名或缺少扩展名时，`write_file` 会在打开文件前抛出 `ErrorCode.INVALID_ARGUMENT`，CLI 会在取数前报参数错误。`--version` 的文本输出不限扩展名。
 
 ## 第一阶段记录
 
@@ -146,6 +146,7 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 
 - 最多同时渲染 1 张图，另有 4 个任务可以排队。进入渲染入口后，等候队列空位、排队与等待出图共用 15 秒预算。超时返回 `ErrorCode.TIMEOUT`，尚未开始的任务会被移除，已开始的原生调用在原线程完成。
 - 上述预算不包含 API 线程池排队、取数、图片下载和文件锁等待。上游请限制同时提交的任务量。每个进程会创建自己的渲染器，低内存部署优先复用单个常驻进程。
+- 多进程服务建议用 `spawn` 或先创建进程再出图。若父进程已出图后再通过 Python 的 `fork()` 派生进程，子进程会重建 API 线程池、下载并发控制、模板缓存和渲染队列。为避开父进程的原生 PNG 编码线程池，子进程使用 Takumi 绘制 RGBA 像素，再由 Pillow 编码为 PNG。压缩后的文件大小可能不同。请避免在其他线程工作时调用 `fork()`。
 - 进程退出时自动清理。原先手动关闭浏览器的调用方改用 `peeper.rendering.close_renderer()`。它会等待已入队任务完成，最多等待 15 秒。关闭后下个请求会重新加载字体。
 
 在使用 glibc 的 Linux 服务器上，若多次渲染长榜后常驻内存偏高，可在启动机器人前设置 `MALLOC_MMAP_THRESHOLD_=262144` 做对照。该设置会影响整个进程的内存分配，可能增加耗时。请用相同的请求批次比较进程峰值 RSS、容器的 `memory.peak` 和耗时。容器计数还包括文件缓存，不能仅凭 RSS 设定内存上限。Peeper 不修改宿主进程的环境变量。

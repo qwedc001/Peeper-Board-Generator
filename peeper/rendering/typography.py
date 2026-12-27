@@ -2,11 +2,13 @@
 
 from collections.abc import Callable, Sequence
 from html import escape
+from itertools import groupby
 
 import regex
 
 from peeper.models.view.board import DetailName
 from peeper.statistics.ranking import DisplayName
+from peeper.utils.text import matches_handle, middle_ellipsis
 
 from .engine import Engine
 
@@ -29,7 +31,7 @@ class Typography:
         self.family = family
         self.kerning = kerning
         self._widths: dict[tuple[str, int, int], float] = {}
-        self._names: dict[str, set[str]] = {}
+        self._names: dict[bytes, set[str]] = {}
         self._qualified: set[str] = set()
 
     def _measure(self, value: str, size: int, weight: int, width: int | None = None):
@@ -63,14 +65,20 @@ class Typography:
         if self.width("…", size, weight) > width:
             return ""
 
+        def line_lengths(content: str) -> list[int]:
+            # 同一行内的不同书写方向会让 Takumi 返回多段文字。按行累计字符数，
+            # 从原文取前缀，避免把视觉排列顺序当成原文顺序。
+            runs = self._measure(content, size, weight, int(width)).runs
+            return [sum(len(run.text) for run in row) for _, row in groupby(runs, key=lambda r: r.y)]
+
         prefix = ""
         if lines > 1:
-            runs = self._measure(value, size, weight, int(width)).runs
-            if len(runs) <= lines:
+            lengths = line_lengths(value)
+            if len(lengths) <= lines:
                 return value
             tail = value
-            for run in runs[: lines - 1]:
-                tail = tail[len(run.text) :].lstrip(" ")
+            for length in lengths[: lines - 1]:
+                tail = tail[length:].lstrip(" ")
             prefix = value[: len(value) - len(tail)]
             value = tail
 
@@ -79,12 +87,12 @@ class Typography:
         def shorten(n):
             if not middle:
                 return "".join(parts[:n]) + "…"
-            return "".join(parts[: n // 2]) + "…" + "".join(parts[len(parts) - (n + 1) // 2 :])
+            return middle_ellipsis(parts, n)
 
         def fits(n):
             # 省略号会改变标点附近的断行，必须连同前文一起复测。
             if lines > 1:
-                return len(self._measure(prefix + shorten(n), size, weight, int(width)).runs) <= lines
+                return len(line_lengths(prefix + shorten(n))) <= lines
             return self.width(shorten(n), size, weight) <= width
 
         return prefix + shorten(_largest(0, len(parts) - 1, fits))
@@ -94,6 +102,8 @@ class Typography:
     ) -> tuple[str, str]:
         """UID 在同一张图内统一显示，名字按每次出现的位置单独适配。"""
         suffix = ""
+        full_width = width
+        name = user.visible
         if user.ambiguous:
             self._qualified.add(user.uid)
         if user.uid in self._qualified:
@@ -102,13 +112,31 @@ class Typography:
                 width -= self.width(suffix, size, weight) + 0.24 * size
             else:
                 width -= self.width(suffix, suffix_size, 500) + 8
-        handle = self.ellipsize(user.visible, width, size, weight)
-        self._names.setdefault(handle, set()).add(user.uid)
+        handle = self.ellipsize(name, width, size, weight)
+        if not matches_handle(name, handle):
+            if suffix:
+                # 并排放不下可供反查的姓名首尾时，让 UID 换行。
+                handle = self.ellipsize(name, full_width, size, weight)
+            if not matches_handle(name, handle):
+                # 组合表情可能占据半栏以上。保留两端的完整字素，由模板缩小字号。
+                parts = regex.findall(r"\X", name)
+                handle = middle_ellipsis(parts, 2) if len(parts) > 2 else name
+                if self.width(handle, 12, weight) > full_width:
+                    handle = ""  # 最小字号仍放不下时只展示 UID。
+        # 用同样的字号、字重比较截断后的姓名，覆盖零宽字符及不同字符共用缺字方框的情况。
+        style = (
+            "min-width:1px;min-height:1px;white-space:pre;"
+            f"font:500 24px {self.family};font-kerning:{self.kerning}"
+        )
+        mask = self._engine.text_mask(f'<span style="{style}">{escape(handle)}</span>') if handle else b""
+        self._names.setdefault(mask, set()).add(user.uid)
         return handle, suffix
 
     def resolve_names(self) -> bool:
         """收集截断后重名的不同 UID，通知模板是否需要再填一次正文。"""
-        collisions = {uid for group in self._names.values() if len(group) > 1 for uid in group}
+        collisions = {
+            uid for mask, group in self._names.items() if len(group) > 1 or not any(mask) for uid in group
+        }
         self._names.clear()
         new = collisions - self._qualified
         self._qualified.update(new)

@@ -46,7 +46,8 @@
                     </svg>
                   {% endif %}
                   <i style="width:{{ (width - 76) * progress }}px"></i>
-                  <b>{{ "*" if row.unrated else row.rank }}</b>
+                  {% set rank = "*" if row.unrated else row.rank %}
+                  <b style="font-size:{{ text.fit_size(rank, 64, 29, 12) }}px">{{ rank }}</b>
                   {# 姓名左侧留 85px 给名次，右侧留出间隔、分数和内边距共 129px。 #}
                   {{ username(text, row.user, width - 214, size, 900 if leader else 500, suffix_size=22) }}
                   <strong style="font-size:{{ score_size }}px">{{ row.value }}</strong>

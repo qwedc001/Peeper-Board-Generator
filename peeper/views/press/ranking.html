@@ -8,7 +8,7 @@
   {% set size = text.fit_size(row.value, limit, 38, 18) %}
   {% set remaining = width - 122 - [text.width(row.value, size), limit] | min %}
   <li class="score{{ ' leader' if leader }}" style="--progress:{{ 100 * [0, row.value] | max / maximum }}%">
-    <b>{{ rank }}</b>
+    <b style="font-size:{{ text.fit_size(rank, 73, 35, 12) }}px">{{ rank }}</b>
     {{ username(text, row.user, remaining, 35, 900 if leader else 500, suffix_size=22) }}
     <strong style="font-size:{{ size }}px">{{ row.value }}</strong>
   </li>

@@ -15,6 +15,7 @@ from peeper.constants import VERSION_INFO
 from peeper.errors import PeeperError
 from peeper.models.base.verdict import ALIAS_MAP
 from peeper.registry import THEMES
+from peeper.rendering.renderer import png_path
 from peeper.utils import format_date_string
 from peeper.utils.lock import file_mutex
 
@@ -109,7 +110,7 @@ def run(directory, request_parser):
     required_para.add_argument(
         "--query_name", type=str, help="根据用户名查询指定用户的信息，生成用户名片图片"
     )
-    parser.add_argument("--output", type=str, help="指定生成图片的路径 (包含文件名)")
+    parser.add_argument("--output", type=str, help="指定图片输出路径（.png），或 --version 的文本输出路径")
     parser.add_argument("--theme", choices=THEMES, help="本次出图使用的主题，覆盖配置文件中的 theme")
     parser.add_argument("--verdict", choices=ALIAS_MAP, help="指定 --now 对应 verdict (使用简写)")
     parser.add_argument("--id", type=str, help="生成指定 id 的榜单(省略则生成全部榜单)")
@@ -135,6 +136,11 @@ def run(directory, request_parser):
         parser.error("--full 的日期不能为空，生成昨日榜单请省略日期")
     if args.id is not None and not args.id.strip():
         parser.error("--id 不能为空，生成全部榜单请省略 --id")
+    if not args.version and args.output is not None:
+        try:
+            args.output = png_path(args.output)
+        except PeeperError as exc:
+            parser.error(exc.message)
     if args.verdict and not args.now:
         parser.error("--verdict 仅支持 --now")
     if args.verbose:
@@ -164,7 +170,7 @@ def run(directory, request_parser):
             outputs = []
             for config in configs:
                 if args.id and args.output:
-                    output = Path(args.output)
+                    output = args.output
                 else:
                     folder = directory if args.request_dir else config.board_dir
                     folder.mkdir(parents=True, exist_ok=True)

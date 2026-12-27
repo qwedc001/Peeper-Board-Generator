@@ -1,5 +1,6 @@
 """仅把展示模型和已处理的素材交给模板，配置和平台会话留在后端。"""
 
+import os
 import re
 import struct
 from dataclasses import dataclass, field
@@ -12,8 +13,10 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from peeper.config import Config
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
+from peeper.errors import ErrorCode, PeeperError
 from peeper.models import UserCardInfo
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
+from peeper.models.view.board import submission_clock
 from peeper.utils import rand_tips
 from peeper.views import ROOT
 
@@ -23,15 +26,32 @@ from .typography import Typography
 
 ViewModel = BoardViewDataModel | UserCardViewDataModel | UserCardInfo
 
-_templates = Environment(
-    loader=FileSystemLoader(ROOT),
-    autoescape=True,
-    undefined=StrictUndefined,
-    trim_blocks=True,
-    lstrip_blocks=True,
-)
-_templates.globals.update(version=VERSION_INFO, copyright=IMAGE_COPYRIGHT)
-_templates.filters["clock"] = lambda at: datetime.fromtimestamp(at).strftime("%H:%M:%S")
+
+def _init_templates() -> None:
+    # fork 时父进程的其他线程可能持有模板缓存锁，子进程直接创建新缓存。
+    global _templates
+    _templates = Environment(
+        loader=FileSystemLoader(ROOT),
+        autoescape=True,
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+    _templates.globals.update(version=VERSION_INFO, copyright=IMAGE_COPYRIGHT)
+    _templates.filters["clock"] = submission_clock
+
+
+_init_templates()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_init_templates)
+
+
+def png_path(path: str | Path) -> Path:
+    """CLI 在取数前检查目标文件，直接调用 write_file 时也执行相同检查。"""
+    target = Path(path)
+    if target.suffix.lower() != ".png":
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "图片输出路径必须以 .png 结尾")
+    return target
 
 
 @dataclass(frozen=True)
@@ -41,7 +61,7 @@ class RenderedImage:
     height: int
 
     def write_file(self, path: str | Path) -> None:
-        Path(path).write_bytes(self.data)
+        png_path(path).write_bytes(self.data)
 
 
 def _context(config: Config, model: ViewModel) -> dict:

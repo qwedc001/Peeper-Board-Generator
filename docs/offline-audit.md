@@ -13,7 +13,7 @@ uv run --frozen python -m unittest -v test.worker_tests test.typography_tests te
 uv run --frozen python -m unittest -v test.press_tests test.night_tests test.garden_tests
 ```
 
-在 `test/` 下新增 `*_tests.py` 即可进入默认套件。`test/posix_tests.py` 中的文件权限和打开期间替换文件测试只在 POSIX 平台加载。所有已加载的测试仍要求零跳过。真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
+在 `test/` 下新增 `*_tests.py` 即可进入默认套件。`test/posix_tests.py` 中的文件权限、打开期间替换文件和预热后派生子进程出图测试只在 POSIX 平台加载。所有已加载的测试仍要求零跳过。真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
 
 ## 变更前先写出预期
 

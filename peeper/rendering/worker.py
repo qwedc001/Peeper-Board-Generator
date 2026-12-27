@@ -1,6 +1,7 @@
 """所有入口共享一个渲染线程，入队和等待结果共用同一份超时预算。"""
 
 import atexit
+import os
 from collections import OrderedDict
 from collections.abc import Callable
 from concurrent.futures import Future, wait
@@ -22,6 +23,19 @@ _pending: OrderedDict[Future, Callable] = OrderedDict()
 _ready = Condition()
 _thread: Thread | None = None
 _closing = False
+
+
+def _after_fork() -> None:
+    # 只有调用 fork 的线程存活。不能使用父进程的锁，也不能重放它已入队的请求。
+    global _pending, _ready, _thread, _closing
+    _pending = OrderedDict()
+    _ready = Condition()
+    _thread = None
+    _closing = False
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_after_fork)
 
 
 def _work() -> None:

@@ -92,6 +92,6 @@ li { min-height: 66px; }
 }
 li + .score { box-shadow: inset 0 1px var(--rule); }
 .leader { --shade: #bd302619; color: var(--accent); font-weight: 900; }
-.score b { width: 73px; margin: 9px 9px 0 0; }
+.score b { width: 73px; margin: 9px 9px 0 0; line-height: 51px; white-space: nowrap; }
 .score .username { flex: 1; margin: 9px 22px 0 0; }
 .score strong { text-align: right; max-width: 25%; margin-top: 7px; line-height: calc(38px + .45em); }

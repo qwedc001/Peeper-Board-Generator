@@ -20,12 +20,12 @@
       <rect width="{{ width }}" height="2" fill="var(--rule)"/>
       <rect width="{{ width }}" y="56" height="2" fill="var(--rule)"/>
       <rect width="{{ width }}" y="112" height="2" fill="var(--ink)"/>
+      {% set scale = 112 / board.peak_hour.total if board.peak_hour else 0 %}
       {% for slot in board.hourly if slot.total %}
-        {% set height = [4, (112 * slot.total / board.peak_hour.total) | round] | max %}
         <g transform="translate({{ slot.hour * step + 3 }} 112) scale(1 -1)">
-          <rect width="{{ step - 6 }}" height="{{ height }}" fill="var(--ink)"/>
+          <rect width="{{ step - 6 }}" height="{{ [1, scale * slot.total] | max }}" fill="var(--ink)"/>
           {% if slot.accepted %}
-            <rect width="{{ step - 6 }}" height="{{ [1, (height * slot.rate) | round] | max }}" fill="var(--accent)"/>
+            <rect width="{{ step - 6 }}" height="{{ [1, scale * slot.accepted] | max }}" fill="var(--accent)"/>
           {% endif %}
         </g>
       {% endfor %}

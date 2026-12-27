@@ -88,6 +88,43 @@ class TestTemplates(TestCase):
         data.snapshot_at = datetime(2024, 6, 1, 23, 58)
         self.assertIn("Data cutoff 2024/06/01 23:58:00", self.board(data).text_content())
 
+    def test_same_second_winners_do_not_claim_exclusive_first_place(self):
+        rows = [
+            SubmissionData(UserData(name, name, 0), 100, "Accepted", "1", "练习", 123)
+            for name in ("Bob", "Alice")
+        ]
+        model = BoardViewDataModel(DailyJson(rows, []), date.today(), mode="full")
+        self.assertEqual(model.champion.user.uid, model.first_ac.user.uid)
+        for theme in ("misc", "press", "night", "garden"):
+            with self.subTest(theme=theme):
+                doc = html.fromstring(render_html(f"{theme}/board.html", self.config, model))
+                text = doc.find("body").text_content()
+                self.assertNotIn("率先通过", text)
+                self.assertIn("并列第一", text)
+
+    def test_hourly_passed_counts_use_one_scale_even_for_small_bars(self):
+        user = UserData("甲", "1", 0)
+        rows = []
+        for hour, total, passed in [(8, 1, 1), (9, 500, 5), (10, 5, 5), (11, 30, 0)]:
+            at = int(datetime(2026, 1, 3, hour).timestamp())
+            for i in range(total):
+                verdict = "Accepted" if i < passed else "Wrong Answer"
+                rows.append(SubmissionData(user, 100, verdict, str(i), "题", at))
+        model = BoardViewDataModel(DailyJson(rows, []), date(2026, 1, 3))
+        for theme, scale in (("press", 112), ("garden", 104)):
+            with self.subTest(theme=theme):
+                doc = html.fromstring(render_html(f"{theme}/board.html", self.config, model))
+                if theme == "press":
+                    bars = doc.xpath('//figure/svg/g/rect[@fill="var(--accent)"]/@height')
+                    heights = [float(value) for value in bars]
+                else:
+                    stems = doc.xpath('//figure/svg/g/path[@stroke="var(--ink)"]/@d')
+                    heights = [float(value.split("V-")[1]) for value in stems]
+                self.assertEqual(len(heights), 3)
+                self.assertLess(heights[0], heights[1])
+                self.assertAlmostEqual(heights[1], 5 * scale / 500)
+                self.assertEqual(heights[1], heights[2])
+
     def test_card_escapes_text_and_untrusted_style_values(self):
         card = UserCardInfo(
             "OJ",

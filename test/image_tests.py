@@ -47,6 +47,43 @@ class GenerateTest(OfflineHydro):
             self.assertEqual((left, top, right), (32, 32, image.width - 32))
             self.assertAlmostEqual(bottom, image.height - 32, delta=1)
 
+    def test_write_file_checks_extension_before_overwriting(self):
+        image = render_user_card(UserCardInfo("Hydro", "李华"), self.config)
+        target = self.root / "card.jpeg"
+        target.write_bytes(b"previous")
+        with self.assertRaises(PeeperError) as caught:
+            image.write_file(str(target))
+        self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+        self.assertEqual(target.read_bytes(), b"previous")
+        self.check_png(image, "card.PnG")
+
+    def test_visually_identical_names_get_uids_in_each_font(self):
+        names = ["Alice", "Alice\u200b", "组🦊", "组🦆", "张𠀀", "张𠀁", "\u200b", "张三", "张四"]
+        daily = long_board(len(names))
+        for row, name in zip(daily.rankings, names):
+            row.user.name = name
+        for theme in ("misc", "press", "night", "garden"):
+            with self.subTest(theme=theme), inspect_render() as pages:
+                render_daily(daily, self.config, target=date.today(), mode="rank", theme=theme)
+                labels = [run.text for run in pages[0].runs() if "(UID " in run.text]
+                self.assertCountEqual(labels, [f"(UID {i})" for i in range(7)])
+
+    def test_large_rank_after_folded_tie_stays_in_its_column(self):
+        rows = []
+        for i in range(10003):
+            user = UserData(f"选手{i}", str(i), 0)
+            rows.append(SubmissionData(user, 100, "Accepted", "A", "练习", i))
+            if i < 10000:
+                rows.append(SubmissionData(user, 100, "Accepted", "B", "练习", i))
+        daily = DailyJson(rows, [])
+        for theme, width in (("garden", 64), ("press", 73), ("night", 90)):
+            with self.subTest(theme=theme), inspect_render() as pages:
+                render_daily(daily, self.config, target=date.today(), theme=theme)
+                ranks = [run for run in pages[0].runs() if run.text == "10001"]
+                self.assertEqual(len(ranks), 3)
+                for rank in ranks:
+                    self.assertLessEqual(rank.width, width)
+
     def test_download_timeout_cleanup(self):
         with patch.object(assets, "_fetch_image", side_effect=TimeoutError), self.assertLogs(level="WARNING"):
             self.assertIsNone(assets.download_image("https://hydro.invalid/avatar"))
