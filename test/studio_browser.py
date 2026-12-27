@@ -1,6 +1,7 @@
 """可选的编辑器端到端冒烟测试。只修改临时主题副本，运行方式见 docs/offline-audit.md。"""
 
 import argparse
+import base64
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -82,6 +83,22 @@ def exercise(page, root: Path):
         page.click("#undo")
         ready()
         expect(page.locator("#margin-top")).to_have_value(str(margin))
+    # 同名规则选中哪一条就修改哪一条，下一次渲染后也不能跳回最后一条。
+    duplicate = original.replace("margin-top: 68px;", "margin-top: 68px !important;")
+    code.fill(duplicate + "\n.features { color: #aaa; }")
+    ready()
+    rules = page.locator("#rules button").filter(has_text=".features")
+    expect(rules).to_have_count(2)
+    rules.last.click()
+    page.fill("#margin-top", "40")
+    ready()
+    expect(rules.last).to_have_attribute("aria-pressed", "true")
+    assert "margin-top: 40px !important;" in code.input_value()
+    assert code.input_value().endswith(".features { color: #aaa; }")
+    check_rect("#bands .margin", 128, 834, 1080, 40)
+    code.fill(original)
+    ready()
+
     page.click("#plus")
     point(135, 130)
     check_rect("#bounds", 128, 124, 1080, 266)
@@ -113,7 +130,19 @@ def exercise(page, root: Path):
     expect(page.locator("#padding-top")).to_have_value("60")
     ready()
     check_rect("#bands .padding", 128, 124, 1080, 60)
+
+    # 模拟已保存 60px，但成功响应比外部写入和轮询更晚才到。
+    saves = []
+    page.route("**/save", lambda route: saves.append(route), times=1)
+    with page.expect_request("**/save"):
+        page.click("#save")
+    delayed = saves[0].fetch()
+    assert delayed.ok and "padding-top: 60px;" in style.read_text(encoding="utf-8")
     style.write_text(original, encoding="utf-8")
+    expect(page.locator("#conflict")).to_be_visible()
+    with page.expect_response("**/save"):
+        saves[0].fulfill(response=delayed)
+    ready()
     expect(page.locator("#conflict")).to_be_visible()
     expect(page.locator("#save")).to_be_disabled()
     expect(page.locator("#padding-top")).to_have_value("60")
@@ -160,8 +189,36 @@ def exercise(page, root: Path):
     page.get_by_label("用户名", exact=True).fill("方小满")
     ready()
     assert "方小满" in frame()[0]["html"]
+    # 故意拖住头像读取，确认切换到 JSON 后的新输入不会被旧表单覆盖。
+    page.evaluate("""() => {
+        const read = FileReader.prototype.readAsDataURL;
+        FileReader.prototype.readAsDataURL = function(file) {
+            FileReader.prototype.readAsDataURL = read;
+            window.finishRead = () => new Promise(resolve => {
+                this.addEventListener("loadend", () => resolve(true));
+                read.call(this, file);
+            });
+        };
+    }""")
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+    avatar = page.locator(".image-field input").last
+    upload = {"name": "a.png", "mimeType": "image/png", "buffer": png}
+    avatar.set_input_files(upload)
     page.click("#json-tab")
     data = json.loads(page.input_value("#json"))
+    updated = dict(data, handle="保留这一次输入")
+    page.fill("#json", json.dumps(updated))
+    page.evaluate("() => window.finishRead()")
+    ready()
+    assert json.loads(page.input_value("#json")) == updated
+    page.click("#form-tab")
+    avatar.set_input_files(upload)
+    expect(page.get_by_text("头像 · 更换")).to_be_visible()
+    ready()
+    page.click("#json-tab")
+    assert json.loads(page.input_value("#json"))["avatar"].startswith("data:image/png;base64,")
     page.fill("#json", "{")
     expect(page.locator("#error")).to_be_visible()
     page.fill("#json", json.dumps(dict(data, handle="Sky & Sea")))
@@ -200,6 +257,17 @@ def exercise(page, root: Path):
     expect(page.locator("#crumbs")).to_contain_text("article.board")
     page.select_option("#sample", label="用户名片")
     ready()
+    assert frame()[1] == png
+    # 新增单入口主题时，文件选择器和真实出图同步使用 Misc 回退。
+    (root / "minimal").mkdir()
+    (root / "minimal/board.html").write_text('{% extends "night/board.html" %}', encoding="utf-8")
+    page.select_option("#theme", "minimal")
+    ready()
+    expect(page.locator("#fallback")).to_be_visible()
+    page.click('[data-tab="html"]')
+    expect(page.locator("#file")).to_have_value("misc/user_card.html")
+    page.click('[data-tab="css"]')
+    expect(page.locator("#file")).to_have_value("misc/user_card.css")
     assert frame()[1] == png
     assert not errors, errors
 

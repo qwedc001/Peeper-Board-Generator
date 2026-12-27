@@ -7,9 +7,11 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
     const drafts = new Map();
     const sample = $("sample");
     let editingJson = false;
+    let version = 0;
     for (const name of Object.keys(samples)) sample.add(new Option(name, name));
 
     function change() {
+        version++;
         drafts.set(sample.value, $("json").value);
         onChange();
     }
@@ -78,9 +80,11 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
                 const file = picker.files[0];
                 if (!file) return;
                 if (file.size > 700 * 1024) return fail(new Error("请选择不超过 700 KiB 的图片"));
+                // 切换到 JSON 编辑时，隐藏表单里的 picker 仍在文档中。
+                const started = version;
                 const reader = new FileReader();
                 reader.onload = () => {
-                    if (!picker.isConnected) return;
+                    if (!picker.isConnected || version !== started || picker.files[0] !== file) return;
                     data[key] = reader.result;
                     commit();
                     form();
@@ -241,6 +245,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
     }
 
     function load() {
+        version++;
         $("json").value = drafts.get(sample.value) ?? format(samples[sample.value]);
         show(editingJson);
     }
@@ -249,9 +254,12 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
         const file = $("import").files[0];
         $("import").value = "";
         if (!file) return;
+        const started = ++version;
         try {
             if (file.size > 2 * 1024 * 1024) throw new Error("请选择小于 2 MiB 的 JSON 文件");
-            const parsed = JSON.parse(await file.text());
+            const text = await file.text();
+            if (started !== version) return;
+            const parsed = JSON.parse(text);
             if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
                 throw new Error("请导入 JSON 对象");
             }

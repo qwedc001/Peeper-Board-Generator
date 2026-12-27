@@ -16,7 +16,7 @@ from lxml import html
 
 from peeper.config import Config
 from peeper.rendering import renderer
-from studio.__main__ import MAX_BODY, Handler
+from studio.__main__ import MAX_BODY, Handler, StudioServer
 from studio.preview import preview
 from studio.samples import context, presets
 from studio.workspace import ConflictError, Workspace
@@ -66,6 +66,15 @@ class TestStudio(TestCase):
                     expected = renderer.render(f"{theme}/{entry}.html", config, model)
                 result = preview(self.files, theme, data, {})
                 self.assertEqual(result["png"], expected.data)
+
+    def test_missing_entry_uses_misc_only_for_a_known_theme(self):
+        for entry, sample in (("board", "用户名片"), ("user_card", "今日榜")):
+            with self.subTest(entry=entry):
+                files = self.files | {f"new/{entry}.html": self.files[f"night/{entry}.html"]}
+                data = self.samples[sample]
+                self.assertEqual(preview(files, "new", data, {}), preview(files, "misc", data, {}))
+        with self.assertRaisesRegex(ValueError, "未知主题"):
+            preview(self.files, "missing", self.samples["今日榜"], {})
 
     def test_scaled_boards_report_positions_in_output_pixels(self):
         with patch("peeper.rendering.engine._MAX_PIXELS", 490_000):
@@ -184,6 +193,15 @@ class TestWorkspace(TestCase):
         for path in ("demo/new.css", "demo/link.css", "demo/private.py", "../board.css", str(self.file)):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 self.workspace.save(path, "header {}\n", "changed")
+
+    def test_server_host_matches_browser_default_port(self):
+        for port, host in ((80, "127.0.0.1"), (8765, "127.0.0.1:8765")):
+            with (
+                self.subTest(port=port),
+                patch("studio.__main__.ThreadingHTTPServer.__init__", return_value=None),
+                patch.object(StudioServer, "server_port", port, create=True),
+            ):
+                self.assertEqual(StudioServer(port, self.workspace).host, host)
 
     def test_http_rejects_cross_origin_writes_before_handling_input(self):
         # 直接喂给请求处理器，离线测试不绑定端口。

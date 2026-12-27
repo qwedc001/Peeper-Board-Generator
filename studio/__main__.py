@@ -10,7 +10,7 @@ from jinja2 import TemplateSyntaxError
 
 from peeper.models.base.verdict import ALIAS_MAP
 
-from .preview import preview
+from .preview import preview, theme_entries
 from .samples import presets
 from .workspace import ConflictError, Workspace
 
@@ -103,6 +103,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "revision": revision,
                     "files": files,
+                    "entries": theme_entries(files),
                     "samples": presets(),
                     "verdicts": list(ALIAS_MAP),
                 }
@@ -119,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
 class StudioServer(ThreadingHTTPServer):
     def __init__(self, port: int, workspace: Workspace):
         super().__init__(("127.0.0.1", port), Handler)
-        self.host = f"127.0.0.1:{self.server_port}"
+        self.host = "127.0.0.1" if self.server_port == 80 else f"127.0.0.1:{self.server_port}"
         self.workspace = workspace
 
 

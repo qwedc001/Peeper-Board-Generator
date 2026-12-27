@@ -4,6 +4,15 @@ import { measure, parentOf } from "./layout.js";
 
 const sides = ["top", "right", "bottom", "left"];
 
+// 同一文件里可以多次声明同名选择器。用出现次序定位，不依赖编辑后会移动的行号。
+function sameRule(rule, target) {
+    return (
+        rule.name === target?.name &&
+        rule.selector === target.selector &&
+        rule.occurrence === target.occurrence
+    );
+}
+
 function localSelector(el) {
     const parts = [];
     for (let node = el; node && node.localName !== "body"; node = node.parentElement) {
@@ -110,11 +119,9 @@ export class Inspector {
         this.rules = matches(el, this.files, sheets);
         // 没有专用规则时先在当前视图新增，避免误改所有主题的基础样式。
         if (sheets.includes(view) && !this.rules.some((rule) => rule.name === view)) {
-            this.rules.unshift({ name: view, selector: localSelector(el), newRule: true });
+            this.rules.unshift({ name: view, selector: localSelector(el), occurrence: 0, newRule: true });
         }
-        const previous =
-            !jump &&
-            this.rules.find((r) => r.name === this.target?.name && r.selector === this.target?.selector);
+        const previous = !jump && this.rules.find((r) => sameRule(r, this.target));
         this.activate(previous || this.rules[0], jump);
         const last = this.history.at(-1);
         $("undo").disabled = !last || this.files.read(last.name) !== last.after;
@@ -145,10 +152,10 @@ export class Inspector {
 
     apply(property, value) {
         if (!this.target) return;
-        const { name, selector, newRule } = this.target;
+        const { name, newRule } = this.target;
         const before = this.files.read(name);
         // 快速连续按方向键时，上一帧的源码偏移可能已失效。
-        const rule = matches(this.el, this.files, [name]).find((r) => r.selector === selector);
+        const rule = matches(this.el, this.files, [name]).find((r) => sameRule(r, this.target));
         if (!rule && !newRule) return;
         const after = changeProperty(before, rule || this.target, property, value);
         if (before === after) return;

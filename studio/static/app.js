@@ -8,6 +8,8 @@ const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", night: "
 let tab = "css",
     file,
     revision,
+    entries = {},
+    saving = false,
     loadSample;
 let timer,
     generation = 0,
@@ -22,7 +24,10 @@ const isCard = () => {
         return canvas.used?.[0].endsWith("user_card.html");
     }
 };
-const entry = (ext) => `${theme()}/${isCard() ? "user_card" : "board"}.${ext}`;
+function entry(ext) {
+    const html = isCard() ? "user_card.html" : "board.html";
+    return (entries[theme()]?.[html] ?? `${theme()}/${html}`).replace(/\.html$/, "." + ext);
+}
 
 function status(text, state = "") {
     $("status").textContent = text;
@@ -38,7 +43,7 @@ function fail(error) {
 function refreshState() {
     const dirty = files.originals.has(file);
     const conflict = files.conflict(file);
-    $("save").disabled = tab === "data" || !dirty || conflict;
+    $("save").disabled = saving || tab === "data" || !dirty || conflict;
     $("reset").disabled = !dirty;
     $("conflict").hidden = tab === "data" || !conflict;
     $("saved").textContent = dirty ? "当前文件未保存" : "与磁盘一致";
@@ -58,15 +63,16 @@ function openTab(next, name) {
     }
     $("data").hidden = editing;
     for (const id of ["file-tools", "editor", "file-info"]) $(id).hidden = !editing;
+    const folder = entry("html").split("/")[0];
+    $("fallback").hidden = folder === theme();
     if (editing) {
         const names = [...new Set([...Object.keys(files.disk), ...files.originals.keys()])].filter(
             (n) =>
-                (n.startsWith(theme() + "/") || n.startsWith("shared/")) &&
+                (n.startsWith(folder + "/") || n.startsWith("shared/")) &&
                 n.endsWith(".css") === (tab === "css"),
         );
         names.sort((a, b) => Number(a.startsWith("shared/")) - Number(b.startsWith("shared/")));
-        const preferred = name || entry(tab);
-        const nextFile = names.includes(preferred) ? preferred : names[0];
+        const nextFile = [name, entry(tab)].find((n) => names.includes(n)) ?? names[0];
         $("file").replaceChildren(...names.map((n) => new Option(n, n)));
         $("file").value = nextFile || "";
         const source = files.read(nextFile) ?? "";
@@ -128,6 +134,7 @@ async function render() {
         if (!valid()) return;
         await canvas.display(page, valid);
         if (!valid()) return;
+        if (tab === "data") $("fallback").hidden = entry("html").startsWith(theme() + "/");
         $("export").disabled = false;
         $("error").hidden = true;
         status("实时预览");
@@ -151,13 +158,15 @@ function changeScene() {
 
 async function save() {
     if ($("save").disabled) return;
-    $("save").disabled = true;
+    const name = file;
+    saving = $("save").disabled = true;
     try {
-        await files.save(file);
-        status("文件已保存");
+        const saved = await files.save(name);
+        if (saved && name === file && !files.originals.has(name)) status("文件已保存");
     } catch (error) {
         fail(error);
     } finally {
+        saving = false;
         refreshState();
     }
 }
@@ -214,13 +223,9 @@ async function poll() {
             for (const [name, content] of Object.entries(files.drafts)) {
                 if (content === files.disk[name]) files.edit(name, content);
             }
-            const available = Object.keys(files.disk)
-                .filter((path) => /^[^/]+\/(board|user_card)\.html$/.test(path))
-                .map((path) => path.split("/")[0])
-                .filter((name) => name !== "shared");
-            $("theme").replaceChildren(
-                ...[...new Set(available)].map((name) => new Option(themes[name] || name, name)),
-            );
+            entries = result.entries;
+            const available = Object.keys(entries);
+            $("theme").replaceChildren(...available.map((name) => new Option(themes[name] || name, name)));
             if (available.includes(currentTheme)) $("theme").value = currentTheme;
             else if (available.includes("night")) $("theme").value = "night";
             if (first) {

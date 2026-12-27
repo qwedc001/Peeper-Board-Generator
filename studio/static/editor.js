@@ -53,13 +53,17 @@ export class Files {
 
     async save(name) {
         const content = this.drafts[name];
-        if (content === undefined) return;
+        if (content === undefined) return false;
+        const snapshot = this.disk;
         await post("/save", { name, original: this.originals.get(name), content });
+        // 轮询已经拿到更新的快照时，旧保存响应不能回写缓存或清掉冲突提示。
+        if (snapshot !== this.disk && this.disk[name] !== content) return false;
         // 请求发出后可能又输入了几个字符。
         const pending = this.read(name);
         this.disk[name] = content;
         this.originals.delete(name);
         this.edit(name, pending);
+        return true;
     }
 }
 
@@ -76,6 +80,7 @@ export function matches(element, files, sheets) {
         const source = files.read(name);
         if (!source) continue;
         const flat = mask(source);
+        const counts = new Map();
         for (const match of flat.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
             const start = match.index + match[1].search(/\S|$/);
             const open = match.index + match[1].length;
@@ -85,7 +90,9 @@ export function matches(element, files, sheets) {
             try {
                 if (element.matches(selector)) {
                     const line = source.slice(0, start).split("\n").length;
-                    rules.push({ name, selector, line, start, open, end });
+                    const occurrence = counts.get(selector) ?? 0;
+                    counts.set(selector, occurrence + 1);
+                    rules.push({ name, selector, occurrence, line, start, open, end });
                 }
             } catch {
                 // 选择器可能尚未输入完整。

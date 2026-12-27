@@ -28,17 +28,31 @@ class Sources(DictLoader):
         return text, template, uptodate
 
 
+def theme_entries(files: dict[str, str]) -> dict[str, dict[str, str]]:
+    """按当前文件快照发现入口，让文件选择器和出图使用同一套 Misc 回退。"""
+    entries = {}
+    for path in files:
+        folder, _, name = path.partition("/")
+        if folder != "shared" and name in ("board.html", "user_card.html"):
+            entries.setdefault(folder, {})[name] = path
+    defaults = entries.get("misc", {})
+    return {name: defaults | paths for name, paths in entries.items()}
+
+
 def preview(files: dict[str, str], theme: str, data: dict, drafts: dict):
     if not isinstance(drafts, dict) or not all(k in files and isinstance(v, str) for k, v in drafts.items()):
         raise ValueError("草稿中有未知文件")
     values = context(data)
     entry = "user_card.html" if "card" in values else "board.html"
-    if f"{theme}/{entry}" not in files:
+    entries = theme_entries(files)
+    if theme not in entries:
+        raise ValueError(f"未知主题 {theme}")
+    if entry not in entries[theme]:
         raise ValueError(f"{theme} 没有 {entry} 入口")
     sources = Sources(files | drafts)
     env = template_environment(sources, SandboxedEnvironment)
     env.globals["pick_accent"] = lambda: "#0072FF"
-    view = env.get_template(f"{theme}/{entry}")
+    view = env.get_template(entries[theme][entry])
 
     def draw(engine):
         page = view.make_module(dict(values, typography=partial(Typography, proxy(engine))))
