@@ -2,11 +2,11 @@
 
 把 Hydro 的提交记录和排名生成 PNG 榜单或用户名片。可以直接使用命令行，也可以在机器人里调用同步或异步 Python API。
 
-[样图](#样图) · [Python API 与架构](docs/architecture.md) · [主题开发](docs/themes.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
+[主题](#榜单主题) · [样图](#样图) · [Python API 与架构](docs/architecture.md) · [主题开发](docs/themes.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
 
 ## 快速开始
 
-需要 Python 3.11+、uv 和 Git。Misc 用 Jinja2 填充 HTML/CSS 模板，直接在 Python 进程内通过 Takumi 生成 PNG。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、uv 和 Git。四套主题均用 Jinja2 填充 HTML/CSS 模板，在 Python 进程内通过 Takumi 生成 PNG。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
 git submodule update --init --recursive
@@ -14,7 +14,7 @@ uv sync --frozen
 cp -n config_example.json config.json
 ```
 
-无需安装浏览器。首次运行或更新字体版本后，请确保已拉取 `peeper/fonts/na1co-sans` 子模块。
+无需安装浏览器。Misc 和夜航使用 `peeper/fonts/na1co-sans` 子模块，赛点晨报和苔庭的[字体](peeper/fonts/README.md)随仓库提供。
 
 已有 `config.json` 时跳过复制。填写 Hydro 站点或域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
 
@@ -25,6 +25,19 @@ uv run python main.py --now --id demo --output today.png
 ```
 
 成功后打开当前目录的 `today.png`。一个配置文件可包含多个榜单，每个榜单的 `id` 必须唯一且不能包含路径分隔符。省略 `--id` 会按顺序生成全部榜单。
+
+## 榜单主题
+
+四套主题都支持今日榜、昨日与历史榜、累计排名和用户名片。默认主题为 `misc`。在单个榜单的配置中设置 `"theme": "garden"` 即可切换为苔庭。命令行的 `--theme` 或 Python 接口的 `theme` 参数仅覆盖本次出图。
+
+![从左到右依次为 Misc、赛点晨报、夜航和苔庭的多栏昨日榜](docs/images/themes.png)
+
+| 主题 | 版式 | 查看原图 |
+| --- | --- | --- |
+| Misc `misc` | 渐变背景，分区展示卷王、提交统计和排名 | [多栏昨日榜](docs/images/example_full_multi.png) |
+| 赛点晨报 `press` | 思源宋体、冲刺剪影与黑红双线，长度相近的两张短榜并排显示 | [单栏昨日榜](docs/images/example_full.png) |
+| 夜航 `night` | 月夜赛道，双线图对照每小时的提交量和通过量 | [WA 榜](docs/images/example_verdict_wa.png) |
+| 苔庭 `garden` | 植物版画，用幼苗高度表示提交量，深色茎段表示通过量 | [今日榜](docs/images/example_now.png) |
 
 ## 常用命令
 
@@ -38,14 +51,14 @@ uv run python main.py --now --id demo --output today.png
 | 历史榜单，只读本地缓存 | `--full 2026-09-01` |
 | 过题数前 20 名，保留并列 | `--rank 20` |
 | 按 UID 或用户名生成名片 | `--query_uid 2` 或 `--query_name Alice` |
-| 临时指定主题 | `--now --theme misc`，覆盖配置中的 `theme` |
+| 临时指定主题 | `--now --theme garden`，覆盖配置中的 `theme` |
 | 关闭自动分栏 | `--full --no-separate_cols` |
 
 默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`。
 
 ### 机器人与多配置
 
-常驻机器人建议调用 [`peeper.aio`](docs/architecture.md#选择调用方式)。同一进程内的请求共用一个渲染线程和一套字体。低内存服务器还应限制上游请求数，多个 CLI 进程各自占用独立的渲染内存。
+常驻机器人建议调用 [`peeper.aio`](docs/architecture.md#选择调用方式)。同一进程内的请求共用一个渲染线程，按需切换字体。低内存服务器还应限制上游请求数，多个 CLI 进程各自占用独立的渲染内存。
 
 ```bash
 uv run python main.py --config configs/group.json --id demo --now --request-dir jobs/message-123
@@ -57,12 +70,14 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 ## 样图
 
-[昨日榜单](docs/images/example_full.png) · [今日榜单](docs/images/example_now.png) · [WA 榜单](docs/images/example_verdict_wa.png) · [多栏榜单](docs/images/example_full_multi.png)
+使用 `--query_name Alice --theme night` 按用户名查询夜航名片，也可通过 `--query_uid 17` 指定 UID。下图与[榜单主题](#榜单主题)的顺序相同。
+
+![李华在四套主题中的名片](docs/images/cards.png)
 
 <details>
-<summary>展开预览多栏榜单</summary>
+<summary>展开查看四套主题的累计过题排名</summary>
 
-![多栏展示的昨日榜单](docs/images/example_full_multi.png)
+![四套主题的三栏题数排名](docs/images/columns.png)
 
 </details>
 
@@ -90,4 +105,4 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 Copyright © 2023–2027 Floating-Ocean 和 qwedc001。
 
-Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）。[Na1co Sans](https://github.com/Floating-Ocean/na1co-sans) 字体沿用其 SIL Open Font License 1.1。
+Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）。[Na1co Sans、思源宋体和资源圆体](peeper/fonts/README.md)沿用各自的 SIL Open Font License 1.1。

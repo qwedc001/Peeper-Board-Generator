@@ -1,6 +1,6 @@
 # Peeper 架构与迁移记录
 
-目前支持 Hydro 和 Misc，公开入口由 `peeper` 导出。旧版配置和日缓存可以继续使用。
+目前支持 Hydro，内置 Misc、赛点晨报、夜航和苔庭四套主题。公开入口由 `peeper` 导出。旧版配置和日缓存可以继续使用。
 
 ## 调用与数据流
 
@@ -15,7 +15,7 @@ flowchart TD
     API -.业务异常.-> Error[PeeperError]
     API --> Registry[registry.py]
     Registry -.选择平台.-> H[HydroHandler]
-    Registry -.选择主题.-> V[Misc 视图]
+    Registry -.选择主题.-> V[榜单或名片模板]
     API -->|get_daily| H
     H <-->|读写快照| Cache[utils.cache]
     H --> Refresh[HydroRefresh]
@@ -65,10 +65,13 @@ peeper/
 │   ├── worker.py           排队、超时与渲染线程生命周期
 │   ├── typography.py       字宽、字号、省略与截断重名处理
 │   └── engine.py           注册字体、测量页面、校验画布并输出 PNG
-├── fonts/                  固定版本的 Na1coSans 子模块
+├── fonts/                  Na1co Sans 子模块、思源宋体、资源圆体和字体许可
 ├── views/
-│   ├── shared/             基础 HTML、公共样式、标志、用户名与页脚
-│   └── misc/               board.html、user_card.html 和 CSS
+│   ├── shared/             基础 HTML、公共样式、标志、用户名、统计明细与页脚
+│   ├── misc/               渐变榜单与名片
+│   ├── press/              赛点晨报、报头、分栏与人物专刊
+│   ├── night/              夜航、城市夜景与分时曲线
+│   └── garden/             苔庭、植物插图与提交时段
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
 test/                       离线测试和 Hydro 集成测试
 ```
@@ -139,11 +142,13 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 
 `peeper.aio` 为七个同步入口提供同名协程，与 `submit` 共用 4 个 API 工作线程。获取数据和下载头像可以并发。等待文件锁或渲染结果时也会占用 API 线程。提交后请勿修改任务使用的配置或数据。
 
-同步、异步与后台入口共享进程内的渲染队列。首个请求在专用线程上创建一个 Takumi 实例，复用四个字重及最多 16 MiB 的可淘汰资源缓存。模板填充、字宽测量、页面排版和编码在该线程内依次执行。每张图单独保存文字测量结果和重名状态。画布超过 6400 万像素时会在分配位图前拒绝出图。
+同步、异步与后台入口共享进程内的渲染队列。首个请求在专用线程上创建一个 Takumi 实例，资源缓存上限为 16 MiB。渲染器只注册当前字体族。Misc 和夜航之间切换可以直接复用字体，切换到其他字体族时先清除原字体再加载新字重。模板填充、字宽测量、页面排版和编码依次执行，每张图独立维护文字测量结果和重名状态。画布超过 6400 万像素时会在分配位图前拒绝出图。
 
 - 最多同时渲染 1 张图，另有 4 个任务可以排队。进入渲染入口后，等候队列空位、排队与等待出图共用 15 秒预算。超时返回 `ErrorCode.TIMEOUT`，尚未开始的任务会被移除，已开始的原生调用在原线程完成。
 - 上述预算不包含 API 线程池排队、取数、图片下载和文件锁等待。上游请限制同时提交的任务量。每个进程会创建自己的渲染器，低内存部署优先复用单个常驻进程。
 - 进程退出时自动清理。原先手动关闭浏览器的调用方改用 `peeper.rendering.close_renderer()`。它会等待已入队任务完成，最多等待 15 秒。关闭后下个请求会重新加载字体。
+
+在使用 glibc 的 Linux 服务器上，若多次渲染长榜后常驻内存偏高，可在启动机器人前设置 `MALLOC_MMAP_THRESHOLD_=262144` 做对照。该设置会影响整个进程的内存分配，可能增加耗时。请用相同的请求批次比较进程峰值 RSS、容器的 `memory.peak` 和耗时。容器计数还包括文件缓存，不能仅凭 RSS 设定内存上限。Peeper 不修改宿主进程的环境变量。
 
 ```python
 import asyncio
