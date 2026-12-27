@@ -84,6 +84,31 @@ class GenerateTest(OfflineHydro):
                 for rank in ranks:
                     self.assertLessEqual(rank.width, width)
 
+    def test_long_daily_board_scales_before_drawing_without_losing_the_tail(self):
+        rows = []
+        for i in range(105):
+            user = UserData(f"选手{i}", str(i), 0)
+            for j in range(21 - i // 5):
+                rows.append(SubmissionData(user, 100, "Accepted", str(j), "练习", i))
+        # 以较低预算触发真实的等比缩放，同时覆盖高度向上取整的边界。
+        budget = 5_000_000
+        with (
+            patch("peeper.rendering.engine._MAX_PIXELS", budget),
+            patch("peeper.rendering.renderer.rand_tips", return_value=""),
+            inspect_render() as pages,
+        ):
+            image = render_daily(DailyJson(rows, []), self.config, target=date.today(), mode="full")
+        self.assertIn("选手104", [run.text for run in pages[0].runs()])
+        layout = pages[0].layout
+        self.assertGreater(layout.width * layout.height, budget)
+        self.assertLessEqual(image.width * image.height, budget)
+        scale = image.width / layout.width
+        self.assertAlmostEqual(image.height, layout.height * scale, delta=2)
+        with Image.open(BytesIO(image.data)) as png:
+            left, top, right, bottom = png.getbbox()
+            for margin in (left, top, png.width - right, png.height - bottom):
+                self.assertAlmostEqual(margin, 32 * scale, delta=1)
+
     def test_download_timeout_cleanup(self):
         with patch.object(assets, "_fetch_image", side_effect=TimeoutError), self.assertLogs(level="WARNING"):
             self.assertIsNone(assets.download_image("https://hydro.invalid/avatar"))
@@ -204,7 +229,9 @@ class GenerateTest(OfflineHydro):
         snapshot = long_board(4)
         for i, row in enumerate(snapshot.rankings):
             row.user.name = "集训队员" * 10 + str(i) + "算法小组" * 10
-            snapshot.submissions.append(SubmissionData(row.user, 100, "Accepted", "1", "数据结构专题" * 10, i))
+            snapshot.submissions.append(
+                SubmissionData(row.user, 100, "Accepted", "1", "数据结构专题" * 10, i)
+            )
         for theme, left in (("press", 288), ("night", 312), ("garden", 276)):
             with self.subTest(theme=theme), inspect_render() as pages:
                 render_daily(snapshot, self.config, target=date.today(), mode="full", theme=theme)

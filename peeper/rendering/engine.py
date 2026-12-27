@@ -2,11 +2,11 @@
 
 import os
 from io import BytesIO
-from math import atan2, ceil
+from math import atan2, ceil, hypot, sqrt
 from pathlib import Path
 
 from PIL import Image
-from takumi_py import FontResource, MeasuredNode, Renderer
+from takumi_py import FontResource, ImageResource, MeasuredNode, Renderer
 
 _FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
 _FONTS = {
@@ -57,7 +57,20 @@ class Engine:
         rgba = self._renderer.render_html(html, width=None, height=None, lang="zh-CN", format="raw")
         return rgba[3::4]
 
-    def render(self, html: str, width: int, *, inset: int = 0) -> bytes:
+    def svg_pixels(self, data: bytes, width: int, height: int, *, has_text: bool) -> bytes:
+        """矢量素材单独栅格化，不能将下载的标记拼入榜单或名片。"""
+        if has_text:
+            # 素材先于模板处理。固定使用仓库随附的字体，避免冷启动缺字或继承上一主题的字体。
+            self.select_font("ResourceHanRoundedCN")
+        return self._renderer.render_html(
+            f'<img src="icon" width="{width}" height="{height}">',
+            images=(ImageResource("icon", data, cache="none"),),
+            width=width,
+            height=height,
+            format="raw",
+        )
+
+    def render(self, html: str, width: int, *, inset: int = 0, fit: bool = False) -> bytes:
         """同一份 HTML 只解析一次。在分配位图前检查画布尺寸。"""
         if not 0 < width <= _MAX_PIXELS:
             raise ValueError("图片宽度无效")
@@ -66,14 +79,32 @@ class Engine:
         height = self._renderer.measure_compiled(
             doc.node, stylesheets=styles, width=width, height=None, lang="zh-CN"
         ).height
-        if not 0 < width * ceil(height) <= _MAX_PIXELS:
-            raise ValueError("图片尺寸无效或过大")
-
         # 背景对角线从内容区左上角指向右下角，两侧透明留白不参与计算。
         if "var(--diagonal" in html:
-            angle = atan2(width - 2 * inset, 2 * inset - height)
-            rule = self._renderer.compile_stylesheet(f":root {{ --diagonal: {angle}rad; }}")
+            w, h = width - 2 * inset, height - 2 * inset
+            length = hypot(w, h)
+            # 对角线两侧最远的角距轴线各为 w*h/length。额外留出两像素供抗锯齿采样。
+            span = 2 * w * h / length + 4 if length else 0
+            rule = self._renderer.compile_stylesheet(
+                f":root {{ --diagonal: {atan2(w, -h)}rad; "
+                f"--diagonal-length: {length}px; --diagonal-span: {span}px; }}"
+            )
             styles = (*styles, rule)
+
+        # 长榜保留全部排版行，只降低输出像素密度。取整后再次测量，确认没有超过预算。
+        ratio = 1.0
+        pixels = width * ceil(height)
+        if fit and pixels > _MAX_PIXELS:
+            # 为缩放后的高度向上取整预留一行。
+            scaled = int(width * sqrt((_MAX_PIXELS - width) / pixels))
+            if scaled < 1:
+                raise ValueError("图片尺寸无效或过大")
+            ratio, width = scaled / width, scaled
+            height = self._renderer.measure_compiled(
+                doc.node, stylesheets=styles, width=width, height=None, device_pixel_ratio=ratio, lang="zh-CN"
+            ).height
+        if not 0 < width * ceil(height) <= _MAX_PIXELS:
+            raise ValueError("图片尺寸无效或过大")
         # Takumi 的原生 PNG 编码线程池在进程内共享，重建 Renderer 也无法在 fork 后恢复它。
         # 仅在继承了已使用过的编码器时改用 Pillow，像素仍由 Takumi 绘制。
         global _png_pid
@@ -86,6 +117,7 @@ class Engine:
             stylesheets=styles,
             width=width,
             height=None,
+            device_pixel_ratio=ratio,
             lang="zh-CN",
             format="png" if native else "raw",
         )

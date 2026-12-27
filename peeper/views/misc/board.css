@@ -1,10 +1,37 @@
 .board {
+    position: relative;
+    z-index: 0;
     --accent: color-mix(in srgb, var(--start) 30%, black);
     --veil: #ffffffb2;
     --column: 1024px;
     --gutter: 32px;
     width: calc(192px + (var(--column) + var(--gutter)) * var(--columns));
     padding-top: 128px;
+}
+.board:not(:has(.radial)) {
+    background:
+        linear-gradient(var(--veil) 0 0),
+        linear-gradient(var(--diagonal), var(--stops));
+}
+/* 三色背景以左上角为圆心，椭圆沿对角线的半径为对角线长，垂直方向为两倍。 */
+.radial {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    border-radius: inherit;
+}
+.radial > div {
+    position: absolute;
+    left: 0;
+    bottom: 100%;
+    width: var(--diagonal-span);
+    height: var(--diagonal-length);
+    transform-origin: 50% 100%;
+    transform: translateX(-50%) rotate(var(--diagonal));
+    background:
+        linear-gradient(var(--veil) 0 0),
+        radial-gradient(ellipse calc(2 * var(--diagonal-length)) 100% at 50% 100%, var(--stops));
 }
 header { margin-bottom: var(--gap); }
 h1 { display: flex; align-items: center; gap: 12px; font-size: 96px; }

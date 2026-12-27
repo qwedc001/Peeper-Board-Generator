@@ -19,5 +19,7 @@ class UserData:
         self.uid = str(self.uid)
 
     @classmethod
-    def from_json(cls, row: dict):
-        return cls(row["name"], row["uid"], row.get("register_at", 0), row.get("avatar", ""))
+    def from_json(cls, json_data: dict):
+        return cls(
+            json_data["name"], json_data["uid"], json_data.get("register_at", 0), json_data.get("avatar", "")
+        )

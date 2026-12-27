@@ -18,7 +18,7 @@ from peeper.models import (
     UserCardSection,
     UserData,
 )
-from peeper.rendering import renderer
+from peeper.rendering import palette, renderer
 from test.rendering import inspect_render, long_board
 
 
@@ -45,7 +45,8 @@ class MiscLayoutTests(TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.config = Config(str(self.root), {"board_name": "YOUR Online Judge"})
         self.enterContext(patch.object(renderer, "rand_tips", return_value="检查边界条件。"))
-        self.enterContext(patch("jinja2.filters.random")).choice.side_effect = lambda choices: choices[0]
+        blue = palette.gradients()[125]  # #126 Facebook Messenger
+        self.enterContext(patch.dict(renderer._templates.globals, pick_gradient=lambda: blue))
 
     def assert_ink(self, image, expected):
         # 固定蓝色渐变。测量 PNG 上半对比度的文字外沿，容许光栅化的一像素差异。

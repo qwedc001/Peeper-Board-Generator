@@ -2,22 +2,31 @@
 
 import logging
 import os
+import re
 from base64 import b64encode
 from contextlib import closing
 from io import BytesIO
+from math import ceil, isfinite
 from pathlib import Path
 from threading import BoundedSemaphore
 from time import monotonic
+from typing import BinaryIO
 
 import pycurl
 import requests
-from PIL import Image
+from lxml import etree
+from PIL import Image, UnidentifiedImageError
+from takumi_py import TakumiError
 
+from peeper.errors import PeeperError
 from peeper.utils import default_headers
+
+from . import worker
 
 _IMAGE_LIMIT = 8 * 1024 * 1024
 _IMAGE_TIMEOUT = 10
 _PIXEL_LIMIT = 4 * 1024 * 1024
+_SVG_UNITS = {"px": 1, "pt": 96 / 72, "pc": 16, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "q": 96 / 101.6}
 
 
 def _init_slots() -> None:
@@ -58,8 +67,80 @@ def _fetch_image(url: str, deadline: float) -> BytesIO:
     return output
 
 
-def _thumbnail(source) -> str:
-    with Image.open(source, formats=("PNG", "JPEG", "WEBP", "GIF", "BMP")) as image:
+def _svg_size(root: etree._Element) -> tuple[int, int]:
+    """按 96 dpi 换算绝对尺寸，只有一边确定时由 viewBox 的宽高比推算另一边。"""
+
+    def dimension(name: str) -> float | None:
+        raw = root.get(name, "").strip().lower()
+        if not raw or raw == "auto" or raw.endswith(("%", "em", "ex")):
+            return None
+        for unit, scale in _SVG_UNITS.items():
+            if raw.endswith(unit):
+                return float(raw.removesuffix(unit)) * scale
+        return float(raw)
+
+    width, height = dimension("width"), dimension("height")
+    if width is None or height is None:
+        _, _, w, h = map(float, re.split(r"[\s,]+", root.get("viewBox", "").strip()))
+        if not (isfinite(w) and isfinite(h) and w > 0 and h > 0):
+            raise ValueError("SVG viewBox 无效")
+        if width is None and height is None:
+            width, height = w, h
+        elif width is None:
+            width = height * w / h
+        else:
+            height = width * h / w
+    if not (0 < width <= _PIXEL_LIMIT and 0 < height <= _PIXEL_LIMIT):
+        raise ValueError("SVG 尺寸无效")
+    width, height = ceil(width), ceil(height)
+    if width * height > _PIXEL_LIMIT:
+        raise ValueError("图片像素过多")
+    scale = min(1, 512 / max(width, height))
+    return max(1, round(width * scale)), max(1, round(height * scale))
+
+
+def _svg_thumbnail(data: bytes) -> Image.Image:
+    """只接受自包含的静态 SVG。先检查原始尺寸，再用有界渲染队列生成缩略图。"""
+    if len(data) > _IMAGE_LIMIT or not data.removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"<"):
+        raise ValueError("无效的 SVG")
+    parser = etree.XMLParser(
+        resolve_entities=False, load_dtd=False, no_network=True, remove_comments=True, remove_pis=True
+    )
+    root = etree.fromstring(data, parser)
+    if root.tag not in ("svg", "{http://www.w3.org/2000/svg}svg") or root.getroottree().docinfo.doctype:
+        raise ValueError("无效的 SVG 文档")
+    has_text = False
+    for node in root.iter():
+        tag = etree.QName(node).localname
+        if tag == "text":
+            has_text = True
+        if tag in {"script", "foreignObject", "image", "filter", "feImage"}:
+            raise ValueError("不支持嵌入资源或脚本")
+        for key, value in node.items():
+            if etree.QName(key).localname == "href" and not value.strip().startswith("#"):
+                raise ValueError("不支持外部引用")
+        for value in (node.text or "", *node.attrib.values()):
+            if re.search(r"""@import|url\s*\((?!\s*['"]?#)""", value, re.IGNORECASE):
+                raise ValueError("不支持外部样式资源")
+
+    width, height = _svg_size(root)
+    svg = etree.tostring(root, encoding="utf-8")
+    try:
+        pixels = worker.run(lambda engine: engine.svg_pixels(svg, width, height, has_text=has_text))
+    except (TakumiError, PeeperError) as exc:
+        raise ValueError("SVG 栅格化失败") from exc
+    if not any(pixels[3::4]):
+        raise ValueError("SVG 没有可见内容")
+    return Image.frombytes("RGBA", (width, height), pixels)
+
+
+def _thumbnail(source: BinaryIO) -> str:
+    try:
+        image = Image.open(source, formats=("PNG", "JPEG", "WEBP", "GIF", "BMP", "PPM", "QOI"))
+    except UnidentifiedImageError:
+        source.seek(0)
+        image = _svg_thumbnail(source.read(_IMAGE_LIMIT + 1))
+    with image:
         if image.width * image.height > _PIXEL_LIMIT:
             raise ValueError("图片像素过多")
         image.thumbnail((512, 512))
@@ -91,7 +172,8 @@ def local_logo(path: str) -> str | None:
     if not path or not Path(path).is_file():
         return None
     try:
-        return _thumbnail(path)
+        with Path(path).open("rb") as source:
+            return _thumbnail(source)
     except (OSError, Image.DecompressionBombError, SyntaxError, ValueError):
         logging.getLogger(__name__).warning("站点标志无效，使用默认标志")
         return None

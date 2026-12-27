@@ -1,7 +1,6 @@
 """仅把展示模型和已处理的素材交给模板，配置和平台会话留在后端。"""
 
 import os
-import re
 import struct
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -20,7 +19,7 @@ from peeper.models.view.board import submission_clock
 from peeper.utils import rand_tips
 from peeper.views import ROOT
 
-from . import worker
+from . import palette, worker
 from .assets import download_image, local_logo
 from .typography import Typography
 
@@ -37,7 +36,12 @@ def _init_templates() -> None:
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    _templates.globals.update(version=VERSION_INFO, copyright=IMAGE_COPYRIGHT)
+    _templates.globals.update(
+        version=VERSION_INFO,
+        copyright=IMAGE_COPYRIGHT,
+        pick_gradient=palette.pick_gradient,
+        pick_accent=palette.pick_accent,
+    )
     _templates.filters["clock"] = submission_clock
 
 
@@ -64,13 +68,13 @@ class RenderedImage:
         png_path(path).write_bytes(self.data)
 
 
-def _context(config: Config, model: ViewModel) -> dict:
+def _context(config: Config, model: ViewModel, theme: str) -> dict:
     """在进入渲染队列前备好素材。模板不接触平台配置和网络。"""
     logo = str(Path(config.work_dir) / "data/logo.png")
     now = datetime.now()
     if isinstance(model, BoardViewDataModel):
         try:
-            tip = rand_tips(config)
+            tip = rand_tips(config, theme=theme)
         except FileNotFoundError:
             tip = ""
         return {
@@ -88,7 +92,7 @@ def _context(config: Config, model: ViewModel) -> dict:
         "card": model,
         "metrics": metrics,
         "source": model.data_source or model.platform_name,
-        "accent": accent if re.fullmatch(r"#[0-9a-fA-F]{6}", accent) else "",
+        "accent": palette.normalize_accent(accent),
         "avatar": download_image(model.avatar_url),
         "logo": download_image(model.logo_url) or local_logo(logo),
         "now": now,
@@ -99,7 +103,7 @@ def _context(config: Config, model: ViewModel) -> dict:
 
 def _prepare(template: str, config: Config, model: ViewModel):
     view = _templates.get_template(template)
-    context = _context(config, model)
+    context = _context(config, model, template.partition("/")[0])
 
     def fill(engine):
         # 宏和上下文可能循环引用。只借用线程持有的引擎，关闭时即可释放字体。
@@ -119,7 +123,12 @@ def render(template: str, config: Config, model: ViewModel) -> RenderedImage:
 
     def draw(engine):
         page = fill(engine)
-        return engine.render(str(page), page.canvas_width, inset=getattr(page, "canvas_inset", 0))
+        return engine.render(
+            str(page),
+            page.canvas_width,
+            inset=getattr(page, "canvas_inset", 0),
+            fit=isinstance(model, BoardViewDataModel),
+        )
 
     png = worker.run(draw)
     # PNG 的 IHDR 含宽高，无需解码或重新压缩像素。

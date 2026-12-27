@@ -29,6 +29,16 @@ def board(rows, rankings=(), **options):
 
 
 class TestIdentity(TestCase):
+    def test_original_json_data_keyword_on_exported_models(self):
+        user = {"name": "甲", "uid": "01"}
+        ranked = {"user": user, "accepted": "1", "rank": "1", "unrated": False}
+        sent = {"user": user, "score": 100, "verdict": "Accepted", "problem_name": "题", "at": 10}
+        data = DailyJson.from_json(json_data={"submissions": [sent], "rankings": [ranked]})
+        self.assertEqual(data.rankings, [RankingData.from_json(json_data=ranked)])
+        self.assertEqual(data.submissions, [SubmissionData.from_json(json_data=sent)])
+        self.assertEqual(data.rankings[0].user, UserData.from_json(json_data=user))
+        self.assertEqual(data.submissions[0].user.uid, "01")
+
     def calculated(self, prior, rows):
         config = Config(
             ".", {"url": "https://example.invalid/", "exclude_uid": [], "exclude_reg_date": "2020-01-01"}
@@ -251,3 +261,40 @@ class TestViewData(TestCase):
             self.assertEqual(len(table.rows), 100)
             self.assertEqual(table.omitted, 100 if show else 0)
             self.assertEqual([r.rank for r in table.rows], list(range(1, 101)))
+
+    def test_rank_limit_keeps_ties_and_their_omission_marker(self):
+        for count in (2, 9):
+            data = long_board(99 + count)
+            for item in data.rankings[99:]:
+                item.accepted = "1"
+            table = BoardViewDataModel(data, date.today(), mode="rank", limit=100).cumulative_ranking
+            tied = [r for r in table.rows if not isinstance(r, Omitted) and r.rank == 100]
+            self.assertEqual([r.user.uid for r in tied], [str(99 + i) for i in range(min(4, count))])
+            self.assertEqual(sum(r.count for r in table.rows if isinstance(r, Omitted)), max(0, count - 4))
+            self.assertEqual(table.omitted, 0)
+
+    def test_interleaved_stars_do_not_split_tied_ranks(self):
+        data = long_board(628)
+        for i, row in enumerate(data.rankings[4:]):
+            row.accepted = "1"
+            row.unrated = i % 5 == 4
+        for limit, expected in ((5, ["4", "5", "6", "7"]), (10, ["4", "5", "626", "627"])):
+            table = BoardViewDataModel(data, date.today(), mode="rank", limit=limit).cumulative_ranking
+            rated = [row for row in table.rows if not row.unrated]
+            self.assertEqual(
+                [r.user.uid for r in rated if not isinstance(r, Omitted) and r.rank == 5], expected
+            )
+            self.assertEqual([r.count for r in rated if isinstance(r, Omitted)], [496])
+            self.assertEqual(
+                sum(r.count if isinstance(r, Omitted) else 1 for r in table.rows if r.unrated), 124
+            )
+            self.assertEqual(table.omitted, 0)
+            self.assertLessEqual(len(table.rows), 16)
+
+    def test_full_daily_ranking_is_not_truncated_at_one_hundred(self):
+        rows = [submission(str(i), f"选手{i}", str(j)) for i in range(101) for j in range(101 - i)]
+        for mode in ("now", "full"):
+            table = board(rows, mode=mode).daily_ranking
+            self.assertEqual([r.rank for r in table.rows], list(range(1, 102)))
+            self.assertEqual(table.rows[-1].user.uid, "100")
+            self.assertEqual(table.omitted, 0)

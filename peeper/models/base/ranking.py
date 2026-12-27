@@ -19,10 +19,10 @@ class RankingData:
         return self.user.name
 
     @classmethod
-    def from_json(cls, row: dict):
+    def from_json(cls, json_data: dict):
         # 旧排名将用户名和 UID 平铺在每一行。
-        if "user" in row:
-            user = UserData.from_json(row["user"])
+        if "user" in json_data:
+            user = UserData.from_json(json_data["user"])
         else:
-            user = UserData(row["user_name"], row["uid"], row.get("register_at", 0))
-        return cls(user, row["accepted"], row["rank"], row["unrated"])
+            user = UserData(json_data["user_name"], json_data["uid"], json_data.get("register_at", 0))
+        return cls(user, json_data["accepted"], json_data["rank"], json_data["unrated"])

@@ -9,6 +9,14 @@
 
 只提供一个入口时，其他视图回退到 Misc。未知主题会报错。`shared`、以点或下划线开头的目录不会被注册。每个入口还能访问 `source`、`now`、`version` 和 `copyright`。
 
+## Misc 配色与提示
+
+Misc 沿用 [uiGradients 色库](../peeper/rendering/ui-gradient.json)的原始顺序和名称，包含 352 组双色和 44 组三色。每张榜单只调用一次 `pick_gradient()`，随机抽取一组，再以相同概率选择正序或反序。双色沿对角线做线性渐变，三色用沿对角线旋转的椭圆径向渐变，中间色位于画布中心。标题使用起始色的深色版本。左下角始终显示原编号和名称，例如 `#126 Facebook Messenger`。色库随项目分发，详见[来源和许可](../peeper/rendering/GRADIENTS-LICENSE.txt)。
+
+名片默认用 `pick_accent()` 从同一色库选取亮度低于 0.8、饱和度至少 0.15 的颜色。连续 12 组均无合适颜色时使用 `#2F80ED`。通过 Python 传入 `UserCardInfo("Hydro", "李华", accent_color="#0072FF")` 可以指定主题色，支持带或不带 `#` 的 3、4、6、8 位十六进制色值。RGBA 的透明度用于标题、分数、排名文字和渐变终点。头像边框、评分底板、排名徽章和详情竖条保留各自的固定透明度。
+
+[提示文件](../data/tips.json)中带有 `"theme": "misc"` 的分组仅供 Misc 榜单抽取。提示按实际使用的模板筛选，未指定主题的分组对所有主题可见。
+
 ## 最小榜单
 
 把下面的内容保存为 `peeper/views/demo/board.html`。共用基础模板的四边各有 32px 透明留白，画布宽度包含左右留白。高度由内容决定。
@@ -55,7 +63,7 @@ image.write_file("demo.png")
 - [BoardViewDataModel](../peeper/models/view/board.py) 提供标题、统计、排名和分栏。`rank` 模式下 `daily_ranking` 为空，非 AC 榜没有 `cumulative_ranking`。可直接遍历 `board.tables` 中的标题与表格对，从 `table.chunks` 读取各栏，先判断 `row.count is defined` 识别折叠行。
 - `board.metrics`、`board.feature`、`board.details`、`board.short_note` 分别提供摘要指标、卷王或最速通过、明细与简短注记。[共享明细](../peeper/views/shared/components/details.html)按正文宽度 `span` 分行，保留同名用户的 UID 和题数。
 - 使用 `{% include "demo/style.css" %}` 在 `styles` 块引入样式。Takumi 支持的 HTML 和 CSS 有限，建议用 Flex、Grid 和内联 SVG。使用 `var(--diagonal)` 时，引擎按测量后的内容长宽计算对角线渐变角度。模板由进程内引擎直接排版，不执行 JavaScript。
-- 图片由后端预处理成 PNG 数据 URI，空值表示没有图片。保留自动转义，不把用户输入直接拼成 CSS、标记或外部资源地址。
+- 图片由后端预处理成 PNG 数据 URI，空值表示没有图片。支持自包含的静态 SVG，文字固定使用随仓库提供的资源圆体。包含脚本、外部资源、嵌入图片、滤镜或没有可见内容的 SVG 视为缺失。保留自动转义，不把用户输入直接拼成 CSS、标记或外部资源地址。
 
 ## 文字适配
 

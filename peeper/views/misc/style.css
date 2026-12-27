@@ -8,9 +8,6 @@ article {
     font-weight: 500;
     border-radius: 96px;
     padding-inline: 96px;
-    background:
-        linear-gradient(var(--veil) 0 0),
-        linear-gradient(var(--diagonal), var(--start), var(--end));
 }
 h1, h2, strong, b { font-weight: 900; }
 h1 { color: var(--accent); }

@@ -34,7 +34,7 @@ uv run python main.py --now --id demo --output today.png
 
 | 主题 | 版式 | 查看原图 |
 | --- | --- | --- |
-| Misc `misc` | 渐变背景，分区展示卷王、提交统计和排名 | [多栏昨日榜](docs/images/example_full_multi.png) |
+| Misc `misc` | 随机选用 [396 组渐变配色](docs/themes.md#misc-配色与提示)之一，左下角标注编号和名称 | [多栏昨日榜](docs/images/example_full_multi.png) |
 | 赛点晨报 `press` | 思源宋体、冲刺剪影与黑红双线，长度相近的两张短榜并排显示 | [单栏昨日榜](docs/images/example_full.png) |
 | 夜航 `night` | 月夜赛道，双线图对照每小时的提交量和通过量 | [WA 榜](docs/images/example_verdict_wa.png) |
 | 苔庭 `garden` | 植物版画，用幼苗高度表示提交量，深色茎段表示通过量 | [今日榜](docs/images/example_now.png) |

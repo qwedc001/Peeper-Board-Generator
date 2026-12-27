@@ -1,13 +1,14 @@
 {% extends "shared/base.html" %}
 {% set canvas_inset = 32 %}
 {% set canvas_width = 1472 %}
+{% set theme_color = accent or pick_accent() %}
 {% from "shared/components/common.html" import logo as mark %}
 {% block styles %}
   {% include "misc/style.css" %}
   {% include "misc/user_card.css" %}
 {% endblock %}
 {% block content %}
-<article class="card" style="--color:{{ accent or ['#0072ff', '#00a79d', '#e47742', '#8467ed', '#db4b78'] | random }}">
+<article class="card" style="--color:{{ theme_color }}">
   <header>
     <div class="identity">
       {% if avatar %}<img src="{{ avatar }}" alt="">{% endif %}
