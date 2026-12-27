@@ -177,20 +177,43 @@ class TestViewData(TestCase):
         model = board(rows, verdict="Wrong Answer")
         self.assertEqual(model.breakdown, ["2AC", "1WA", "1其他"])
         self.assertEqual(model.summary.share("Wrong Answer"), 0.25)
+        self.assertEqual(model.short_note, "WA · 共 1 次提交 · 占全部提交的 25.00%")
+        self.assertEqual(board([], verdict="Wrong Answer").short_note, "WA · 共 0 次提交")
+        self.assertEqual(model.tables, [("WA 排行榜", model.daily_ranking)])
         self.assertEqual(len(model.hourly), 24)
         self.assertEqual((model.peak_hour.hour, model.peak_hour.rate), (17, 0))
         self.assertIsNone(model.cumulative_ranking)
         self.assertIsNone(board([]).peak_hour)
+
+    def test_summary_keeps_tied_leaders_and_distinguishes_first_ac(self):
+        rows = [submission(str(i), "同名", at=i) for i in range(1, 13)]
+        full = board(rows[::-1], mode="full")
+        self.assertEqual(full.feature.user.uid, "1")
+        self.assertEqual(full.feature.detail, "过题 1 道")
+        details = dict(full.details)
+        self.assertIn("卷王判定", details)
+        leaders = details["过题 Top 5"]
+        self.assertEqual(len(leaders), 11)
+        self.assertEqual(leaders[-1], "另有 2 人并列")
+        self.assertIs(leaders[0].user, full.feature.user)
+        self.assertTrue(leaders[0].user.ambiguous)
+        now = board(rows)
+        self.assertEqual(now.feature.label, "今日最速通过")
+        self.assertEqual(dict(now.details)["首过题目"], ["题目"])
+        self.assertFalse(board(rows, mode="rank").details)
+        self.assertFalse(board([]).details)
 
     def test_history_and_estimate_notes(self):
         data = long_board(1)
         today = date.today()
         data.estimated = True
         self.assertIn("估算", BoardViewDataModel(data, today).note)
+        self.assertIn("估算", BoardViewDataModel(data, today).short_note)
         data.fallback_at = datetime(2025, 1, 2, 0, 4)
         previous = BoardViewDataModel(data, today - timedelta(days=5), mode="full")
         self.assertIn("往期", previous.title)
         self.assertIn("2025-01-02 00:04", previous.note)
+        self.assertEqual(previous.short_note, "累计排名取自次日快照 · 2025-01-02 00:04")
         self.assertNotIn("估算", previous.note)
         empty = DailyJson([], [])
         empty.estimated = True

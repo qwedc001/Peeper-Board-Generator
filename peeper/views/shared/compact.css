@@ -1,0 +1,41 @@
+/* 三种紧凑榜单的姓名、统计明细和页脚沿用相同的字号与间距。 */
+.username { column-gap: 8px; }
+.username .suffix { font-size: 22px; font-weight: 500; max-width: 60%; margin-left: auto; }
+.detail-row {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    color: var(--detail-ink, var(--ink));
+    font-weight: 500;
+    font-size: 26px;
+}
+.detail-row b { color: var(--detail-label, var(--accent)); font-weight: 700; }
+.detail-row p { min-height: 46px; }
+
+footer { padding: 32px 0 var(--footer-bottom); color: var(--ink); font-weight: 500; }
+.board-note { min-height: 52px; color: var(--muted); font-size: 27px; }
+.tip { display: flex; gap: 12px; margin-bottom: 42px; }
+.tip strong { color: var(--accent); font-weight: 900; font-size: 32px; white-space: nowrap; }
+.tip span {
+    font-size: 28px;
+    line-height: 46px;
+    padding-top: var(--tip-offset, 5px);
+    position: relative;
+    top: calc(var(--tip-offset, 5px) - 8px);
+}
+.credits {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 24px;
+    font-size: 24px;
+    color: var(--muted);
+}
+.credits p { min-height: 34px; line-height: 34px; }
+.credits .brand {
+    min-height: 60px;
+    line-height: inherit;
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--ink);
+}
+.credits > span { flex: none; height: 34px; font-size: 20px; font-weight: 700; white-space: nowrap; }

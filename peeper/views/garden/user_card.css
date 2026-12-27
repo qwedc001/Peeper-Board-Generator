@@ -1,0 +1,72 @@
+.avatar {
+    left: 769px;
+    top: 112px;
+    width: 226px;
+    height: 226px;
+    border-radius: 50%;
+    background: var(--paper);
+    border: 4px solid var(--ink);
+    padding: 7px;
+}
+header img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.accent { left: 924px; top: 258px; }
+.icon { left: 60px; top: 112px; width: 40px; height: 40px; padding: 3px; background: var(--paper); border-radius: 9px; }
+.icon img { border-radius: 7px; }
+.icon .logo { width: 34px; height: 34px; color: #000; --stroke: 5.6px; }
+.icon .logo rect { rx: 2.8px; }
+header p { left: 116px; top: 107px; font-size: 30px; }
+h1 { top: 157px; font-size: 80px; }
+h1:last-child { top: 179px; }
+header strong { top: 284px; color: var(--gold); font-weight: 900; }
+.notes {
+    margin-inline: -60px;
+    padding: 30px 60px 26px;
+    background: var(--wash);
+    color: var(--muted);
+    font-size: 30px;
+    line-height: 48px;
+}
+dl { min-height: 147px; position: relative; }
+dl + dl::before {
+    content: "";
+    position: absolute;
+    top: 13px;
+    width: 100%;
+    height: 2px;
+    background: var(--rule);
+}
+dl div { padding: 32px 10px 0; }
+dl div + div::before { top: 44px; }
+dd { top: 3px; min-height: 75px; line-height: 1.38; }
+h2 { height: 114px; padding-top: 40px; font-size: 42px; }
+h2 svg { top: 39px; }
+
+section p {
+    position: relative;
+    top: -1px;
+    padding: 0 0 17px 65px;
+    font-size: 31px;
+    line-height: 48px;
+}
+section p:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 23px;
+    left: 20px;
+    width: 3px;
+    height: 100%;
+    background: var(--sage);
+}
+section p::after {
+    content: "";
+    position: absolute;
+    top: 12px;
+    left: 10px;
+    width: 22px;
+    height: 22px;
+    border: 4px solid var(--paper);
+    border-radius: 50%;
+    background: var(--moss);
+}
+section h2 + p::after { background: var(--accent); }
+footer { margin-top: 32px; }

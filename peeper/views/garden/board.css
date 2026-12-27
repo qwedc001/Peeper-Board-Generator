@@ -1,0 +1,91 @@
+header p { top: 102px; }
+/* 随字号调整标题，保持圆体字面的视觉中心。 */
+h1 { top: calc(212px - .82em); }
+time { top: 291px; color: var(--gold); }
+dl { margin-top: 40px; padding-bottom: 29px; }
+dd { top: 1px; }
+
+figure { position: relative; height: 308px; border-top: 2px solid var(--rule); }
+figure h3, figure p, figure svg, figcaption { position: absolute; }
+figure h3 { top: 29px; font-weight: 900; font-size: 34px; }
+figure p { top: 34px; right: 0; font-size: 26px; color: var(--muted); }
+figure svg { top: 78px; }
+figcaption {
+    display: flex;
+    top: 240px;
+    left: calc(-100% / 24 - 1px);
+    width: 100%;
+    color: var(--muted);
+    font-size: 22px;
+}
+figcaption span { flex: 1; text-align: center; white-space: nowrap; }
+
+.highlights {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    min-height: 174px;
+    background: var(--wash);
+    margin-inline: -60px;
+    padding: 34px 60px;
+    font-weight: 900;
+    font-size: 39px;
+}
+.highlights > div { padding-right: 50px; }
+.highlights > div + div { padding: 0 6px 0 44px; }
+.highlights p { min-height: 47px; font-size: 27px; color: var(--muted); font-weight: 500; }
+.highlights > div + div::before {
+    content: "";
+    position: absolute;
+    margin-left: -45px;
+    width: 2px;
+    height: 106px;
+    background: #CCD3B4;
+}
+.details { padding: 36px 0 6px; }
+
+.columns {
+    position: relative;
+    padding: 12px 0 8px;
+    display: flex;
+    gap: 48px;
+    font-size: var(--size);
+}
+.columns::before, ol + ol::before, li:not(:first-child, .omitted)::before {
+    content: "";
+    position: absolute;
+    width: 100%;
+    background: var(--rule);
+}
+.columns::before { top: -1px; height: 3px; background: var(--ink); }
+ol { list-style: none; width: var(--column); position: relative; }
+ol + ol::before { width: 2px; left: -25px; top: 9px; bottom: 7px; }
+li {
+    display: flex;
+    position: relative;
+    min-height: 76px;
+    gap: 9px;
+    padding: 14px 10px 0 85px;
+}
+li:not(:first-child, .omitted)::before { left: 0; top: -1px; height: 2px; opacity: .75; }
+.leader { color: var(--accent); font-weight: 900; }
+li svg { position: absolute; top: 0; left: 0; }
+li i { position: absolute; left: 76px; top: 12px; height: 52px; border-radius: 26px; background: #DEE8CD; }
+.leader i { background: #F6DDC0; }
+li b { position: absolute; top: 18px; left: 0; width: 64px; font-size: 29px; text-align: center; font-weight: 900; }
+li strong, li .username { position: relative; }
+li .username { flex: 1; }
+ol:not(:only-child) .username { top: 1px; }
+li strong {
+    align-self: center;
+    flex: none;
+    width: 110px;
+    margin-bottom: 9px;
+    /* 字号从 36px 缩小时，扣除上下半行距的变化。 */
+    top: calc(.22em - 8px);
+    font-weight: 900;
+    text-align: right;
+}
+.omitted, .empty, .remaining { color: var(--muted); text-align: center; }
+.omitted { display: block; padding: 18px 0 0; font-size: 28px; }
+.empty { width: 100%; height: 76px; padding-top: 14px; font-size: 30px; }
+.remaining { height: 58px; padding-top: 6px; font-size: 26px; }

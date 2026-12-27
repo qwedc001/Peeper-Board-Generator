@@ -1,0 +1,45 @@
+{% macro checkers() %}
+  <svg width="96" height="36" fill="currentColor" aria-hidden="true">
+    <path d="M0 0h12v12H0Z M24 0h12v12H24Z M48 0h12v12H48Z M72 0h12v12H72Z
+             M12 12h12v12H12Z M36 12h12v12H36Z M60 12h12v12H60Z M84 12h12v12H84Z
+             M0 24h12v12H0Z M24 24h12v12H24Z M48 24h12v12H48Z M72 24h12v12H72Z"/>
+  </svg>
+{% endmacro %}
+
+{% macro masthead(text, board=none) %}
+  {% set title = board.title if board else "选手名片" %}
+  <div class="masthead rule">
+    <svg width="190" height="154" fill="currentColor" aria-hidden="true">
+      <circle cx="104" cy="77" r="76" fill="var(--accent)"/>
+      <path fill="var(--paper)" d="M23 58H95v6H23Z M0 71H95v6H0Z M15 84H95v6H15Z M35 97H95v6H35Z"/>
+      <circle cx="135" cy="36" r="13"/>
+      <path d="M44 62L78 33 124 48 143 72 176 49 145 87 136 87 117 68 92 89 129 94 133 106
+               100 149 113 110 67 103 60 93 100 53 79 45Z"/>
+      <path d="M63 88L41 109 0 112 44 122 83 98Z"/>
+    </svg>
+    <h1 style="font-size:{{ text.fit_size(title, 516, 124, 36) }}px">{{ title }}</h1>
+    {% if board %}
+      {% if board.columns > 1 %}<i class="stripes"></i>{% endif %}
+      <div class="date">
+        <time>{{ board.target.strftime("%Y.%m.%d") }}</time>
+        <span>星期{{ "一二三四五六日"[board.target.weekday()] }}</span>
+      </div>
+    {% else %}
+      <div class="edition">
+        <p>人物专刊</p>
+        <span>PEEPER</span>{{ checkers() }}
+      </div>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro tally(text, items, size, available) %}
+  <dl class="tally">
+    {% for label, value in items %}
+      <div>
+        <dt>{{ label }}</dt>
+        <dd style="font-size:{{ text.fit_size(value, available, size, 24) }}px">{{ value }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+{% endmacro %}

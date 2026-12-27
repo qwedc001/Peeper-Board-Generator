@@ -1,6 +1,9 @@
 {% set detailed = palette is defined %}
 {% set period = "." if detailed else "" %}
 <footer>
+  {% if not detailed and board is defined and board.short_note %}
+    <p class="board-note">{{ board.short_note }}</p>
+  {% endif %}
   {% if tip %}<p class="tip"><strong>Tips:</strong><span>{{ tip }}</span></p>{% endif %}
   <div class="credits">
     <div>

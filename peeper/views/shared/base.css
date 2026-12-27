@@ -1,6 +1,6 @@
 * { box-sizing: border-box; }
 body, h1, h2, h3, p, figure, dl, dd, ol { margin: 0; padding: 0; }
-body { font: 400 32px/1.45 Na1coSans, sans-serif; }
+body { font: 400 32px/1.45 {{ text.family }}, sans-serif; font-kerning: {{ text.kerning }}; }
 .sheet { width: max-content; padding: 32px; overflow-wrap: anywhere; }
 .logo { display: block; width: 1em; height: 1em; flex: none; }
 .logo.custom { background: currentColor; mask: var(--image) center / 100% 100% no-repeat; }

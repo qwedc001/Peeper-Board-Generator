@@ -1,0 +1,40 @@
+{% set peak = board.peak_hour %}
+<section class="summary">
+  <div class="panel">
+    <dl>
+      {% for label, value in board.metrics %}
+        {% set size = text.fit_size(value, (span - 6) // 4 - 30, 56, 20) %}
+        <div>
+          <dt>{{ label }}</dt>
+          <dd style="font-size:{{ size }}px">{{ value }}</dd>
+        </div>
+      {% endfor %}
+    </dl>
+    <figure>
+      <figcaption>
+        <b>分时提交</b>
+        {% if peak %}<span>峰值 {{ peak.total }} 次</span>{% endif %}
+        <span class="series">总提交</span><span class="series">通过</span>
+      </figcaption>
+      {% if peak %}
+        {% include "night/chart.html" %}
+      {% else %}
+        <p class="empty">暂无提交</p>
+      {% endif %}
+    </figure>
+  </div>
+  {% set feature = board.feature %}
+  {% set popular = board.popular_problem %}
+  {% set width = (span - 40) // 2 %}
+  <div class="features">
+    <div>
+      <p><b>{{ feature.label }}</b>{{ feature.detail }}</p>
+      {% if feature.user %}{{ username(text, feature.user, width, 40, 700, 22) }}{% else %}暂无通过{% endif %}
+    </div>
+    <div>
+      <p><b>{{ board.day }}最受欢迎的题目</b>{% if popular %}{{ popular.users }} 人提交{% endif %}</p>
+      {{ text.ellipsize(popular.title, width, 40, 700, middle=false) if popular and popular.title else "暂无题目" }}
+    </div>
+  </div>
+  {% include "shared/components/details.html" %}
+</section>

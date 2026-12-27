@@ -4,6 +4,7 @@ import re
 import struct
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from weakref import proxy
 
@@ -82,7 +83,7 @@ def _prepare(template: str, config: Config, model: ViewModel):
 
     def fill(engine):
         # 宏和上下文可能循环引用。只借用线程持有的引擎，关闭时即可释放字体。
-        return view.make_module(dict(context, text=Typography(proxy(engine))))
+        return view.make_module(dict(context, typography=partial(Typography, proxy(engine))))
 
     return fill
 

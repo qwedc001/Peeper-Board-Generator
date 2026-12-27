@@ -58,6 +58,14 @@ class TypographyTests(TestCase):
 
         worker.run(check)
 
+    def test_single_line_summary_collapses_whitespace_before_shortening(self):
+        def check(engine):
+            text = Typography(engine, "ResourceHanRoundedCN", "none")
+            budget = text.width("甲 乙…", 26, 500)
+            self.assertEqual(text.ellipsize("甲\n\t乙丙丁", budget, 26, 500, middle=False), "甲 乙…")
+
+        worker.run(check)
+
     def test_collision_in_one_column_adds_uid_everywhere_in_one_image(self):
         def check(engine):
             text = Typography(engine)

@@ -1,0 +1,84 @@
+{% extends "shared/base.html" %}
+{% set font_family = "SourceHanSerifCN" %}
+{% set span = 1080 + 264 * (board.columns - 1) %}
+{% set canvas_width = span + 208 %}
+{% from "shared/components/common.html" import username %}
+{% from "press/components.html" import masthead, checkers, tally %}
+{% from "press/ranking.html" import rankings %}
+
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "press/style.css" %}
+  {% include "press/board.css" %}
+{% endblock %}
+
+{% macro distribution(board, width) %}
+  {% set step = width / 24 %}
+  <figure>
+    <h2>分时提交量</h2>
+    <svg width="{{ width }}" height="114" aria-label="每小时提交量与通过量">
+      <rect width="{{ width }}" height="2" fill="var(--rule)"/>
+      <rect width="{{ width }}" y="56" height="2" fill="var(--rule)"/>
+      <rect width="{{ width }}" y="112" height="2" fill="var(--ink)"/>
+      {% for slot in board.hourly if slot.total %}
+        {% set height = [4, (112 * slot.total / board.peak_hour.total) | round] | max %}
+        <g transform="translate({{ slot.hour * step + 3 }} 112) scale(1 -1)">
+          <rect width="{{ step - 6 }}" height="{{ height }}" fill="var(--ink)"/>
+          {% if slot.accepted %}
+            <rect width="{{ step - 6 }}" height="{{ [1, (height * slot.rate) | round] | max }}" fill="var(--accent)"/>
+          {% endif %}
+        </g>
+      {% endfor %}
+    </svg>
+    <figcaption>
+      <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
+    </figcaption>
+  </figure>
+{% endmacro %}
+
+{% block content %}
+<article style="--span:{{ span }}px">
+  <header>
+    {{ masthead(text, board) }}
+    <div class="byline">
+      <span>{{ text.ellipsize(source, span - 130, 28, 500, middle=false) }}</span>
+      {{ checkers() }}
+    </div>
+  </header>
+
+  {% if board.mode != "rank" %}
+    <section class="summary rule">
+      {{ tally(text, board.metrics, 55, 248) }}
+      {% set winner = board.mode == "full" and board.champion %}
+      {% set feature = board.feature %}
+      {% set width = (span - 54) * 2 // 5 %}
+      <div class="overview" style="--feature:{{ width }}px">
+        <div class="feature{{ ' winner' if winner }}">
+          <h2>
+            {% if winner %}
+              <svg width="196" height="51" aria-hidden="true">
+                <path fill="var(--accent)" d="M0 0H196L175 51H0Z"/>
+              </svg>
+            {% endif %}
+            <span>{{ feature.label }}</span>
+          </h2>
+          <strong>{{ username(text, feature.user, width, 64 if winner else 44, 900, suffix_size=22)
+                     if feature.user else "暂无通过" }}</strong>
+          <p>{{ feature.detail }}</p>
+        </div>
+        {{ distribution(board, span - width - 54) }}
+      </div>
+      {% set popular = board.popular_problem %}
+      <div class="popular">
+        <b>{{ board.day }}最受欢迎的题目</b>
+        <span>{{ text.ellipsize(popular.title, span - 576, 34, 500, middle=false) if popular else "暂无提交" }}</span>
+        {% if popular %}<b>{{ popular.users }} 人提交</b>{% endif %}
+      </div>
+      {% include "shared/components/details.html" %}
+    </section>
+  {% endif %}
+
+  {{ rankings(text, board, span) }}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

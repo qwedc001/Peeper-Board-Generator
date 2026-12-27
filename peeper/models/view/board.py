@@ -1,7 +1,8 @@
 """一次出图共享一份只读输入，昂贵的属性按需计算且仅在本实例缓存。"""
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import cached_property
 from typing import Literal
 
@@ -26,6 +27,22 @@ from peeper.statistics.submission import (
 )
 
 from .ranking import RankingTable
+
+
+@dataclass(frozen=True)
+class BoardFeature:
+    label: str
+    user: DisplayName | None
+    detail: str
+
+
+@dataclass(frozen=True)
+class DetailName:
+    user: DisplayName
+    suffix: str = ""
+
+
+DetailRow = tuple[str, Sequence[str | DetailName]]
 
 
 @dataclass(frozen=True)
@@ -126,9 +143,85 @@ class BoardViewDataModel:
         rows = rank_cumulative(self._by_uid.values(), self.names, limit, self.show_unrated)
         return RankingTable.build(rows, self.separate_columns, limit)
 
+    @cached_property
+    def tables(self) -> list[tuple[str, RankingTable]]:
+        tables = []
+        if self.daily_ranking is not None:
+            title = f"{self.day} OJ 总榜" if self.mode == "full" else "今日过题数"
+            if self.alias != "AC":
+                title = f"{self.alias} 排行榜"
+            tables.append((title, self.daily_ranking))
+        if self.cumulative_ranking is not None:
+            tables.append(("题数排名", self.cumulative_ranking))
+        return tables
+
     @property
     def columns(self) -> int:
-        return max(t.columns for t in (self.daily_ranking, self.cumulative_ranking) if t is not None)
+        return max(table.columns for _, table in self.tables)
+
+    @cached_property
+    def metrics(self) -> tuple[tuple[str, str], ...]:
+        stats = self.summary
+        return (
+            ("提交总数", str(stats.total)),
+            ("提交人数", str(stats.users)),
+            ("通过率", f"{stats.ac_rate:.2%}" if stats.total else "—"),
+            ("平均分", f"{stats.average_score:.2f}" if stats.total else "—"),
+        )
+
+    @cached_property
+    def feature(self) -> BoardFeature:
+        if self.mode == "full" and self.champion:
+            return BoardFeature(f"{self.day}卷王", self.champion.user, f"过题 {self.champion.value} 道")
+        first = self.first_ac
+        user = self.names[first.user.uid] if first else None
+        time = datetime.fromtimestamp(first.at).strftime("%H:%M:%S") if first else ""
+        return BoardFeature(f"{self.day}最速通过", user, time)
+
+    @cached_property
+    def details(self) -> list[DetailRow]:
+        """摘要中的姓名保留身份，等模板知道列宽后再省略和消歧。"""
+        if self.mode == "rank" or not self.summary.total:
+            return []
+        rows: list[DetailRow] = []
+        first = self.first_ac
+        if self.mode == "full" and first:
+            if self.champion and self.tied_first:
+                at = datetime.fromtimestamp(self.champion.first_at)
+                rows.append(("卷王判定", [f"并列第一 · {at:%H:%M:%S} 率先通过"]))
+            parts: list[str | DetailName] = [
+                datetime.fromtimestamp(first.at).strftime("%H:%M:%S"),
+                DetailName(self.names[first.user.uid]),
+                first.problem_name,
+            ]
+            rows.append((f"{self.day}最速通过", parts))
+        elif first:
+            rows.append(("首过题目", [first.problem_name]))
+        peak = self.peak_hour
+        if peak:
+            period = f"{peak.hour:02d}:00 – {peak.hour:02d}:59"
+            rows.append(("提交高峰", [period, f"{peak.total} 次提交", f"通过率 {peak.rate:.2%}"]))
+        rows.append(("判题明细", self.breakdown))
+        if self.mode == "full" and self.champion:
+            leaders = [row for row in self._daily_rows if row.rank <= 5]
+            top: list[str | DetailName] = [DetailName(row.user, f" {row.value} 题") for row in leaders[:10]]
+            if len(leaders) > 10:
+                top.append(f"另有 {len(leaders) - 10} 人并列")
+            rows.append(("过题 Top 5", top))
+        return rows
+
+    @property
+    def short_note(self) -> str:
+        if self.alias != "AC":
+            count = self.summary.verdicts.get(self.verdict, 0)
+            rate = self.summary.share(self.verdict)
+            note = f"{self.alias} · 共 {count} 次提交"
+            return note if rate is None else f"{note} · 占全部提交的 {rate:.2%}"
+        if self.data.fallback_at:
+            return f"累计排名取自次日快照 · {self.data.fallback_at:%Y-%m-%d %H:%M}"
+        if self.data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
+            return "累计过题数为估算值"
+        return ""
 
     @property
     def note(self) -> str:

@@ -1,0 +1,64 @@
+{% extends "shared/base.html" %}
+{% set font_family = "ResourceHanRoundedCN" %}
+{% set font_kerning = "none" %}
+{% set canvas_width = 1184 %}
+{% from "shared/components/common.html" import logo as mark %}
+{% from "garden/botanical.html" import bouquet, heading, flower %}
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "garden/style.css" %}
+  {% include "garden/user_card.css" %}
+{% endblock %}
+
+{% block content %}
+<article class="card">
+  <header>
+    {{ bouquet() }}
+    {% if avatar %}
+      <div class="avatar"><img src="{{ avatar }}" alt=""></div>
+      <svg class="accent" width="88" height="88" aria-hidden="true">
+        {{ flower(44, 44, 0.42, "#F07750") }}
+      </svg>
+    {% endif %}
+    <div class="icon">
+      {% if logo %}<img src="{{ logo }}" alt="">{% else %}{{ mark(logo) }}{% endif %}
+    </div>
+    <p>{{ text.ellipsize(card.platform_name or "选手名片", 536, 30, middle=false) }}</p>
+    <h1>{{ text.ellipsize(card.handle, 592, 80, middle=false) }}</h1>
+    {% set badges = [("Rating " ~ card.rating) if card.rating else "",
+                     ("排名 " ~ card.rank) if card.rank else ""] | select | join(" · ") %}
+    {% if badges %}
+      {% set size = text.fit_size(badges, 590, 34, 16) %}
+      <strong style="font-size:{{ size }}px">{{ text.ellipsize(badges, 590, size) }}</strong>
+    {% endif %}
+  </header>
+  {% if card.timeline or card.social %}
+    <div class="notes">
+      {% for group in (card.timeline, card.social) if group %}<p>{{ group | join(" · ") }}</p>{% endfor %}
+    </div>
+  {% endif %}
+  {% if metrics %}
+    {% for row in metrics | slice((metrics | length / 4) | round(0, "ceil") | int) %}
+      {% set width = 1000 // (row | length) - 20 %}
+      <dl>
+        {% for item in row %}
+          <div>
+            <dt>{{ text.ellipsize(item.label, width, 28, 500, middle=false) }}</dt>
+            <dd style="font-size:{{ text.fit_size(item.value, width, 54, 16) }}px">{{ item.value }}</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    {% endfor %}
+  {% endif %}
+  {% for section in card.sections %}
+    {% set lines = section.lines | map("trim") | select | list %}
+    {% if lines %}
+      <section>
+        {{ heading(text.ellipsize(section.title, 932, 42, middle=false)) }}
+        {% for line in lines %}<p>{{ line }}</p>{% endfor %}
+      </section>
+    {% endif %}
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

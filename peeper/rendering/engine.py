@@ -5,20 +5,45 @@ from pathlib import Path
 
 from takumi_py import FontResource, MeasuredNode, Renderer
 
-_FONT_DIR = Path(__file__).resolve().parents[1] / "fonts/na1co-sans/ttf"
-_WEIGHTS = {400: "Regular", 500: "Medium", 700: "Bold", 900: "Black"}
+_FONT_DIR = Path(__file__).resolve().parents[1] / "fonts"
+_FONTS = {
+    "Na1coSans": {
+        400: "na1co-sans/ttf/Na1coSans-Regular.ttf",
+        500: "na1co-sans/ttf/Na1coSans-Medium.ttf",
+        700: "na1co-sans/ttf/Na1coSans-Bold.ttf",
+        900: "na1co-sans/ttf/Na1coSans-Black.ttf",
+    },
+    "SourceHanSerifCN": {
+        500: "SourceHanSerifCN/SourceHanSerifCN-Medium.otf",
+        900: "SourceHanSerifCN/SourceHanSerifCN-Heavy.otf",
+    },
+    "ResourceHanRoundedCN": {
+        500: "ResourceHanRoundedCN/ResourceHanRoundedCN-Medium.ttf",
+        900: "ResourceHanRoundedCN/ResourceHanRoundedCN-Heavy.ttf",
+    },
+}
 _MAX_PIXELS = 64_000_000
 
 
 class Engine:
     def __init__(self):
         self._renderer = Renderer(load_default_fonts=False, cache_max_bytes=16 * 1024 * 1024)
-        # 依次读取，避免在 Python 中同时持有全部字重的 TTF 字节。
-        for weight, face in _WEIGHTS.items():
-            path = _FONT_DIR / f"Na1coSans-{face}.ttf"
+        self._family = None
+
+    def select_font(self, family: str) -> None:
+        """同一时间只保留当前字体族。连续使用同一字体的请求共用字形缓存。"""
+        if self._family == family:
+            return
+        faces = _FONTS[family]
+        self._renderer.clear_fonts()
+        self._family = None
+        for weight, filename in faces.items():
+            path = _FONT_DIR / filename
             if not path.is_file():
-                raise FileNotFoundError(f"缺少 {path.name}，请执行 git submodule update --init")
-            self._renderer.register_font(FontResource(path.read_bytes(), name="Na1coSans", weight=weight))
+                hint = "，请执行 git submodule update --init" if family == "Na1coSans" else ""
+                raise FileNotFoundError(f"缺少 {path.name}{hint}")
+            self._renderer.register_font(FontResource(path.read_bytes(), name=family, weight=weight))
+        self._family = family
 
     def measure(self, html: str, width: int | None = None) -> MeasuredNode:
         return self._renderer.measure_html(html, width=width, height=None, lang="zh-CN")

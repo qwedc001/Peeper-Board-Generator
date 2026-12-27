@@ -148,15 +148,37 @@ class GenerateTest(OfflineHydro):
             close_renderer()
             self.assertIsNone(native(), "template macros retained the native renderer after close")
 
-    def test_finished_board_is_not_retained_by_template_macros(self):
-        snapshot = long_board(8)
-        user = snapshot.rankings[0].user
-        snapshot.submissions.append(SubmissionData(user, 100, "Accepted", "1", "题", 0))
-        original = ref(snapshot)
-        render_daily(snapshot, self.config, target=date.today(), mode="full")
-        del snapshot
-        worker.run(lambda _: None)  # The preceding callback has fully unwound.
-        self.assertIsNone(original())
+    def test_template_macros_release_finished_boards_and_cards(self):
+        for theme in ("misc", "press", "night", "garden"):
+            with self.subTest(theme=theme):
+                snapshot = long_board(8)
+                user = snapshot.rankings[0].user
+                snapshot.submissions.append(SubmissionData(user, 100, "Accepted", "1", "题", 0))
+                card = UserCardInfo("Hydro", user.name)
+                board_ref, card_ref = ref(snapshot), ref(card)
+                render_daily(snapshot, self.config, target=date.today(), mode="full", theme=theme)
+                render_user_card(card, self.config, theme=theme)
+                del snapshot, card
+                worker.run(lambda _: None)  # Wait for the preceding callback to unwind.
+                self.assertIsNone(board_ref())
+                self.assertIsNone(card_ref())
+
+    def test_compact_summaries_keep_uid_and_score_together(self):
+        snapshot = long_board(4)
+        for i, row in enumerate(snapshot.rankings):
+            row.user.name = "集训队员" * 10 + str(i) + "算法小组" * 10
+            snapshot.submissions.append(SubmissionData(row.user, 100, "Accepted", "1", "数据结构专题" * 10, i))
+        for theme, left in (("press", 288), ("night", 312), ("garden", 276)):
+            with self.subTest(theme=theme), inspect_render() as pages:
+                render_daily(snapshot, self.config, target=date.today(), mode="full", theme=theme)
+                lines = [(n, r) for n in pages[0].nodes() for r in n.runs if r.text.endswith(" 1 题")]
+                self.assertEqual(len(lines), 4)
+                for i, (node, run) in enumerate(lines):
+                    self.assertIn("…", run.text)
+                    self.assertTrue(run.text.endswith(f"(UID {i}) 1 题"))
+                    self.assertLessEqual(run.x + run.width, node.width + 1)
+                    self.assertEqual(node.transform[-2], left)
+                    self.assertEqual(node.transform[-1] - lines[0][0].transform[-1], 46 * i)
 
     def test_long_single_column_includes_last_row_and_footer(self):
         with inspect_render() as pages:

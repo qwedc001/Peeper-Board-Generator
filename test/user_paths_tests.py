@@ -133,8 +133,10 @@ class CommandPaths(OfflineHydro):
 
     def test_cli_theme_override(self):
         with patch("peeper.generate_now", wraps=generate_now) as generate:
-            self.assertEqual(self.invoke("--now", "--theme", "misc"), 0)
-            self.assertEqual(generate.call_args.kwargs["theme"], "misc")
+            for theme in ("misc", "press", "night", "garden"):
+                with self.subTest(theme=theme):
+                    self.assertEqual(self.invoke("--now", "--theme", theme), 0)
+                    self.assertEqual(generate.call_args.kwargs["theme"], theme)
             generate.reset_mock()
             self.assertEqual(self.invoke("--now", "--theme", "unknown"), 2)
             generate.assert_not_called()

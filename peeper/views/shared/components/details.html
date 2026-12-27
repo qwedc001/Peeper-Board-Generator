@@ -1,0 +1,14 @@
+{% if board.details %}
+  <div class="details">
+    {% for label, items in board.details %}
+      <div class="detail-row">
+        <b>{{ label }}</b>
+        <div>
+          {% for line in text.detail_lines(items, span - 184, 26, 500) %}
+            <p>{{ line }}</p>
+          {% endfor %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
