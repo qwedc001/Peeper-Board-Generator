@@ -27,6 +27,9 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - name: Verify bundled theme fonts
+        working-directory: peeper/fonts
+        run: sha256sum -c SHA256SUMS
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
