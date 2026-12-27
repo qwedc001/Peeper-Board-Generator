@@ -50,7 +50,7 @@ class CommandPaths(OfflineHydro):
 
     def configure(self, *ids):
         boards = [dict(self.config.get_config(), id=board) for board in ids]
-        (self.root / "config.json").write_text(json.dumps(boards))
+        (self.root / "config.json").write_text(json.dumps(boards), encoding="utf-8")
 
     def invoke(self, *args):
         logger = logging.getLogger()
@@ -87,13 +87,13 @@ class CommandPaths(OfflineHydro):
                 self.assertEqual(self.invoke(*flags, "--no-separate_cols"), 0)
                 with Image.open(image) as png:
                     self.assertGreater(png.width, 0)
-                self.assertEqual(self.status.read_text(), "ok")
+                self.assertEqual(self.status.read_text(encoding="utf-8"), "ok")
         self.assertCountEqual(self.scripts, ["rp", "problemStat"])
 
     def test_explicit_history_selection_and_partial_batch(self):
         self.configure("demo", "missing")
         cache = self.root / "data/demo-2024-01-01.json"
-        cache.write_text('{"submissions":[],"rankings":[]}')
+        cache.write_text('{"submissions":[],"rankings":[]}', encoding="utf-8")
         stamp = datetime(2024, 1, 2).timestamp()
         os.utime(cache, (stamp, stamp))
         flags = ("--full", "2024-01-01")
@@ -102,9 +102,9 @@ class CommandPaths(OfflineHydro):
             self.invoke(*flags, "--id", "demo", "--output", str(chosen), "--performance_statistics"), 0
         )
         self.assertTrue(chosen.exists())
-        self.assertIn("[demo]", (self.root / "performance.log").read_text())
+        self.assertIn("[demo]", (self.root / "performance.log").read_text(encoding="utf-8"))
         self.assertEqual(self.invoke(*flags), 1)
-        self.assertIn("missing-2024-01-01", self.status.read_text())
+        self.assertIn("missing-2024-01-01", self.status.read_text(encoding="utf-8"))
         self.assertTrue((self.root / "data/demo-output.png").exists())
         self.assertFalse((self.root / "data/missing-output.png").exists())
         self.assertEqual(self.paths, [])
@@ -115,7 +115,7 @@ class CommandPaths(OfflineHydro):
                 self.configure(*ids)
                 self.assertEqual(self.invoke("--now"), 1)
                 self.assertEqual(self.paths, [])
-                self.assertNotEqual(self.status.read_text(), "ok")
+                self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
 
     def test_invalid_invocation_after_success(self):
         for flags in [
@@ -128,7 +128,7 @@ class CommandPaths(OfflineHydro):
             with self.subTest(flags=flags):
                 self.assertEqual(self.invoke("--version"), 0)
                 self.assertEqual(self.invoke(*flags), 2)
-                self.assertNotEqual(self.status.read_text(), "ok")
+                self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
                 self.assertEqual(self.paths, [])
 
     def test_cli_theme_override(self):
@@ -147,7 +147,7 @@ class CommandPaths(OfflineHydro):
         for path in (target, self.root / "no-extension", self.root / "board.png.txt"):
             with self.subTest(path=path):
                 self.assertEqual(self.invoke("--now", "--id", "demo", "--output", str(path)), 2)
-                self.assertIn(".png", self.status.read_text())
+                self.assertIn(".png", self.status.read_text(encoding="utf-8"))
                 self.assertEqual(self.paths, [])
         self.assertEqual(target.read_bytes(), b"previous")
         png = self.root / "chosen.PNG"
@@ -161,7 +161,7 @@ class CommandPaths(OfflineHydro):
         for path in outputs:
             path.write_bytes(b"previous")
         self.assertEqual(self.invoke("--now", "--output", "chosen.jpg"), 2)
-        self.assertIn(".png", self.status.read_text())
+        self.assertIn(".png", self.status.read_text(encoding="utf-8"))
         self.assertEqual(self.paths, [])
         self.assertEqual([path.read_bytes() for path in outputs], [b"previous", b"previous"])
 
@@ -176,10 +176,11 @@ class CommandPaths(OfflineHydro):
         with patch.object(HydroHandler, "get_daily", return_value=long_board(30)):
             self.assertEqual(self.invoke(*args), 0)
             with Image.open(output) as split:
-                self.assertEqual(self.invoke(*args, "--no-separate_cols"), 0)
-                with Image.open(output) as single:
-                    self.assertGreater(split.width, single.width)
-                    self.assertLess(split.height, single.height)
+                split_size = split.size
+            self.assertEqual(self.invoke(*args, "--no-separate_cols"), 0)
+            with Image.open(output) as single:
+                self.assertGreater(split_size[0], single.width)
+                self.assertLess(split_size[1], single.height)
 
     def test_custom_config_and_failed_output(self):
         custom = self.root / "custom.json"
@@ -188,7 +189,7 @@ class CommandPaths(OfflineHydro):
         self.assertEqual(self.invoke(*args, "absent"), 1)
         self.assertEqual(self.paths, [])
         self.assertEqual(self.invoke(*args, "demo", "--output", str(self.root / "missing/out.png")), 1)
-        self.assertNotEqual(self.status.read_text(), "ok")
+        self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
         self.assertFalse((self.root / "data/demo-output.png").exists())
 
 

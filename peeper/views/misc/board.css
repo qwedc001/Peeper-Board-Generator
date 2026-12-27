@@ -35,7 +35,8 @@
 }
 header { margin-bottom: var(--gap); }
 h1 { display: flex; align-items: center; gap: 12px; font-size: 96px; }
-h1 .logo { --stroke: 14px; width: 140px; height: 140px; }
+/* 标志图形在视口内留有透明边距；用负外边距让墨迹左缘与标题区对齐。 */
+h1 .logo { --stroke: 16.8px; width: 140px; height: 140px; margin-left: -20px; }
 /* “今日”开头的标题字面上沿比“昨日”和“当前”高一像素。 */
 h1 > span:last-child { margin-top: 7px; }
 [data-mode="now"] h1 > span:last-child { margin-top: 9px; }
@@ -93,7 +94,7 @@ li {
 .track b {
     flex: none;
     font-size: 64px;
-    margin-top: 8px;
+    margin-top: 14px;
 }
 .track > span, li strong { margin-top: 40px; }
 li strong { flex: none; max-width: 50%; }
@@ -108,9 +109,8 @@ li strong { flex: none; max-width: 50%; }
 .track i { border-radius: 26px; background: var(--bar); }
 .tied { --bar: linear-gradient(to right, #0000000a, #00000012, #00000020); }
 .tied b { visibility: hidden; }
-.unrated { color: #00000050; --bar: linear-gradient(to right, #00000008, #0000000a, #0000000c); }
-.dashed { fill: #00000012; }
-.unrated .dashed { fill: #0000000a; }
+.unrated { color: #00000050; --bar: linear-gradient(to right, #00000008, #0000000a, #0000000c); --dash: #0000000a; }
+.dashed { fill: var(--dash, #00000012); }
 
 /* 在总量较大时先压缩 132px 的列间距，保持三个指标在同一行。 */
 .summary dl { display: grid; grid-auto-flow: column; grid-auto-columns: max-content minmax(16px, 132px); }

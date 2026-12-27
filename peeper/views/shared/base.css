@@ -9,6 +9,6 @@ body { font: 400 32px/1.45 {{ text.family }}, sans-serif; font-kerning: {{ text.
 .suffix { flex: none; max-width: 100%; }
 .logo rect {
     width: var(--stroke);
-    rx: var(--stroke);
+    rx: calc(var(--stroke) / 2);
     transform: translateX(calc(var(--stroke) / -2));
 }

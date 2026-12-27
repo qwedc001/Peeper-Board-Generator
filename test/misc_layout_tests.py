@@ -13,6 +13,7 @@ from peeper import render_daily, render_user_card
 from peeper.config import Config
 from peeper.models import (
     DailyJson,
+    RankingData,
     SubmissionData,
     UserCardInfo,
     UserCardSection,
@@ -61,14 +62,50 @@ class MiscLayoutTests(TestCase):
                 for edge, ref in zip(box, target):
                     self.assertAlmostEqual(edge, ref, delta=1, msg=f"文字起点 {(left, top)}")
 
+    def assert_dashed_fill(self, rows, alpha):
+        daily = DailyJson([], rows)
+        solid = palette.Gradient("solid", ("#0072FF",) * 3)
+        with patch.dict(renderer._templates.globals, pick_gradient=lambda: solid), inspect_render() as pages:
+            image = render_daily(daily, self.config, target=date.today(), mode="rank", limit=100)
+        nodes = list(pages[0].nodes())
+        omitted = next(n for n in nodes if any(run.text.startswith("省略") for run in n.runs))
+        bar = next(
+            n
+            for n in nodes
+            if n.height == 52 and abs(n.transform[-1] - (omitted.transform[-1] - 2)) <= 2
+        )
+        x, y = bar.transform[-2:]
+        with Image.open(BytesIO(image.data)) as png:
+            rgb = png.convert("RGB")
+            background = rgb.getpixel((50, round(y + 26)))
+            fill = rgb.getpixel((round(x + 10), round(y + 26)))
+        expected = tuple(round(channel * (255 - alpha) / 255) for channel in background)
+        for actual, target in zip(fill, expected):
+            self.assertAlmostEqual(actual, target, delta=2)
+
+    def test_unrated_omitted_bar_uses_unrated_fill(self):
+        rows = [
+            RankingData(UserData(f"星标{i}", str(i), 0), str(100 - i), str(i + 1), True)
+            for i in range(10)
+        ]
+        rows.append(RankingData(UserData("正式", "99", 0), "50", "1", False))
+        self.assert_dashed_fill(rows, 10)
+
+    def test_rated_omitted_bar_keeps_normal_fill(self):
+        rows = [RankingData(UserData(f"选手{i}", str(i), 0), "100", "1", False) for i in range(10)]
+        self.assert_dashed_fill(rows, 18)
+
     def test_reviewed_board_sizes_and_ink(self):
         board = sample_board()
         target = date.today() - timedelta(days=1)
         # 可见墨迹的左、上、右、下边界，右端和下端不计入矩形。
         boxes = {
             "full": [
-                (286, 184, 948, 275),  # 标题
-                (163, 909, 182, 961),  # 首行名次
+                (266, 184, 928, 275),  # 标题
+                (135, 222, 151, 273),  # 标志三根竖条，与参考版等粗、底部对齐
+                (170, 187, 186, 273),
+                (205, 204, 221, 273),
+                (163, 915, 182, 967),  # 首行名次
                 (1006, 935, 1042, 965),  # 前两名分值跟随不同长度的进度条
                 (886, 1054, 922, 1084),
                 (1185, 830, 1398, 864),  # 分布图标题
@@ -78,7 +115,7 @@ class MiscLayoutTests(TestCase):
             "single": [(129, 2053, 342, 2087), (130, 4878, 270, 4912)],
             "now": [(942, 795, 978, 825), (129, 2627, 342, 2661)],
             "wa": [(129, 726, 378, 760)],
-            "rank": [(290, 184, 843, 275)],
+            "rank": [(270, 184, 823, 275)],
             "empty": [(130, 726, 271, 760)],
         }
         for name, data, options, size in [

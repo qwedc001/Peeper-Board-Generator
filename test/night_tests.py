@@ -1,6 +1,6 @@
 """Night 主题的分时曲线、头像刻度、单项指标与提交时间线。"""
 
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -17,7 +17,7 @@ from peeper.models import (
     UserCardSection,
     UserData,
 )
-from test.rendering import inspect_render
+from test.rendering import inspect_render, long_board
 
 
 class NightTests(TestCase):
@@ -44,6 +44,26 @@ class NightTests(TestCase):
             self.assertEqual(png.getpixel((559, 652))[:3], (126, 166, 218))
             self.assertEqual(png.getpixel((559, 727))[:3], (82, 229, 183))
             self.assertEqual(png.getpixel((821, 764))[:3], (82, 229, 183))
+
+    def test_default_mark_matches_reference_stroke_and_alignment(self):
+        with inspect_render() as pages:
+            result = render_daily(long_board(3), self.config, target=date.today())
+        logo = next(n for n in pages[0].nodes() if round(n.width) == 118 and round(n.height) == 118)
+        self.assertEqual(round(logo.transform[-2]), 112)
+        with Image.open(BytesIO(result.data)) as png:
+            gray = png.convert("L")
+            for left, top, right, bottom in [
+                (135, 214, 148, 257),
+                (164, 185, 178, 257),
+                (194, 199, 207, 257),
+            ]:
+                region = gray.crop((left - 6, top - 6, right + 6, bottom + 6))
+                box = region.point(lambda v: 255 if v > 160 else 0).getbbox()
+                self.assertIsNotNone(box)
+                self.assertEqual(
+                    (box[0] + left - 6, box[1] + top - 6, box[2] + left - 6, box[3] + top - 6),
+                    (left, top, right, bottom),
+                )
 
     def test_tied_peak_marker_matches_the_reported_hour(self):
         user = UserData("李华", "1", 0)

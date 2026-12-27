@@ -3,7 +3,7 @@ header { height: 266px; padding-top: 38px; }
 .skyline { width: 696px; height: 190px; }
 h1 { display: flex; gap: 6px; align-items: center; }
 h1 > span:last-child { margin-top: 7px; }
-h1 .logo { --stroke: 11.5px; width: 118px; height: 118px; }
+h1 .logo { --stroke: 14.2px; width: 118px; height: 118px; margin-left: -16px; }
 header p { font-size: 26px; margin-top: 6px; color: var(--muted); }
 
 .summary { padding-bottom: 16px; }
