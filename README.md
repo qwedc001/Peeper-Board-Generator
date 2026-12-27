@@ -97,6 +97,8 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 ## 开发与贡献
 
+改主题时，运行 `uv run --frozen python -m studio`，用浏览器打开终端里的本机地址。点选榜单或名片上的元素就能找到 CSS、调整内外边距，也能换一组数据核对实际 PNG。详见[主题编辑器](docs/themes.md#主题编辑器)。
+
 提交前运行 `uv run --frozen python -m test.audit`。参阅[用户路径审计](docs/user-paths.md)和[离线测试与真实站点验收](docs/offline-audit.md)。
 
 开发者为 FJNU 的 [Floating-Ocean](https://github.com/Floating-Ocean) 和 QLU 的 [qwedc001](https://github.com/qwedc001)。感谢 QLU 的 [Euphria](https://github.com/Euphria) 参与贡献。

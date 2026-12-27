@@ -8,7 +8,7 @@ from functools import partial
 from pathlib import Path
 from weakref import proxy
 
-from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from jinja2 import BaseLoader, Environment, FileSystemLoader, StrictUndefined
 
 from peeper.config import Config
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
@@ -26,23 +26,29 @@ from .typography import Typography
 ViewModel = BoardViewDataModel | UserCardViewDataModel | UserCardInfo
 
 
-def _init_templates() -> None:
-    # fork 时父进程的其他线程可能持有模板缓存锁，子进程直接创建新缓存。
-    global _templates
-    _templates = Environment(
-        loader=FileSystemLoader(ROOT),
+def template_environment(loader: BaseLoader, factory: type[Environment] = Environment) -> Environment:
+    """编辑器和正式出图共用转义、空白处理、全局变量与过滤器，模板缓存各自独立。"""
+    env = factory(
+        loader=loader,
         autoescape=True,
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    _templates.globals.update(
+    env.globals.update(
         version=VERSION_INFO,
         copyright=IMAGE_COPYRIGHT,
         pick_gradient=palette.pick_gradient,
         pick_accent=palette.pick_accent,
     )
-    _templates.filters["clock"] = submission_clock
+    env.filters["clock"] = submission_clock
+    return env
+
+
+def _init_templates() -> None:
+    # fork 时父进程的其他线程可能持有模板缓存锁，子进程直接创建新缓存。
+    global _templates
+    _templates = template_environment(FileSystemLoader(ROOT))
 
 
 _init_templates()

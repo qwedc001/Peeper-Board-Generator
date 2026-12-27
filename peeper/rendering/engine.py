@@ -29,6 +29,18 @@ _MAX_PIXELS = 64_000_000
 _png_pid: int | None = None
 
 
+def diagonal_css(width: int, height: float, inset: int) -> str:
+    """背景对角线从内容区左上角指向右下角，两侧透明留白不参与计算。"""
+    w, h = width - 2 * inset, height - 2 * inset
+    length = hypot(w, h)
+    # 对角线两侧最远的角距轴线各为 w*h/length。额外留出两像素供抗锯齿采样。
+    span = 2 * w * h / length + 4 if length else 0
+    return (
+        f":root {{ --diagonal: {atan2(w, -h)}rad; "
+        f"--diagonal-length: {length}px; --diagonal-span: {span}px; }}"
+    )
+
+
 class Engine:
     def __init__(self):
         self._renderer = Renderer(load_default_fonts=False, cache_max_bytes=16 * 1024 * 1024)
@@ -79,16 +91,8 @@ class Engine:
         height = self._renderer.measure_compiled(
             doc.node, stylesheets=styles, width=width, height=None, lang="zh-CN"
         ).height
-        # 背景对角线从内容区左上角指向右下角，两侧透明留白不参与计算。
         if "var(--diagonal" in html:
-            w, h = width - 2 * inset, height - 2 * inset
-            length = hypot(w, h)
-            # 对角线两侧最远的角距轴线各为 w*h/length。额外留出两像素供抗锯齿采样。
-            span = 2 * w * h / length + 4 if length else 0
-            rule = self._renderer.compile_stylesheet(
-                f":root {{ --diagonal: {atan2(w, -h)}rad; "
-                f"--diagonal-length: {length}px; --diagonal-span: {span}px; }}"
-            )
+            rule = self._renderer.compile_stylesheet(diagonal_css(width, height, inset))
             styles = (*styles, rule)
 
         # 长榜保留全部排版行，只降低输出像素密度。取整后再次测量，确认没有超过预算。

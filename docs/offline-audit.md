@@ -16,6 +16,17 @@ uv run --frozen python -m unittest -v test.press_tests test.night_tests test.gar
 
 在 `test/` 下新增 `*_tests.py` 即可进入默认套件。`test/posix_tests.py` 中的文件权限、打开期间替换文件和预热后派生子进程出图测试只在 POSIX 平台加载。所有已加载的测试仍要求零跳过。真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
 
+## 编辑器回归测试
+
+默认离线套件中的 `test.studio_tests` 覆盖四套主题、九组样例、实际 PNG、草稿隔离、保存冲突和本地服务的请求检查。
+
+修改编辑器前端时，可另外运行下面的浏览器测试。首次准备 Playwright 和 Chromium 需要联网，启动编辑器本身不需要这两项。测试只在临时目录操作主题副本，覆盖选中元素、调整间距、保存、外部热更新、冲突保护、模板报错恢复和 JSON、PNG 导出。
+
+```sh
+uv run --frozen --with playwright python -m playwright install chromium
+uv run --frozen --with playwright python -m test.studio_browser
+```
+
 ## 变更前先写出预期
 
 | 变更位置 | 需要验证的不变量 | 反例和断言 |

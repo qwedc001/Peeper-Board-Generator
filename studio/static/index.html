@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Peeper 主题编辑器</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/studio.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="logo" viewBox="0 0 24 24"><path d="M5 12v7m7-15v15m7-11v11" stroke-width="3.5"/></symbol>
+    <symbol id="save-icon" viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3Zm4 0v6h8V3M7 21v-8h10v8"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="reset-icon" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+    <symbol id="cursor" viewBox="0 0 24 24"><path d="M8 3H4a1 1 0 0 0-1 1v4m0 5v3a1 1 0 0 0 1 1h3M13 3h3a1 1 0 0 1 1 1v3M10 10l11 4-5 2-2 5Z"/></symbol>
+    <symbol id="code-icon" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></symbol>
+    <symbol id="style-icon" viewBox="0 0 24 24"><path d="M9 3C6 3 6 5 6 8s-1 4-3 4c2 0 3 1 3 4s0 5 3 5M15 3c3 0 3 2 3 5s1 4 3 4c-2 0-3 1-3 4s0 5-3 5"/></symbol>
+    <symbol id="data-icon" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M20 19h-8a4 4 0 0 1-4-4V5m-5 5 5-5 5 5"/></symbol>
+  </svg>
+  <header class="toolbar">
+    <h1><svg class="mark"><use href="#logo"/></svg>Peeper<span>主题编辑器</span></h1>
+    <div class="choices">
+      <label>主题<select id="theme" aria-label="主题"></select></label>
+      <label>样例<select id="sample" aria-label="样例"></select></label>
+    </div>
+    <div class="tools">
+      <span id="status" role="status">正在连接</span>
+      <button id="export"><svg><use href="#download"/></svg>导出 PNG</button>
+      <button id="save" class="primary" disabled title="仅保存当前源文件 (Ctrl / ⌘ + S)"><svg><use href="#save-icon"/></svg>保存文件</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="left" aria-label="源文件与预览数据">
+      <nav id="tabs" aria-label="编辑内容">
+        <button data-tab="css" aria-pressed="true"><svg><use href="#style-icon"/></svg>样式</button>
+        <button data-tab="html"><svg><use href="#code-icon"/></svg>模板</button>
+        <button data-tab="data"><svg><use href="#data-icon"/></svg>数据</button>
+      </nav>
+      <div id="file-tools">
+        <div class="row">
+          <select id="file" aria-label="当前文件"></select>
+          <button id="reset" class="icon" title="放弃当前文件的草稿" aria-label="放弃当前文件的草稿"><svg><use href="#reset-icon"/></svg></button>
+        </div>
+        <select id="sections" aria-label="跳转分区"></select>
+      </div>
+      <div id="conflict" class="warning" hidden>
+        磁盘里的文件已改变，草稿仍保留。请复制需要的改动后再加载。
+        <button id="reload">加载磁盘版本</button>
+      </div>
+      <div id="editor">
+        <pre id="lines" aria-hidden="true"></pre>
+        <div class="source">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="code" wrap="off" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="源代码"></textarea>
+        </div>
+      </div>
+      <div class="foot" id="file-info"><span id="saved"></span><span id="location"></span></div>
+      <div id="data" hidden>
+        <div class="row">
+          <div class="segment">
+            <button id="form-tab" aria-pressed="true">表单</button>
+            <button id="json-tab">JSON</button>
+          </div>
+          <button id="reset-data" class="plain">还原样例</button>
+        </div>
+        <div id="form"></div>
+        <textarea id="json" spellcheck="false" aria-label="预览 JSON" hidden></textarea>
+        <div class="foot data-tools">
+          <input id="import" type="file" accept="application/json,.json" hidden>
+          <button id="import-data" class="plain">导入 JSON</button>
+          <button id="export-data" class="plain"><svg><use href="#download"/></svg>导出数据</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="canvas" aria-label="画布">
+      <div class="bar">
+        <div class="segment">
+          <button id="design" aria-pressed="true">布局检查</button>
+          <button id="output">Takumi PNG</button>
+        </div>
+        <div class="zoom">
+          <button id="minus" class="icon" aria-label="缩小">−</button>
+          <button id="scale" title="切换原始大小与适应宽度">100%</button>
+          <button id="plus" class="icon" aria-label="放大">+</button>
+          <button id="fit" class="icon" title="适应宽度" aria-label="适应宽度"><svg><use href="#expand"/></svg></button>
+        </div>
+      </div>
+      <div id="viewport">
+        <div id="page">
+          <iframe title="HTML 布局预览" id="frame" sandbox="allow-same-origin" scrolling="no"
+            srcdoc="<!doctype html><meta charset=utf-8><meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'&quot;><style></style><style></style><body></body>"></iframe>
+          <img id="png" alt="Takumi 实际渲染的 PNG" hidden>
+          <div id="overlay" hidden>
+            <div id="bounds"></div>
+            <span id="tag"></span>
+          </div>
+        </div>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <div class="foot"><span id="hint">点选元素，定位对应样式</span><span id="size"></span></div>
+    </section>
+
+    <aside aria-label="元素检查">
+      <div class="bar">
+        <h2><svg><use href="#cursor"/></svg>元素检查</h2>
+        <button id="parent" class="plain" title="选中父元素 (Esc)"><svg><use href="#up"/></svg>父级</button>
+      </div>
+      <div class="inspector">
+        <div id="crumbs"></div>
+        <div id="measurements" class="mono"></div>
+        <fieldset id="controls">
+          <h3>盒模型 <small>px</small></h3>
+          <div id="margin" class="layer">
+            <span>Margin</span>
+            <div id="padding" class="layer">
+              <span>Padding</span>
+              <b id="content" class="mono"></b>
+            </div>
+          </div>
+          <div class="legend">
+            <label><input type="checkbox" id="show-bounds" checked>边界框</label>
+            <label><input type="checkbox" id="show-margin" checked>外边距</label>
+            <label><input type="checkbox" id="show-padding" checked>内边距</label>
+          </div>
+          <h3>样式调整</h3>
+          <div class="properties">
+            <label>字号<input id="font-size" type="number" min="1" step="1" aria-label="字号"></label>
+            <label>间隙<input id="gap" type="number" min="0" step="1" placeholder="—" aria-label="间隙"></label>
+            <label>文字色<input id="color" type="color" aria-label="文字色"></label>
+          </div>
+          <div class="rule-heading">
+            <h3>匹配的规则</h3><button id="undo" disabled class="plain">撤销调整</button>
+          </div>
+          <div id="rules"></div>
+          <p id="scope"></p>
+        </fieldset>
+        <div id="actual" hidden>
+          <h3>实际出图</h3>
+          <p>图片由 Takumi 生成，和导出的 PNG 一致。移入画布可查看引擎测得的边界框。</p>
+          <p>切回「布局检查」可选中 HTML 元素并调整内外边距。浏览器与 Takumi 的文字换行、间距可能有差异。</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>
