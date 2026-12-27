@@ -18,13 +18,14 @@ uv run --frozen python -m unittest -v test.press_tests test.night_tests test.gar
 
 ## 编辑器回归测试
 
-默认离线套件中的 `test.studio_tests` 覆盖四套主题、九组样例、实际 PNG、草稿隔离、保存冲突和本地服务的请求检查。
+默认离线套件中的 `test.studio_tests` 用四套主题、九组样例检查 PNG 和元素映射，另测长榜缩放、旋转、行内文字、草稿隔离、保存冲突和本地服务的请求检查。
 
-修改编辑器前端时，可另外运行下面的浏览器测试。首次准备 Playwright 和 Chromium 需要联网，启动编辑器本身不需要这两项。测试只在临时目录操作主题副本，覆盖选中元素、调整间距、保存、外部热更新、冲突保护、模板报错恢复和 JSON、PNG 导出。
+修改编辑器前端时，可以在 Chromium 和 WebKit 分别运行下面的测试。首次安装 Playwright 和浏览器需要联网，使用编辑器本身无需安装它们。测试在临时目录操作主题副本，按 PNG 坐标点选元素，核对缩放后的标注、苔庭长名样例中的 UID 和导出的 PNG 字节，也检查草稿、保存冲突、热更新、错误恢复和 JSON 导入导出。
 
 ```sh
-uv run --frozen --with playwright python -m playwright install chromium
+uv run --frozen --with playwright python -m playwright install chromium webkit
 uv run --frozen --with playwright python -m test.studio_browser
+uv run --frozen --with playwright python -m test.studio_browser --browser webkit
 ```
 
 ## 变更前先写出预期

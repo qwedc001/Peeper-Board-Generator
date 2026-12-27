@@ -19,7 +19,13 @@ export async function post(path, payload) {
         body: JSON.stringify(payload),
     });
     if (!response.ok) throw new Error((await response.json()).error);
-    return path === "/png" ? response.blob() : response.json();
+    if (path !== "/preview") return response.json();
+    // 布局和 PNG 始终成对到达。按 UTF-8 字节长度分割，保留原始 PNG 供导出。
+    const length = Number(response.headers.get("X-Layout-Bytes"));
+    const body = await response.blob();
+    if (!(length > 0 && length < body.size)) throw new Error("请重启主题编辑器并刷新页面");
+    const layout = JSON.parse(await body.slice(0, length).text());
+    return { ...layout, png: body.slice(length, body.size, "image/png") };
 }
 
 export class Files {

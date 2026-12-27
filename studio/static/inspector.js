@@ -1,5 +1,6 @@
 import { $, pressed, matches, changeProperty } from "./editor.js";
-import { label, measure, round, size } from "./canvas.js";
+import { label, round, size } from "./canvas.js";
+import { measure, parentOf } from "./layout.js";
 
 const sides = ["top", "right", "bottom", "left"];
 
@@ -58,23 +59,35 @@ export class Inspector {
     }
 
     show(el, used, view, choose, jump) {
+        if (!el) {
+            this.target = this.el = null;
+            $("crumbs").replaceChildren();
+            $("measurements").textContent = "当前画面没有可选元素";
+            $("parent").disabled = $("controls").hidden = true;
+            return;
+        }
+        $("controls").hidden = false;
         const box = measure(el);
         const style = box.style;
         this.el = el;
         const chain = [];
-        for (let node = el; node && node.localName !== "body"; node = node.parentElement) {
+        for (let node = el; node; node = parentOf(node)) {
             const ancestor = node;
             chain.unshift(button(label(node), () => choose(ancestor)));
-            if (node.parentElement?.localName !== "body") chain.unshift("›");
+            if (parentOf(node)) chain.unshift("›");
         }
         $("crumbs").replaceChildren(...chain);
-        $("parent").disabled = el.parentElement === el.ownerDocument.body;
+        $("parent").disabled = !parentOf(el);
         $("measurements").textContent = `X ${round(box.x)}   Y ${round(box.y)}   ·   ${size(box)}`;
         const update = (id, value) => {
             const input = $(id);
             if (input !== document.activeElement) input.value = value;
             input.disabled = !!el.style.getPropertyValue(id);
-            input.title = input.disabled ? "该值由 HTML 行内样式指定，请在模板中调整" : id;
+            input.title = input.disabled
+                ? "该值由 HTML 行内样式指定，请在模板中调整"
+                : style.getPropertyValue(id) === "auto"
+                  ? `${id} 为 auto，显示估算值，修改后会写成 px`
+                  : id;
         };
         const inner = sides.map((side, index) => {
             update("padding-" + side, round(box.padding[index]));

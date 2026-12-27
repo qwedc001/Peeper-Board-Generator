@@ -8,19 +8,18 @@ const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", night: "
 let tab = "css",
     file,
     revision,
-    fonts,
     loadSample;
-let png = false,
-    timer,
+let timer,
     generation = 0,
-    lastPage;
+    rendering = false,
+    queued = false;
 const theme = () => $("theme").value;
 const data = () => JSON.parse($("json").value);
 const isCard = () => {
     try {
         return data().mode === "card";
     } catch {
-        return lastPage?.used[0].endsWith("user_card.html");
+        return canvas.used?.[0].endsWith("user_card.html");
     }
 };
 const entry = (ext) => `${theme()}/${isCard() ? "user_card" : "board"}.${ext}`;
@@ -103,47 +102,44 @@ const inspector = new Inspector(
 );
 
 const canvas = new Canvas((el, jump) => {
-    if (lastPage) inspector.show(el, lastPage.used, entry("css"), (node) => canvas.choose(node), jump);
+    inspector.show(el, canvas.used, entry("css"), (node) => canvas.choose(node), jump);
 });
 
-function request() {
-    return { theme: theme(), data: data(), drafts: files.drafts };
-}
-
-// 改动一发生就使旧请求失效，不让迟到的 PNG 或字体加载覆盖更新的输入。
+// 同时只提交一张图。输入比渲染快时合并等待中的草稿，迟到的响应直接丢弃。
 function schedule(delay = 190) {
-    const version = ++generation;
-    const valid = () => generation === version;
+    generation++;
     clearTimeout(timer);
-    status("排版中", "busy");
-    timer = setTimeout(async () => {
-        try {
-            const payload = request();
-            const page = await post("/preview", payload);
-            if (!valid()) return;
-            lastPage = page;
-            if (png) {
-                const blob = await post("/png", payload);
-                if (valid()) await canvas.image(page, blob, valid);
-            } else {
-                await canvas.layout(page, fonts, valid);
-            }
-            if (!valid()) return;
-            $("error").hidden = true;
-            status("实时预览");
-        } catch (error) {
-            if (valid()) fail(error);
-        }
-    }, delay);
+    queued = false;
+    $("export").disabled = true;
+    status("渲染中", "busy");
+    timer = setTimeout(render, delay);
 }
 
-function mode(output) {
-    png = output;
-    pressed($("design"), !png);
-    pressed($("output"), png);
-    $("actual").hidden = !png;
-    for (const id of ["controls", "parent", "crumbs"]) $(id).hidden = png;
-    schedule(0);
+async function render() {
+    if (rendering) {
+        queued = true;
+        return;
+    }
+    rendering = true;
+    const version = generation;
+    const valid = () => version === generation;
+    try {
+        const page = await post("/preview", { theme: theme(), data: data(), drafts: files.drafts });
+        if (!valid()) return;
+        await canvas.display(page, valid);
+        if (!valid()) return;
+        $("export").disabled = false;
+        $("error").hidden = true;
+        status("实时预览");
+    } catch (error) {
+        if (valid()) fail(error);
+    } finally {
+        rendering = false;
+        if (queued) {
+            queued = false;
+            render();
+        }
+    }
 }
 
 function changeScene() {
@@ -189,22 +185,11 @@ $("sample").onchange = () => {
     loadSample();
     changeScene();
 };
-$("design").onclick = () => mode(false);
-$("output").onclick = () => mode(true);
+$("design").onclick = () => canvas.mode(false);
+$("output").onclick = () => canvas.mode(true);
 $("save").onclick = save;
 $("reset").onclick = $("reload").onclick = reset;
-$("export").onclick = async () => {
-    $("export").disabled = true;
-    try {
-        const payload = request();
-        const image = await post("/png", payload);
-        download(image, `${payload.theme}-${payload.data.mode || "now"}.png`);
-    } catch (error) {
-        fail(error);
-    } finally {
-        $("export").disabled = false;
-    }
-};
+$("export").onclick = () => download(canvas.blob, `${theme()}-${data().mode || "now"}.png`);
 
 window.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -229,7 +214,6 @@ async function poll() {
             for (const [name, content] of Object.entries(files.drafts)) {
                 if (content === files.disk[name]) files.edit(name, content);
             }
-            fonts = result.fonts;
             const available = Object.keys(files.disk)
                 .filter((path) => /^[^/]+\/(board|user_card)\.html$/.test(path))
                 .map((path) => path.split("/")[0])
@@ -241,7 +225,6 @@ async function poll() {
             else if (available.includes("night")) $("theme").value = "night";
             if (first) {
                 loadSample = sampleEditor(result.samples, result.verdicts, () => schedule(), fail);
-                mode(false);
             }
             openTab(tab, file);
             revision = result.revision;

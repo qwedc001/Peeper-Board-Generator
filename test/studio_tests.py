@@ -12,6 +12,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from jinja2 import TemplateSyntaxError, UndefinedError
+from lxml import html
 
 from peeper.config import Config
 from peeper.rendering import renderer
@@ -36,7 +37,17 @@ class TestStudio(TestCase):
                     self.assertIn(f"{theme}/{entry}.css", result["used"])
                     self.assertIn("shared/base.css", result["used"])
                     self.assertGreater(result["height"], 0)
-                    self.assertIn([32, 32, result["width"] - 64, result["height"] - 64], result["boxes"])
+                    self.assertEqual(
+                        struct.unpack_from(">II", result["png"], 16), (result["width"], result["height"])
+                    )
+                    doc = html.fromstring(result["html"])
+                    keys = doc.xpath("//body//*[@data-studio]/@data-studio")
+                    self.assertCountEqual(keys, result["boxes"])
+                    article = doc.find(".//article")
+                    self.assertEqual(
+                        result["boxes"][article.get("data-studio")][4:],
+                        (32, 32, result["width"] - 64, result["height"] - 64),
+                    )
 
     def test_png_matches_production_renderer_for_same_inputs(self):
         config = Config(self.enterContext(TemporaryDirectory()), {"board_name": "Offline"})
@@ -53,8 +64,52 @@ class TestStudio(TestCase):
                 entry = "user_card" if "card" in values else "board"
                 with patch.object(renderer, "_context", return_value=values):
                     expected = renderer.render(f"{theme}/{entry}.html", config, model)
-                result = preview(self.files, theme, data, {}, png=True)
-                self.assertEqual(result, expected.data)
+                result = preview(self.files, theme, data, {})
+                self.assertEqual(result["png"], expected.data)
+
+    def test_scaled_boards_report_positions_in_output_pixels(self):
+        with patch("peeper.rendering.engine._MAX_PIXELS", 490_000):
+            result = preview(self.files, "night", self.samples["今日榜"], {})
+        ratio = result["ratio"]
+        self.assertLess(ratio, 1)
+        self.assertEqual(result["width"], round(1336 * ratio))
+        self.assertEqual(struct.unpack_from(">II", result["png"], 16), (result["width"], result["height"]))
+        header = html.fromstring(result["html"]).find(".//header")
+        bounds = result["boxes"][header.get("data-studio")][4:]
+        for actual, css in zip(bounds, (128, 124, 1080, 266), strict=True):
+            self.assertAlmostEqual(actual, css * ratio, delta=0.1)
+
+    def test_inline_text_gets_its_own_run_without_extending_to_the_whole_heading(self):
+        result = preview(self.files, "press", self.samples["今日榜"], {})
+        label = html.fromstring(result["html"]).xpath("//h2/span")[0]
+        boxes = result["boxes"]
+        heading = boxes[label.getparent().get("data-studio")]
+        span = boxes[label.get("data-studio")]
+        self.assertEqual(label.text_content(), "今日最速通过")
+        self.assertEqual(heading[4], span[4])
+        self.assertLess(span[6], heading[6])
+        self.assertGreater(span[7], 0)
+
+    def test_hidden_siblings_and_pseudo_elements_do_not_shift_rotated_boxes(self):
+        key = "night/board.css"
+        css = (
+            self.files[key]
+            + """
+            header::before { content: "x"; }
+            header .skyline { display: none; }
+            .features { transform: rotate(30deg); }
+        """
+        )
+        result = preview(self.files, "night", self.samples["今日榜"], {key: css})
+        doc = html.fromstring(result["html"])
+        hidden = doc.xpath('//*[@class="skyline"]')[0]
+        self.assertNotIn(hidden.get("data-studio"), result["boxes"])
+        section = doc.xpath('//*[@class="features"]')[0]
+        box = result["boxes"][section.get("data-studio")]
+        self.assertAlmostEqual(box[1], 0.5)
+        self.assertAlmostEqual(box[2], -0.5)
+        self.assertEqual(box[6:], (1080, 146))
+        self.assertNotIn("matrix(1,0,", result["html"])
 
     def test_edits_are_transient_and_failed_edits_are_recoverable(self):
         data = self.samples["用户名片"]
@@ -63,8 +118,8 @@ class TestStudio(TestCase):
         edited = {key: self.files[key] + "\n.card { padding-top: 174px; }"}
         draft = preview(self.files, "misc", data, edited)
         self.assertEqual(draft["height"], base["height"] + 30)
-        png = preview(self.files, "misc", data, edited, png=True)
-        self.assertEqual(struct.unpack_from(">II", png, 16), (draft["width"], draft["height"]))
+        self.assertNotEqual(draft["png"], base["png"])
+        self.assertEqual(struct.unpack_from(">II", draft["png"], 16), (draft["width"], draft["height"]))
         with self.assertRaises(TemplateSyntaxError):
             preview(self.files, "misc", data, {"shared/base.html": "{% if %}"})
         with self.assertRaises(UndefinedError):

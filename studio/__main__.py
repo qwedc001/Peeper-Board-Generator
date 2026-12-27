@@ -9,7 +9,6 @@ from pathlib import Path
 from jinja2 import TemplateSyntaxError
 
 from peeper.models.base.verdict import ALIAS_MAP
-from peeper.rendering.engine import _FONT_DIR, _FONTS
 
 from .preview import preview
 from .samples import presets
@@ -18,16 +17,6 @@ from .workspace import ConflictError, Workspace
 STATIC = Path(__file__).with_name("static")
 TYPES = {".css": "text/css", ".html": "text/html", ".js": "text/javascript"}
 ASSETS = {f"/{p.name}": p for p in STATIC.iterdir() if p.is_file() and p.suffix in TYPES}
-FONTS = {
-    f"/fonts/{family}-{weight}": _FONT_DIR / path
-    for family, faces in _FONTS.items()
-    for weight, path in faces.items()
-}
-FONT_CSS = "\n".join(
-    f"@font-face {{ font-family: {family}; font-weight: {weight}; src: url('/fonts/{family}-{weight}'); }}"
-    for family, faces in _FONTS.items()
-    for weight in faces
-)
 MAX_BODY = 2 * 1024 * 1024
 
 
@@ -37,13 +26,15 @@ class Handler(BaseHTTPRequestHandler):
         if int(code) >= 400:
             super().log_request(code, size)
 
-    def _send(self, data, mime="application/json", status=200):
+    def _send(self, data, mime="application/json", status=200, *, png=None):
         if mime == "application/json":
             data = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "private, max-age=3600" if mime.startswith("font/") else "no-store")
+        self.send_header("Content-Length", str(len(data) + len(png or b"")))
+        if png is not None:
+            self.send_header("X-Layout-Bytes", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
@@ -55,6 +46,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(data)
+            if png is not None:
+                self.wfile.write(png)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -65,9 +58,6 @@ class Handler(BaseHTTPRequestHandler):
         if path in ASSETS:
             file = ASSETS[path]
             return self._send(file.read_bytes(), TYPES[file.suffix] + "; charset=utf-8")
-        if path in FONTS and FONTS[path].is_file():
-            file = FONTS[path]
-            return self._send(file.read_bytes(), "font/" + file.suffix[1:])
         self._send({"error": "未找到文件"}, status=404)
 
     def do_POST(self):
@@ -114,14 +104,15 @@ class Handler(BaseHTTPRequestHandler):
                     "revision": revision,
                     "files": files,
                     "samples": presets(),
-                    "fonts": FONT_CSS,
                     "verdicts": list(ALIAS_MAP),
                 }
             )
-        if self.path in {"/preview", "/png"}:
-            png = self.path == "/png"
-            result = preview(files, body["theme"], body["data"], body["drafts"], png=png)
-            return self._send(result, "image/png" if png else "application/json")
+        if self.path == "/preview":
+            # 同一次请求返回 UTF-8 布局信息和原始 PNG，不给长榜做 base64 转码。
+            result = preview(files, body["theme"], body["data"], body["drafts"])
+            png = result.pop("png")
+            layout = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode()
+            return self._send(layout, "application/octet-stream", png=png)
         self._send({"error": "未知操作"}, status=404)
 
 

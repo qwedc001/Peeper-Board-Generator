@@ -1,4 +1,4 @@
-/* 编辑器界面。主题自己的样式只在预览框内生效。 */
+/* 编辑器界面。主题自己的样式只在隐藏的样式文档中生效。 */
 :root {
     color-scheme: light;
     --ink: #202737;
@@ -522,19 +522,18 @@ aside {
     margin: 0 auto;
     cursor: crosshair;
 }
-#frame,
 #png {
     display: block;
     position: absolute;
     inset: 0;
     border: none;
     pointer-events: none;
-    transform-origin: top left;
-}
-#png {
     width: 100%;
+    height: 100%;
+    user-select: none;
 }
 #overlay,
+#bands,
 #bounds,
 #overlay i,
 #tag {
@@ -544,7 +543,11 @@ aside {
 #overlay {
     inset: 0;
 }
+#bands {
+    transform-origin: top left;
+}
 #bounds {
+    inset: 0;
     outline: 1.5px solid #466bff;
     background: #597bff12;
 }
@@ -577,9 +580,6 @@ aside {
 }
 #size {
     white-space: nowrap;
-}
-#hint.notice {
-    color: #925419;
 }
 
 /* 元素检查器 */
@@ -752,8 +752,7 @@ input[type="checkbox"] {
     font-size: 11px;
     line-height: 1.4;
 }
-#scope,
-#actual p {
+#scope {
     margin-top: 12px;
 }
 

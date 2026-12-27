@@ -29,7 +29,7 @@
     </div>
     <div class="tools">
       <span id="status" role="status">正在连接</span>
-      <button id="export"><svg><use href="#download"/></svg>导出 PNG</button>
+      <button id="export" disabled><svg><use href="#download"/></svg>导出 PNG</button>
       <button id="save" class="primary" disabled title="仅保存当前源文件 (Ctrl / ⌘ + S)"><svg><use href="#save-icon"/></svg>保存文件</button>
     </div>
   </header>
@@ -81,8 +81,8 @@
     <section class="canvas" aria-label="画布">
       <div class="bar">
         <div class="segment">
-          <button id="design" aria-pressed="true">布局检查</button>
-          <button id="output">Takumi PNG</button>
+          <button id="design" aria-pressed="true">检查元素</button>
+          <button id="output" aria-pressed="false">查看原图</button>
         </div>
         <div class="zoom">
           <button id="minus" class="icon" aria-label="缩小">−</button>
@@ -93,17 +93,15 @@
       </div>
       <div id="viewport">
         <div id="page">
-          <iframe title="HTML 布局预览" id="frame" sandbox="allow-same-origin" scrolling="no"
-            srcdoc="<!doctype html><meta charset=utf-8><meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'&quot;><style></style><style></style><body></body>"></iframe>
           <img id="png" alt="Takumi 实际渲染的 PNG" hidden>
           <div id="overlay" hidden>
-            <div id="bounds"></div>
+            <div id="bands"><div id="bounds"></div></div>
             <span id="tag"></span>
           </div>
         </div>
       </div>
       <div id="error" role="alert" hidden></div>
-      <div class="foot"><span id="hint">点选元素，定位对应样式</span><span id="size"></span></div>
+      <div class="foot"><span id="hint">Takumi PNG · 点选定位样式 · Esc 选父级</span><span id="size"></span></div>
     </section>
 
     <aside aria-label="元素检查">
@@ -140,13 +138,11 @@
           <div id="rules"></div>
           <p id="scope"></p>
         </fieldset>
-        <div id="actual" hidden>
-          <h3>实际出图</h3>
-          <p>图片由 Takumi 生成，和导出的 PNG 一致。移入画布可查看引擎测得的边界框。</p>
-          <p>切回「布局检查」可选中 HTML 元素并调整内外边距。浏览器与 Takumi 的文字换行、间距可能有差异。</p>
-        </div>
       </div>
     </aside>
   </main>
+  <!-- 只解析选择器和 CSS 属性，不显示模板、不加载字体或图片。 -->
+  <iframe hidden inert title="样式解析" id="styles" sandbox="allow-same-origin"
+    srcdoc="<!doctype html><meta charset=utf-8><meta http-equiv='Content-Security-Policy' content=&quot;default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'&quot;><style></style><body style='display:none!important'></body>"></iframe>
 </body>
 </html>
