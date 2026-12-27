@@ -30,9 +30,12 @@ flowchart TD
     API -->|render_user_card| C
     M & C -.按需统计.-> Stats[statistics]
     M & C --> V
-    V --> HTML[Jinja2 · HTML/CSS]
-    HTML --> Browser[Playwright · Chromium]
-    Browser --> Image[RenderedImage · PNG]
+    V --> Assets[准备图片与模板参数]
+    Assets --> Queue[有界渲染队列]
+    Queue --> HTML[Jinja2 · HTML/CSS]
+    HTML <-->|测量文字| Engine[Takumi · 单渲染线程]
+    HTML -->|完整页面| Engine
+    Engine --> Image[RenderedImage · PNG]
 ```
 
 API 负责组合调用，CLI 负责参数、日志、退出码和文件输出。Handler 决定如何获取数据、是否刷新、如何选择历史排名。通用缓存函数只处理文件。调用方已有数据时可直接渲染，无需创建 Handler。名片中的头像和站点图标仍可能联网。
@@ -56,10 +59,15 @@ peeper/
 │   ├── base/               用户、提交、排名、日快照、原始资料和评测状态
 │   └── view/               榜单与名片展示属性、并列折叠和分栏
 ├── statistics/             纯函数，按 UID 和题目聚合、排名、统计
-├── rendering/              素材预处理、模板渲染、浏览器生命周期和 PNG 输出
+├── rendering/
+│   ├── renderer.py         组织模板上下文，返回 RenderedImage
+│   ├── assets.py           下载、校验和缩放图片
+│   ├── worker.py           排队、超时与渲染线程生命周期
+│   ├── typography.py       字宽、字号、省略与截断重名处理
+│   └── engine.py           注册字体、测量页面、校验画布并输出 PNG
 ├── fonts/                  固定版本的 Na1coSans 子模块
 ├── views/
-│   ├── shared/             共享 HTML、字体、页脚和浏览器排版
+│   ├── shared/             基础 HTML、公共样式、标志、用户名与页脚
 │   └── misc/               board.html、user_card.html 和 CSS
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
 test/                       离线测试和 Hydro 集成测试
@@ -68,13 +76,13 @@ test/                       离线测试和 Hydro 集成测试
 ## 迁移原则
 
 - 新平台实现 `BasicHandler`，在注册表中绑定平台名称。平台特有的登录、增量排名和回退规则留在对应平台包中。
-- 新主题在 `views/<主题>/` 下提供 `board.html` 和 / 或 `user_card.html`，启动时自动发现。已注册主题缺失的视图回退至 Misc，未知主题报错。
+- [新主题](themes.md)在 `views/<主题>/` 下提供 `board.html`、`user_card.html` 中的一个或两个入口，启动时自动发现。已注册主题缺失的视图回退至 Misc，未知主题报错。
 - 每次出图用基础数据构造一个展示模型。简单字段通过 `property` 读取，重复使用的统计用 `cached_property` 在本次出图内复用。模型不做网络或文件操作。模板通过 `board` 或 `card` 读取展示数据，负责样式与版式。
 - 保留 `--full` 刷新昨日数据和 `--full YYYY-MM-DD` 仅读取历史数据的区别。
 
 ## 从 Python 调用
 
-先按[快速开始](../README.md#快速开始)准备字体、Python 依赖和浏览器。以下示例使用本地配置的第一个平台，实际获取今日数据时可能登录 Hydro 并刷新统计。
+先按[快速开始](../README.md#快速开始)准备字体和 Python 依赖。以下示例使用本地配置的第一个平台，实际获取今日数据时可能登录 Hydro 并刷新统计。
 
 ```python
 from datetime import date
@@ -129,7 +137,13 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 | 需要立即返回的异步应用 | `asyncio.create_task(aio.generate_now(config))` | Task 的 `add_done_callback` 在事件循环线程执行 |
 | 无事件循环的应用 | `submit(generate_now, config)` | concurrent.futures.Future 的 `add_done_callback`，线程归属不固定 |
 
-`peeper.aio` 为七个同步入口提供同名协程。普通调用仍直接使用 `peeper`。两种后台入口共用 4 个工作线程。数据获取、头像下载和模板填充可并发。浏览器由专用线程惰性启动并复用，逐个请求在独立的离线上下文内截图。退出进程时自动释放，也可以在空闲时调用 `peeper.rendering.browser.close_browser()`。等待文件锁也占用线程，线程池满时新任务会排队。提交后不要修改任务使用的配置或数据。
+`peeper.aio` 为七个同步入口提供同名协程，与 `submit` 共用 4 个 API 工作线程。获取数据和下载头像可以并发。等待文件锁或渲染结果时也会占用 API 线程。提交后请勿修改任务使用的配置或数据。
+
+同步、异步与后台入口共享进程内的渲染队列。首个请求在专用线程上创建一个 Takumi 实例，复用四个字重及最多 16 MiB 的可淘汰资源缓存。模板填充、字宽测量、页面排版和编码在该线程内依次执行。每张图单独保存文字测量结果和重名状态。画布超过 6400 万像素时会在分配位图前拒绝出图。
+
+- 最多同时渲染 1 张图，另有 4 个任务可以排队。进入渲染入口后，等候队列空位、排队与等待出图共用 15 秒预算。超时返回 `ErrorCode.TIMEOUT`，尚未开始的任务会被移除，已开始的原生调用在原线程完成。
+- 上述预算不包含 API 线程池排队、取数、图片下载和文件锁等待。上游请限制同时提交的任务量。每个进程会创建自己的渲染器，低内存部署优先复用单个常驻进程。
+- 进程退出时自动清理。原先手动关闭浏览器的调用方改用 `peeper.rendering.close_renderer()`。它会等待已入队任务完成，最多等待 15 秒。关闭后下个请求会重新加载字体。
 
 ```python
 import asyncio
@@ -167,7 +181,7 @@ job.add_done_callback(on_done)
 | invalid_argument | 参数或组合无效 |
 | unknown_handler、unknown_theme、unknown_view | 找不到注册项 |
 | unsupported | 平台缺少对应能力 |
-| auth、timeout、network | 认证、请求超时或网络异常 |
+| auth、timeout、network | 认证、网络请求或渲染等待超时、网络异常 |
 | lock_timeout、lock_io | 等待锁超时或获取文件锁失败 |
 | cache_miss、cache_io | 缺少日缓存或日缓存读写解析失败 |
 | source | 平台处理时发生其他异常 |
@@ -198,7 +212,7 @@ async def read_cached(config, day):
 |---|---|---|
 | 榜单文件锁 | 各自 `board_dir` 内按配置 `id`，跨进程 | 同一榜单会连续更新昨日和今日文件，因此两日共用一把锁，避免旧计算覆盖新结果 |
 | 实例文件锁 | Handler 名称和 `instance_id`，跨进程 | 复查刷新记录、接续远端任务、必要时刷新、抓取昨日快照并原子发布 |
-| 截图队列 | 进程内，公开 API 共用 | 只串行执行浏览器操作，名片图片下载在入队前完成 |
+| 渲染队列 | 进程内，公开 API 共用 | 串行测量、排版和编码，名片图片下载在入队前完成 |
 
 每次实时生成先取榜单锁，需要准备昨日快照时再取实例锁，按相反顺序释放。直接刷新只取实例锁。持有实例锁时不再请求榜单锁。锁在异常路径上同样释放，进程退出后由操作系统回收。锁文件是否存在不能表示占用状态。
 

@@ -22,21 +22,22 @@ header p {
 }
 .flow {
     margin-right: var(--gutter);
-    column-count: var(--columns);
+    display: grid;
+    grid-template-columns: repeat(var(--columns), var(--column));
+    align-items: start;
     column-gap: var(--gutter);
 }
-section { break-inside: avoid; padding-bottom: var(--gap); }
-.wide { column-span: all; }
+section { padding-bottom: var(--gap); }
+.wide { grid-column: 1 / -1; }
 h3, dt { margin-bottom: 16px; }
 h2 { display: flex; gap: 28px; }
-[data-ellipsis] { max-height: 2lh; }
 h2 small { margin-top: 25px; font-size: 48px; white-space: nowrap; }
 .hint { color: var(--muted); font-size: 28px; margin-top: 16px; }
 
 /* 分值跟随条尾。名字比条形长时，分值让出名字的实际宽度。 */
 .rank-grid {
     --score-gap: 36px;
-    --max-length: min(840px, var(--column) - var(--widest, 0px) - var(--score-gap));
+    --max-length: min(840px, var(--column) - var(--widest) - var(--score-gap));
     display: grid;
     grid-template-columns: repeat(var(--tracks), var(--column));
     gap: var(--gutter);
@@ -68,7 +69,7 @@ li {
     margin-top: 8px;
 }
 .track > span, li strong { margin-top: 40px; }
-li strong { flex: none; }
+li strong { flex: none; max-width: 50%; }
 .track > i, .track > svg {
     position: absolute;
     top: 38px;
@@ -90,9 +91,8 @@ li strong { flex: none; }
 .summary dl div:nth-child(3) { grid-column: 5; }
 .summary dt { font-size: 36px; font-weight: 700; }
 .summary dd { display: flex; font-size: 72px; font-weight: 900; }
-/* 旧版按整数像素排布相邻的文本段，小数点和用户名前的误差不能传递给下一段。 */
 .track b, .summary dd > *, .ranking h2 span, .tip strong, .brand b {
-    width: calc-size(max-content, round(nearest, size, 1px));
+    width: max-content;
     white-space: nowrap;
 }
 .summary dd span { color: #00000040; }

@@ -10,6 +10,8 @@
     </dd>
   </div>
 {% endmacro %}
+
+{% macro summary(board) %}
 {% set stats = board.summary %}
 <section class="summary">
   <dl>
@@ -33,7 +35,7 @@
       <h3>提交时间分布</h3>
       <svg class="chart" width="902" height="272" aria-label="每小时提交量及通过量">
         <path d="M2 32 V10 H24 M2 248 V270 H24 M900 32 V10 H878 M900 248 V270 H878"/>
-        {# 2 × 11px 的圆端。补偿 Chromium 和旧版圆角覆盖一行像素的采样差。 #}
+        {# 2 × 11px 的圆端。保留评审版圆端的像素覆盖范围。 #}
         {% set cap = 22.05 %}
         {% for slot in board.hourly %}
           <g transform="translate({{ 26 + 36 * slot.hour }} 252) scale(1 -1)">
@@ -46,3 +48,4 @@
     </figure>
   {% endif %}
 </section>
+{% endmacro %}

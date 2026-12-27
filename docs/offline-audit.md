@@ -4,11 +4,12 @@
 
 ## 运行方式
 
-在仓库根目录运行 `uv run --frozen python -m test.audit`。先按[快速开始](../README.md#快速开始)准备字体、锁定依赖和 Chromium。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
+在仓库根目录运行 `uv run --frozen python -m test.audit`。先按[快速开始](../README.md#快速开始)准备字体子模块和锁定的 Python 依赖。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
 
 ```sh
 uv run --frozen python -m unittest -v test.boundary_tests test.refresh_tests
 uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image_tests
+uv run --frozen python -m unittest -v test.worker_tests test.typography_tests test.misc_layout_tests
 ```
 
 在 `test/` 下新增 `*_tests.py` 即可进入默认套件。`test/posix_tests.py` 中的文件权限和打开期间替换文件测试只在 POSIX 平台加载。所有已加载的测试仍要求零跳过。真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
@@ -23,6 +24,8 @@ uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image
 | 传输与状态格式 | 不明确的结果不能被当作成功，也不能触发盲目重提 | 布尔状态、非法任务 ID、损坏 JSON、网络异常、部分成功。检查持久状态和下一次调用 |
 | 缓存 | 一次读取的内容和时间必须属于同一版文件 | 在解析后替换路径，检查已打开文件的 mtime。注入 fsync 和 replace 失败，验证旧文件内容、权限及临时文件清理 |
 | 统计与绘图 | 最早 AC 由时间决定，筛选榜单不能改变全量统计 | 对不同时间的记录做全排列，核对输入未变、重复 AC 去重、无匹配类型和空数据。校验展示模型后再回读 PNG |
+| Misc 版式 | 单栏到三栏、名片、长题名和截断后重名 | 对照评审版 PNG 文字边界和名片组件坐标，核对 UID、分值与页脚的实际排版 |
+| 渲染队列 | 同一进程共享实例，超时和异常后仍能运行 | 控制队列满载、运行中超时和关闭顺序，检查任务隔离、资源释放与画布上限 |
 | 用例隔离 | 单独运行和整套运行应得到相同结果 | 每例独立目录，构造登录响应与榜单数据。不读取开发者配置，不依赖上一例产生的文件 |
 
 并发测试用事件、屏障、进程退出和受控文件替换建立确定的交错顺序。模拟耗时只用于增加调度变化。断言针对外部行为和磁盘结果，不以运行时长判断互斥是否正确。涉及协议变化时，至少覆盖正常路径、中断点和下一次接管，再把测试放回改动前的代码检查能否发现错误。
@@ -38,7 +41,7 @@ uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image
 
 ## 真实 Hydro 验收
 
-默认离线测试在 HTTP 传输层返回预构造的登录、排名、提交和用户数据。模拟刷新使用固定种子的 2–15 毫秒延迟，仍执行实际解析、加锁、缓存写入、HTML 模板渲染和 Chromium 截图，并回读 PNG。
+默认离线测试在 HTTP 传输层返回预构造的登录、排名、提交和用户数据。模拟刷新使用固定种子的 2–15 毫秒延迟，仍执行实际解析、加锁、缓存写入、HTML 模板填充和 Takumi 出图，并回读 PNG。
 
 只在专用测试站点显式执行以下命令。**它会向远端提交 problemStat 和 rp 刷新任务。**
 

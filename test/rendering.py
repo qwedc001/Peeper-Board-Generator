@@ -1,23 +1,43 @@
-"""Offline fixtures for browser layout and image tests."""
+"""Offline fixtures and the exact HTML handed to the production engine."""
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 from unittest.mock import patch
 
-from playwright.sync_api import Page
+from takumi_py import MeasuredNode
 
 from peeper.models import DailyJson, RankingData, UserData
 
 
+@dataclass
+class RenderSnapshot:
+    html: str
+    layout: MeasuredNode
+
+    def nodes(self):
+        def visit(node):
+            yield node
+            for child in node.children:
+                yield from visit(child)
+
+        return visit(self.layout)
+
+    def runs(self):
+        return (run for node in self.nodes() for run in node.runs)
+
+
 @contextmanager
-def inspect_page(expression):
+def inspect_render():
+    from peeper.rendering.engine import Engine
+
     results = []
-    screenshot = Page.screenshot
+    render = Engine.render
 
-    def capture(page, **kwargs):
-        results.append(page.evaluate(expression))
-        return screenshot(page, **kwargs)
+    def capture(engine, html, width, **kwargs):
+        results.append(RenderSnapshot(html, engine.measure(html, width)))
+        return render(engine, html, width, **kwargs)
 
-    with patch.object(Page, "screenshot", capture):
+    with patch.object(Engine, "render", capture):
         yield results
 
 

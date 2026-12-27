@@ -1,7 +1,6 @@
 .card {
     --start: #fcfcfc;
     --end: color-mix(in srgb, var(--color) 70%, white);
-    /* 保留原渐变的亮度，补偿浏览器叠加浅色时的取整。 */
     --veil: #fdfdfd98;
     --accent: color-mix(in srgb, var(--color) 32%, black);
     width: 1408px;
@@ -43,15 +42,15 @@ header > p + p { margin-top: 10px; }
 }
 .rating h2 { font-size: 30px; color: var(--secondary); font-weight: 500; }
 .rating div { margin-top: 10px; display: flex; align-items: start; gap: 72px; }
-.rating strong { flex: 1; min-width: 0; font-size: 168px; margin: 0 8px 0 -8px; color: var(--accent); }
+.rating strong { flex: 1; min-width: 0; font-size: var(--rating-size); margin: 0 8px 0 -8px; color: var(--accent); }
 .rating b {
-    font-size: 40px;
+    font-size: var(--rank-size);
     color: color-mix(in srgb, var(--color) 50%, black);
     background: color-mix(in srgb, var(--color) 18.82%, transparent);
     margin: 28px -28px 22px 28px;
     padding: 14px 28px;
     border-radius: 999px;
-    width: calc-size(max-content, round(nearest, size, 1px));
+    width: max-content;
     max-width: 664px;
 }
 dl { display: grid; grid-template-columns: repeat(var(--metrics), minmax(0, 1fr)); gap: 32px; grid-auto-rows: 1fr; }
@@ -65,7 +64,7 @@ dl div {
     border-radius: 36px;
     padding: 36px 40px;
 }
-dd { order: -1; font-size: 56px; font-weight: 900; }
+dd { order: -1; font-size: var(--value-size); font-weight: 900; }
 dt { font-size: 26px; font-weight: 700; color: var(--secondary); }
 
 .detail { display: grid; padding-left: 28px; }

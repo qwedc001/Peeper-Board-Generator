@@ -19,7 +19,7 @@ from peeper.models import (
     UserData,
 )
 from peeper.rendering import renderer
-from test.rendering import inspect_page, long_board
+from test.rendering import inspect_render, long_board
 
 
 def sample_board():
@@ -116,28 +116,24 @@ class MiscLayoutTests(TestCase):
                 UserCardSection("用户描述", ["一", "二"]),
             ],
         )
-        with (
-            patch.object(renderer, "download_image", renderer.local_logo),
-            inspect_page("""() =>
-            Array.from(document.querySelectorAll('.identity img, .rating, .rating b, dl, .detail, footer'), e => {
-                const {x, y, width, height} = e.getBoundingClientRect();
-                return [x, y, width, height];
-            })""") as boxes,
-        ):
+        with patch.object(renderer, "download_image", renderer.local_logo), inspect_render() as pages:
             image = render_user_card(card, self.config)
         self.assertEqual((image.width, image.height), (1472, 2396))
-        self.assertEqual(
-            boxes[0],
-            [
-                [128, 185, 190, 190],
-                [128, 618, 1216, 372],
-                [1148, 756, 160, 81],
-                [128, 1098, 1216, 185],
-                [128, 1391, 1216, 257],
-                [128, 1756, 1216, 195],
-                [128, 2059, 1216, 305],
-            ],
-        )
+        boxes = {
+            tuple(round(v) for v in (*node.transform[-2:], node.width, node.height))
+            for node in pages[0].nodes()
+        }
+        # 头像、分数、排名、指标、两个详情区和页脚的外框。
+        for box in [
+            (128, 185, 190, 190),
+            (128, 618, 1216, 372),
+            (1148, 756, 160, 81),
+            (128, 1098, 1216, 185),
+            (128, 1391, 1216, 257),
+            (128, 1756, 1216, 195),
+            (128, 2059, 1216, 305),
+        ]:
+            self.assertIn(box, boxes)
         self.assert_ink(image, [(354, 269, 932, 355), (191, 760, 591, 900), (1180, 778, 1276, 811)])
 
     def test_large_values_and_long_titles(self):
@@ -146,18 +142,48 @@ class MiscLayoutTests(TestCase):
             row.accepted = str(8888888888 - i)
             row.user.name = "集训队员" * 10 + str(i) + "算法小组" * 10
             board.submissions.append(SubmissionData(row.user, 100, "Accepted", "1", "数据结构专题" * 10, i))
-        with inspect_page("""() => {
-            const scores = [...document.querySelectorAll('li strong')];
-            const title = document.querySelector('.highlight h2[data-ellipsis]');
-            return {
-                contained: scores.every(e => e.getBoundingClientRect().right <= e.parentNode.getBoundingClientRect().right + 1),
-                scoreX: Math.round(scores.find(e => e.textContent === '8888888888').getBoundingClientRect().x),
-                height: title.scrollHeight,
-                shortened: title.textContent.includes('…')
-            };
-        }""") as layout:
+        with inspect_render() as pages:
             render_daily(board, self.config, target=date.today(), mode="full")
-        self.assertEqual(
-            layout[0],
-            {"contained": True, "scoreX": 914, "height": 190, "shortened": True},
-        )
+        nodes = [node for node in pages[0].nodes() if node.runs]
+        values = {row.accepted for row in board.rankings}
+        scores = {node.runs[0].text: node for node in nodes if node.runs[0].text in values}
+        self.assertEqual(scores.keys(), values)
+        for score in scores.values():
+            self.assertLessEqual(score.transform[-2] + score.width, 128 + 1024 + 1)
+        self.assertEqual(round(scores["8888888888"].transform[-2]), 914)
+        title = next(node for node in nodes if node.runs[0].text.startswith("数据结构专题"))
+        self.assertEqual(title.height, 190)
+        self.assertEqual(len(title.runs), 2)
+        self.assertIn("…", title.runs[-1].text)
+
+    def test_oversized_scores_wrap_without_displacing_names(self):
+        board = long_board(2)
+        for row in board.rankings:
+            row.accepted = "8" * 40
+            row.user.name = "同名选手"
+        with inspect_render() as pages:
+            render_daily(board, self.config, target=date.today(), mode="rank")
+        labels = ["".join(run.text for run in node.runs) for node in pages[0].nodes() if node.runs]
+        self.assertEqual(labels.count("8" * 40), 2)
+        self.assertEqual(labels.count("同名选手"), 2)
+        self.assertIn("(UID 0)", labels)
+        self.assertIn("(UID 1)", labels)
+        for node in pages[0].nodes():
+            if node.runs and node.runs[0].text.startswith("888"):
+                self.assertGreater(len(node.runs), 1)
+                self.assertLessEqual(node.transform[-2] + node.width, 128 + 1024 + 1)
+
+    def test_two_column_sections_and_wide_ranking(self):
+        board = long_board(20)
+        for i, row in enumerate(board.rankings):
+            board.submissions.extend(
+                SubmissionData(row.user, 100, "Accepted", str(k), "练习题", i) for k in range(20 - i)
+            )
+        for mode, height, wide in [("full", 4449, "完整榜单"), ("now", 3535, "过题数榜单")]:
+            with self.subTest(mode=mode), inspect_render() as pages:
+                image = render_daily(board, self.config, target=date.today(), mode=mode)
+                self.assertEqual((image.width, image.height), (2368, height))
+                labels = {n.runs[0].text: n for n in pages[0].nodes() if n.runs}
+                self.assertEqual(labels[wide].width, 2080)
+                self.assertEqual(labels["提交时间分布"].transform[-2], 128)
+                self.assertEqual(labels["训练榜单"].transform[-2], 1184)

@@ -10,9 +10,10 @@
   {% endif %}
 {% endmacro %}
 
-{% macro username(user) -%}
+{% macro username(text, user, width=1024, size=72, weight=900) -%}
+  {% set handle, suffix = text.username(user, width, size, weight) %}
   <span class="username" data-uid="{{ user.uid }}">
-    <span class="handle">{{ user.visible }}</span>
-    <span class="suffix"{% if not user.ambiguous %} hidden{% endif %}>{{ user.uid_suffix | trim }}</span>
+    {% if handle %}<span class="handle">{{ handle }}</span>{% endif %}
+    {% if suffix %}<span class="suffix">{{ suffix }}</span>{% endif %}
   </span>
 {%- endmacro %}

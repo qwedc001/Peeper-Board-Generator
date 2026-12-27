@@ -1,7 +1,0 @@
-{% for weight, face in [(400, "Regular"), (500, "Medium"), (700, "Bold"), (900, "Black")] %}
-@font-face {
-    font-family: Na1coSans;
-    src: url("../../fonts/na1co-sans/ttf/Na1coSans-{{ face }}.ttf");
-    font-weight: {{ weight }};
-}
-{% endfor %}

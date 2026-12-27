@@ -14,6 +14,7 @@ from datetime import date, datetime
 from threading import Event
 from unittest.mock import patch
 
+from lxml import html
 from PIL import Image
 
 from peeper import aio, generate_now, generate_user_card, get_daily, render_daily
@@ -34,7 +35,7 @@ from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
 from peeper.registry import get_view
 from peeper.rendering.renderer import render
 from test.offline_hydro import ROOT, OfflineHydro
-from test.rendering import inspect_page, long_board
+from test.rendering import inspect_render, long_board
 
 
 class CommandPaths(OfflineHydro):
@@ -177,14 +178,15 @@ class PlatformPaths(OfflineHydro):
                 daily.submissions.append(SubmissionData(row.user, 100, "Accepted", str(problem), "题", i))
 
         def check_suffix(expected):
-            with inspect_page("""() => Array.from(document.querySelectorAll('.username[data-uid="1"]'),
-                element => [element.querySelector(".handle").textContent,
-                            element.querySelector(".suffix:not([hidden])")?.innerText])""") as labels:
+            with inspect_render() as pages:
                 render_daily(daily, self.config, target=date.today())
-            self.assertEqual(len(labels[0]), 2)
-            for handle, suffix in labels[0]:
-                self.assertIn("…", handle)
-                self.assertEqual(suffix, expected)
+            doc = html.fromstring(pages[0].html)
+            labels = doc.xpath('//span[@class="username" and @data-uid="1"]')
+            self.assertEqual(len(labels), 2)
+            for label in labels:
+                self.assertIn("…", label.findtext('span[@class="handle"]'))
+                self.assertEqual(label.xpath('./span[@class="suffix" and not(@hidden)]/text()'), [expected])
+            self.assertEqual(sum(run.text == expected for run in pages[0].runs()), 2)
 
         label = f"{name} (UID 1)"
         with (

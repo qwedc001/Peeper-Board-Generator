@@ -1,4 +1,6 @@
 {% extends "shared/base.html" %}
+{% set canvas_inset = 32 %}
+{% set canvas_width = 1472 %}
 {% from "shared/components/common.html" import logo as mark %}
 {% block styles %}
   {% include "misc/style.css" %}
@@ -19,22 +21,33 @@
   </header>
 
   {% if card.rating %}
-    <section class="rating">
+    {# 分数和排名共用 1088px。排名徽章左右各留 28px，间距为 72px。 #}
+    {% set rank_size = text.fit_size(card.rank, 608, 40, 28) if card.rank else 40 %}
+    {% set reserve = 72 + 56 + [608, text.width(card.rank, rank_size)] | min if card.rank else 0 %}
+    {% set rating_size = text.fit_size(card.rating, 1088 - reserve, 168, 108) %}
+    <section class="rating" style="--rating-size:{{ rating_size }}px; --rank-size:{{ rank_size }}px">
       <h2>Ranking Points</h2>
       <div>
-        <strong data-fit="108">{{ card.rating }}</strong>
-        {% if card.rank %}<b data-fit="28">{{ card.rank }}</b>{% endif %}
+        <strong>{{ card.rating }}</strong>
+        {% if card.rank %}<b>{{ card.rank }}</b>{% endif %}
       </div>
     </section>
   {% endif %}
 
-  {% set rank_only = card.rank and not card.rating %}
-  {% set count = metrics | length + (1 if rank_only else 0) %}
+  {% if card.rank and not card.rating %}
+    {% set metrics = [dict(label="排名", value=card.rank)] + metrics | list %}
+  {% endif %}
+  {% set count = metrics | length %}
   {% if count %}
-    <dl style="--metrics:{{ count if count <= 4 else 3 if count % 3 == 0 else 4 }}">
-      {% if rank_only %}<div><dt>排名</dt><dd data-fit="40" data-group="metrics">{{ card.rank }}</dd></div>{% endif %}
+    {% set columns = count if count <= 4 else 3 if count % 3 == 0 else 4 %}
+    {% set available = (1216 - (columns - 1) * 32) / columns - 80 %}
+    {% set group = namespace(size=56) %}
+    {% for metric in metrics %}
+      {% set group.size = text.fit_size(metric.value, available, group.size, 40) %}
+    {% endfor %}
+    <dl style="--metrics:{{ columns }}; --value-size:{{ group.size }}px">
       {% for metric in metrics %}
-        <div><dt>{{ metric.label }}</dt><dd data-fit="40" data-group="metrics">{{ metric.value }}</dd></div>
+        <div><dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd></div>
       {% endfor %}
     </dl>
   {% endif %}

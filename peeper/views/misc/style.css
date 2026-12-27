@@ -6,7 +6,6 @@ article {
     --muted: #00000088;
     --secondary: #00000074;
     font-weight: 500;
-    text-rendering: geometricPrecision;
     border-radius: 96px;
     padding-inline: 96px;
     background:
@@ -34,7 +33,7 @@ footer { padding-bottom: 163px; color: var(--ink); }
 }
 .credits p { min-height: 34px; }
 .credits .source { line-height: 34px; position: relative; top: -4px; }
-.credits > span { width: calc-size(max-content, round(nearest, size, 1px)); white-space: nowrap; flex: none; height: 16px; font-size: 16px; color: #00000048; font-weight: 900; }
+.credits > span { width: max-content; white-space: nowrap; flex: none; height: 16px; font-size: 16px; color: #00000048; font-weight: 900; }
 .brand {
     display: flex;
     gap: 12px;

@@ -1,4 +1,4 @@
-"""取数与排版互不依赖，这些用例不启动浏览器。"""
+"""取数与排版互不依赖，这些用例不启动渲染器。"""
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal

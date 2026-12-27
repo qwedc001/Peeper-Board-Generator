@@ -1,0 +1,76 @@
+# 编写主题
+
+在 `peeper/views/` 下创建一个以主题名命名的目录。重启进程后，`registry.py` 会根据入口文件自动发现主题。
+
+| 入口 | 调用方式 | 主要数据 |
+| --- | --- | --- |
+| `board.html` | `--now`、`--full`、`--rank` | `board`、`logo`、`tip`、`cutoff` |
+| `user_card.html` | `--query_uid`、`--query_name` | `card`、`metrics`、`avatar`、`logo`、`accent` |
+
+只提供一个入口时，其他视图回退到 Misc。未知主题会报错。`shared`、以点或下划线开头的目录不会被注册。每个入口还能访问 `source`、`now`、`version` 和 `copyright`。
+
+## 最小榜单
+
+把下面的内容保存为 `peeper/views/demo/board.html`。共用基础模板的四边各有 32px 透明留白，画布宽度包含左右留白。高度由内容决定。
+
+```html
+{% extends "shared/base.html" %}
+{% set canvas_inset = 32 %}
+{% set canvas_width = 1024 %}
+{% block styles %}
+  article { width: 960px; padding: 56px; background: #fff; color: #122544; }
+  h1 { font-size: 56px; font-weight: 900; }
+  p { margin-top: 24px; }
+{% endblock %}
+{% block content %}
+  <article>
+    <h1>{{ board.title }}</h1>
+    <p>{{ source }} · {{ board.target.strftime("%Y-%m-%d") }}</p>
+    {% if board.mode == "rank" %}
+      <p>累计榜单显示 {{ board.cumulative_ranking.rows | length }} 行</p>
+    {% else %}
+      <p>共有 {{ board.summary.total }} 次提交</p>
+    {% endif %}
+  </article>
+{% endblock %}
+```
+
+在仓库根目录运行下面的示例即可用空快照生成图片，整个过程无需登录 Hydro。
+
+```python
+from datetime import date
+
+from peeper import render_daily
+from peeper.config import Config
+from peeper.models import DailyJson
+
+config = Config(".", {"board_name": "Demo OJ"})
+image = render_daily(DailyJson([], []), config, target=date.today(), theme="demo")
+image.write_file("demo.png")
+```
+
+## 分工与版式
+
+- 原始字段和缓存结构放在 [models/base](../peeper/models/base/)。展示模型用 `property` 或 `cached_property` 组合数据。通用算法放在 [statistics](../peeper/statistics/)。主题只处理展示。
+- [BoardViewDataModel](../peeper/models/view/board.py) 提供标题、统计、排名和分栏。`rank` 模式下 `daily_ranking` 为空，非 AC 榜没有 `cumulative_ranking`。从 `table.chunks` 读取各栏，先判断 `row.count is defined` 识别折叠行。
+- 使用 `{% include "demo/style.css" %}` 在 `styles` 块引入样式。Takumi 支持的 HTML 和 CSS 有限，建议用 Flex、Grid 和内联 SVG。使用 `var(--diagonal)` 时，引擎按测量后的内容长宽计算对角线渐变角度。模板由进程内引擎直接排版，不执行 JavaScript。
+- 字体族为 `Na1coSans`，已注册 400、500、700、900 四个字重。图片由后端预处理成 PNG 数据 URI，空值表示没有图片。保留自动转义，不把用户输入直接拼成 CSS、标记或外部资源地址。
+
+## 文字适配
+
+每次出图都可用 `text` 测量当前字体。宽度与字号单位都是 CSS 像素。用 CSS 完成普通换行，只对有长度限制的字段做额外测量。
+
+| 用法 | 作用 |
+| --- | --- |
+| `text.width(value, 36, 700)` | 测量单行文字宽度 |
+| `text.fit_size(value, 200, 56, 40)` | 在 40 到 56 之间取能放下的字号，达到下限后由 CSS 换行 |
+| `text.ellipsize(title, 1024, 72, lines=2)` | 保留标题首尾，在末行中间省略 |
+
+导入组件时直接传入需要的参数，避免宏保留整份请求上下文。用户名组件依次接收本次测量环境、用户、可用宽度、字号和字重。共享模板会处理不同用户截断后同名的情况，给整张图上对应的用户名添加 UID。
+
+```html
+{% from "shared/components/common.html" import username %}
+{{ username(text, row.user, 640, 36, 700) }}
+```
+
+完整示例见 [Misc 榜单](../peeper/views/misc/board.html)、[排名组件](../peeper/views/misc/ranking.html) 和 [名片](../peeper/views/misc/user_card.html)。修改后请用实际 PNG 检查长文本、空数据、同名用户和分栏，并运行[离线测试](offline-audit.md)。

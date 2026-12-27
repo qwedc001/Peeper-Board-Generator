@@ -1,4 +1,4 @@
-"""Avatar downloads are bounded, decoded locally, and independent of Chromium."""
+"""Avatar downloads are bounded, decoded locally, and independent of rendering."""
 
 from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor

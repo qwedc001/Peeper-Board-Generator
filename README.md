@@ -2,20 +2,19 @@
 
 把 Hydro 的提交记录和排名生成 PNG 榜单或用户名片。可以直接使用命令行，也可以在机器人里调用同步或异步 Python API。
 
-[样图](#样图) · [Python API 与架构](docs/architecture.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
+[样图](#样图) · [Python API 与架构](docs/architecture.md) · [主题开发](docs/themes.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
 
 ## 快速开始
 
-需要 Python 3.11+、uv 和 Git。Misc 使用本地字体、HTML/CSS 和无头 Chromium 出图。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、uv 和 Git。Misc 用 Jinja2 填充 HTML/CSS 模板，直接在 Python 进程内通过 Takumi 生成 PNG。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
 
 ```bash
 git submodule update --init --recursive
 uv sync --frozen
-uv run --frozen playwright install --only-shell chromium
 cp -n config_example.json config.json
 ```
 
-Linux 上缺少浏览器运行库时，可用 `uv run --frozen playwright install --with-deps --only-shell chromium` 安装。字体子模块和浏览器只需在首次使用或版本更新时准备。
+无需安装浏览器。首次运行或更新字体版本后，请确保已拉取 `peeper/fonts/na1co-sans` 子模块。
 
 已有 `config.json` 时跳过复制。填写 Hydro 站点或域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
 
@@ -45,6 +44,8 @@ uv run python main.py --now --id demo --output today.png
 默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`。
 
 ### 机器人与多配置
+
+常驻机器人建议调用 [`peeper.aio`](docs/architecture.md#选择调用方式)。同一进程内的请求共用一个渲染线程和一套字体。低内存服务器还应限制上游请求数，多个 CLI 进程各自占用独立的渲染内存。
 
 ```bash
 uv run python main.py --config configs/group.json --id demo --now --request-dir jobs/message-123

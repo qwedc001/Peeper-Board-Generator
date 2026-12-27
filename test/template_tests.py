@@ -1,4 +1,4 @@
-"""Test the HTML contract independently of the browser and the network."""
+"""Test the HTML contract without network access or PNG encoding."""
 
 from datetime import date, datetime
 from pathlib import Path
@@ -6,12 +6,15 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+from jinja2 import ChoiceLoader, DictLoader
 from lxml import html
 
+from peeper import render_daily
 from peeper.config import Config
 from peeper.models import DailyJson, SubmissionData, UserCardInfo, UserData
 from peeper.models.view import BoardViewDataModel
 from peeper.registry import THEMES, discover_themes, get_view
+from peeper.rendering import renderer
 from peeper.rendering.renderer import render_html
 from test.rendering import long_board
 
@@ -45,6 +48,21 @@ class TestTemplates(TestCase):
             self.assertEqual(get_view("card", "user"), "card/user_card.html")
             self.assertEqual(get_view("card", "daily"), get_view("misc", "daily"))
             self.assertEqual(get_view("board", "user"), get_view("misc", "user"))
+
+    def test_independent_theme_controls_its_own_canvas(self):
+        # A theme can choose a width without touching the renderer or supplying Python code.
+        name = "example/board.html"
+        source = """
+            {% extends "shared/base.html" %}
+            {% set canvas_width = 464 %}
+            {% block styles %}article { width: 400px; height: 80px; background: #fff; }{% endblock %}
+            {% block content %}<article>{{ board.title }}</article>{% endblock %}
+        """
+        env = renderer._templates
+        loader = ChoiceLoader([DictLoader({name: source}), env.loader])
+        with patch.object(env, "loader", loader), patch.dict(THEMES, example={"daily": name}):
+            image = render_daily(DailyJson([], []), self.config, target=date.today(), theme="example")
+        self.assertEqual((image.width, image.height), (464, 144))
 
     def test_empty_denominator_and_zero_verdict_count_are_distinct(self):
         data = DailyJson([], [])
