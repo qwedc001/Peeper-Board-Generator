@@ -1,3 +1,4 @@
+/* 纸张、配色与画布 */
 article {
     --ink: #183D32;
     --paper: #FAF6E9;
@@ -11,23 +12,39 @@ article {
     --footer-bottom: 105px;
     width: 1120px;
     padding-inline: 60px;
+    overflow: hidden;
     font-weight: 500;
     line-height: 1.448;
     color: var(--ink);
     background: linear-gradient(var(--ink) 380px, var(--paper) 380px);
     border-radius: 88px;
-    overflow: hidden;
 }
+
+/* 花束与标题 */
 header {
     position: relative;
     margin-inline: -60px;
     height: 380px;
-    color: var(--sage);
     font-weight: 900;
+    color: var(--sage);
 }
-header > * { position: absolute; left: 60px; }
-.bouquet { left: auto; right: 0; bottom: 0; }
-h1 { color: var(--paper); font-weight: 900; }
+
+header > * {
+    position: absolute;
+    left: 60px;
+}
+
+.bouquet {
+    left: auto;
+    right: 0;
+    bottom: 0;
+}
+
+h1 {
+    font-weight: 900;
+    color: var(--paper);
+}
+
 h2 {
     position: relative;
     height: 119px;
@@ -35,9 +52,18 @@ h2 {
     font-size: 44px;
     font-weight: 900;
 }
-h2 svg { position: absolute; left: -7px; top: 42px; }
 
-dl { display: flex; }
+h2 svg {
+    position: absolute;
+    left: -7px;
+    top: 42px;
+}
+
+/* 统计栏与分隔线 */
+dl {
+    display: flex;
+}
+
 dl div {
     position: relative;
     display: flex;
@@ -46,6 +72,7 @@ dl div {
     min-width: 0;
     text-align: center;
 }
+
 dl div + div::before {
     content: "";
     position: absolute;
@@ -55,7 +82,13 @@ dl div + div::before {
     height: 95px;
     background: var(--rule);
 }
-dt { color: var(--muted); font-size: 28px; line-height: 40px; }
+
+dt {
+    font-size: 28px;
+    line-height: 40px;
+    color: var(--muted);
+}
+
 dd {
     position: relative;
     display: flex;
@@ -66,8 +99,17 @@ dd {
     line-height: 1.4;
     font-weight: 900;
 }
-.board dl div:nth-child(3) dd, .card dl div:first-child dd { color: var(--accent); }
-footer { position: relative; margin-top: 24px; }
+
+.board dl div:nth-child(3) dd, .card dl div:first-child dd {
+    color: var(--accent);
+}
+
+/* 页脚分隔线 */
+footer {
+    position: relative;
+    margin-top: 24px;
+}
+
 footer::before {
     content: "";
     position: absolute;

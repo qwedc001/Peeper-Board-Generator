@@ -4,6 +4,10 @@
 <head>
   <meta charset="utf-8">
   <style>
+    :root {
+      --font-family: {{ text.family }};
+      --font-kerning: {{ text.kerning }};
+    }
     {% include "shared/base.css" %}
     {% block styles %}{% endblock %}
   </style>

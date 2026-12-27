@@ -2,13 +2,25 @@
 {% set canvas_inset = 32 %}
 {% set canvas_width = 1472 %}
 {% set theme_color = accent or pick_accent() %}
+{% set rgb = theme_color[:7] %}
+{% set alpha = theme_color[7:] or "ff" %}
 {% from "shared/components/common.html" import logo as mark %}
 {% block styles %}
   {% include "misc/style.css" %}
   {% include "misc/user_card.css" %}
 {% endblock %}
 {% block content %}
-<article class="card" style="--color:{{ theme_color }}">
+{# 标题和分数沿用主题色的透明度。头像框、底板、徽章和详情竖条有各自的固定透明度。 #}
+<article class="card" style="
+    --color:{{ theme_color }};
+    --rgb: {{ rgb }};
+    --shade: #000000{{ alpha }};
+    --fade: #000000{{ "%02x" | format(255 - alpha | int(base=16)) }};
+    --avatar-border: {{ rgb }}58;
+    --rating-bg: {{ rgb }}24;
+    --rank-bg: {{ rgb }}30;
+    --detail-bar: {{ rgb }}6c;
+">
   <header>
     <div class="identity">
       {% if avatar %}<img src="{{ avatar }}" alt="">{% endif %}

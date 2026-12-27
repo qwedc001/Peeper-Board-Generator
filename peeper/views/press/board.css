@@ -1,3 +1,4 @@
+/* 刊头、日期与署名 */
 .stripes {
     position: absolute;
     top: 82px;
@@ -7,9 +8,24 @@
     border-block: 6px solid var(--ink);
     background: linear-gradient(to bottom, transparent 12px, var(--accent) 12px 18px, transparent 18px);
 }
-.date { top: 36px; }
-.date time { display: block; margin-top: -8px; font-size: 51px; }
-.date span { position: absolute; top: 81px; right: 0; font-size: 33px; }
+
+.date {
+    top: 36px;
+}
+
+.date time {
+    display: block;
+    margin-top: -8px;
+    font-size: 51px;
+}
+
+.date span {
+    position: absolute;
+    top: 81px;
+    right: 0;
+    font-size: 33px;
+}
+
 .byline {
     display: flex;
     justify-content: space-between;
@@ -18,12 +34,21 @@
     font-size: 28px;
     color: var(--muted);
 }
-.byline svg { margin-top: 1px; color: var(--ink); }
 
+.byline svg {
+    margin-top: 1px;
+    color: var(--ink);
+}
+
+/* 提交概览与卷王 */
 .summary {
     padding: 14px 0 7px;
 }
-.summary .details { margin-bottom: 20px; }
+
+.summary .details {
+    margin-bottom: 20px;
+}
+
 .overview {
     display: grid;
     grid-template-columns: var(--feature) 1fr;
@@ -31,15 +56,53 @@
     border-top: 3px solid var(--ink);
     border-bottom: 2px solid var(--rule);
 }
-.feature { height: 298px; color: var(--muted); padding-top: 34px; }
-.feature h2 { font-size: 33px; height: 64px; }
-.feature strong { display: block; font-size: 44px; color: var(--ink); height: 81px; }
-.winner { padding-top: 29px; font-weight: 900; }
-.winner h2 { position: relative; color: var(--paper); height: 78px; }
-.winner h2 span { position: absolute; left: 20px; top: 3px; }
-.winner strong { font-size: 64px; height: 103px; }
 
-figure { position: relative; padding-top: 28px; }
+.feature {
+    height: 298px;
+    padding-top: 34px;
+    color: var(--muted);
+}
+
+.feature h2 {
+    height: 64px;
+    font-size: 33px;
+}
+
+.feature strong {
+    display: block;
+    height: 81px;
+    font-size: 44px;
+    color: var(--ink);
+}
+
+.winner {
+    padding-top: 29px;
+    font-weight: 900;
+}
+
+.winner h2 {
+    position: relative;
+    height: 78px;
+    color: var(--paper);
+}
+
+.winner h2 span {
+    position: absolute;
+    left: 20px;
+    top: 3px;
+}
+
+.winner strong {
+    height: 103px;
+    font-size: 64px;
+}
+
+/* 分时柱状图 */
+figure {
+    position: relative;
+    padding-top: 28px;
+}
+
 figure::before, .column + .column::before {
     content: "";
     position: absolute;
@@ -47,8 +110,17 @@ figure::before, .column + .column::before {
     width: 2px;
     background: var(--rule);
 }
-figure::before { top: 28px; height: 244px; }
-figure h2 { font-size: 36px; height: 72px; }
+
+figure::before {
+    top: 28px;
+    height: 244px;
+}
+
+figure h2 {
+    height: 72px;
+    font-size: 36px;
+}
+
 figcaption {
     display: grid;
     grid-template-columns: 1fr 2fr 2fr 2fr 1fr;
@@ -57,31 +129,83 @@ figcaption {
     font-size: 28px;
     color: var(--muted);
 }
-figcaption span:first-child { text-align: left; }
-figcaption span:last-child { text-align: right; }
-.popular { display: grid; grid-template-columns: 336px 1fr 240px; height: 85px; padding-top: 18px; }
-.popular b:last-child { text-align: right; }
 
+figcaption span:first-child {
+    text-align: left;
+}
+
+figcaption span:last-child {
+    text-align: right;
+}
+
+/* 热门题目 */
+.popular {
+    display: grid;
+    grid-template-columns: 336px 1fr 240px;
+    height: 85px;
+    padding-top: 18px;
+}
+
+.popular b:last-child {
+    text-align: right;
+}
+
+/* 榜单分栏与栏标题 */
 .tables {
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
     gap: 54px;
     margin-bottom: 34px;
 }
-.column { position: relative; display: flex; flex-direction: column; }
+
+.column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
 .column h2 {
-    border-top: 7px solid var(--ink);
-    border-bottom: 3px solid var(--ink);
+    height: 91px;
     font-size: 36px;
     line-height: 78px;
-    height: 91px;
+    border-top: 7px solid var(--ink);
+    border-bottom: 3px solid var(--ink);
 }
-.column:only-child h2 { font-size: 42px; line-height: 76px; }
-.column p { margin-top: auto; height: 52px; padding-top: 6px; font-size: 29px; color: var(--muted); }
-ol { list-style: none; }
-li { min-height: 66px; }
-.empty { padding-top: 9px; color: var(--muted); }
-.omitted { text-align: center; font-size: 28px; padding-top: 13px; color: var(--muted); }
+
+.column:only-child h2 {
+    font-size: 42px;
+    line-height: 76px;
+}
+
+.column p {
+    margin-top: auto;
+    height: 52px;
+    padding-top: 6px;
+    font-size: 29px;
+    color: var(--muted);
+}
+
+/* 排名行与进度底色 */
+ol {
+    list-style: none;
+}
+
+li {
+    min-height: 66px;
+}
+
+.empty {
+    padding-top: 9px;
+    color: var(--muted);
+}
+
+.omitted {
+    padding-top: 13px;
+    text-align: center;
+    font-size: 28px;
+    color: var(--muted);
+}
+
 .score {
     --shade: #191d200e;
     display: flex;
@@ -90,8 +214,32 @@ li { min-height: 66px; }
     font-size: 35px;
     background: linear-gradient(to right, var(--shade) var(--progress), transparent var(--progress));
 }
-li + .score { box-shadow: inset 0 1px var(--rule); }
-.leader { --shade: #bd302619; color: var(--accent); font-weight: 900; }
-.score b { width: 73px; margin: 9px 9px 0 0; line-height: 51px; white-space: nowrap; }
-.score .username { flex: 1; margin: 9px 22px 0 0; }
-.score strong { text-align: right; max-width: 25%; margin-top: 7px; line-height: calc(38px + .45em); }
+
+li + .score {
+    box-shadow: inset 0 1px var(--rule);
+}
+
+.leader {
+    --shade: #bd302619;
+    font-weight: 900;
+    color: var(--accent);
+}
+
+.score b {
+    width: 73px;
+    margin: 9px 9px 0 0;
+    line-height: 51px;
+    white-space: nowrap;
+}
+
+.score .username {
+    flex: 1;
+    margin: 9px 22px 0 0;
+}
+
+.score strong {
+    max-width: 25%;
+    margin-top: 7px;
+    text-align: right;
+    line-height: calc(38px + .45em);
+}

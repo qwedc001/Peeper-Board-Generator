@@ -1,102 +1,206 @@
-{# 混色时保留输入的透明度，装饰元素则使用各自固定的透明度。 #}
-{% set rgb = theme_color[:7] %}
-{% set alpha = theme_color[7:] %}
+/* 名片底色与区块间距 */
 .card {
-    --shade: #000000{{ alpha }};
     --accent: color-mix(in srgb, var(--color) 32%, var(--shade));
-    background:
-        linear-gradient(#fdfdfd98 0 0),
-        {# 旧背景分别插值 RGB 和透明度，再叠到黑色底上。 #}
-        {% if alpha and alpha | lower != "ff" %}
-        linear-gradient(var(--diagonal), transparent, #000000{{ "%02x" | format(255 - alpha | int(base=16)) }}),
-        {% endif %}
-        linear-gradient(var(--diagonal), #fcfcfc, color-mix(in srgb, {{ rgb }} 70%, white));
-    width: 1408px;
     display: flex;
     flex-direction: column;
     gap: var(--gap);
+    width: 1408px;
     padding-top: 144px;
+    /* 半透明主题色单独叠加黑色渐变，保留原版的插值方式。 */
+    background:
+        linear-gradient(#fdfdfd98 0 0),
+        linear-gradient(var(--diagonal), transparent, var(--fade)),
+        linear-gradient(var(--diagonal), #fcfcfc, color-mix(in srgb, var(--rgb) 70%, white));
     color: var(--ink);
 }
-.identity { display: flex; gap: 34px; align-items: center; }
-.identity:has(img) { padding-top: 8px; }
+
+/* 头像、昵称与联系方式 */
+.identity {
+    display: flex;
+    gap: 34px;
+    align-items: center;
+}
+
+.identity:has(img) {
+    padding-top: 8px;
+}
+
 .identity img {
     flex: none;
     width: 190px;
     height: 190px;
     object-fit: fill;
-    border: 7px solid {{ rgb }}58;
+    border: 7px solid var(--avatar-border);
     border-radius: 51px;
 }
-.identity div { min-width: 0; }
-.identity p { display: flex; gap: 16px; font-size: 36px; font-weight: 900; color: var(--accent); }
-.identity .logo { --stroke: 6px; width: 44px; height: 44px; margin-top: 2px; }
-.identity h1 { margin-top: 24px; font-size: 92px; }
+
+.identity div {
+    min-width: 0;
+}
+
+.identity p {
+    display: flex;
+    gap: 16px;
+    font-size: 36px;
+    font-weight: 900;
+    color: var(--accent);
+}
+
+.identity .logo {
+    --stroke: 6px;
+    width: 44px;
+    height: 44px;
+    margin-top: 2px;
+}
+
+.identity h1 {
+    margin-top: 24px;
+    font-size: 92px;
+}
+
 header > p {
-    margin-top: 28px;
     position: relative;
     top: -5px;
+    margin-top: 28px;
     font-size: 28px;
     line-height: 48px;
     font-weight: 700;
     color: var(--secondary);
 }
-header > p + p { margin-top: 10px; }
 
-.rating {
-    border-radius: 48px;
-    padding: 60px 64px 40px;
-    background: {{ rgb }}24;
+header > p + p {
+    margin-top: 10px;
 }
-.rating h2 { font-size: 30px; color: var(--secondary); font-weight: 500; }
-.rating div { margin-top: 10px; display: flex; align-items: start; gap: 72px; }
-.rating strong { flex: 1; min-width: 0; font-size: var(--rating-size); margin: 0 8px 0 -8px; color: var(--accent); }
+
+/* 分数与排名徽章 */
+.rating {
+    padding: 60px 64px 40px;
+    border-radius: 48px;
+    background: var(--rating-bg);
+}
+
+.rating h2 {
+    font-size: 30px;
+    font-weight: 500;
+    color: var(--secondary);
+}
+
+.rating div {
+    display: flex;
+    align-items: start;
+    gap: 72px;
+    margin-top: 10px;
+}
+
+.rating strong {
+    flex: 1;
+    min-width: 0;
+    margin: 0 8px 0 -8px;
+    font-size: var(--rating-size);
+    color: var(--accent);
+}
+
 .rating b {
-    font-size: var(--rank-size);
-    color: color-mix(in srgb, var(--color) 50%, var(--shade));
-    background: {{ rgb }}30;
     margin: 28px -28px 22px 28px;
     padding: 14px 28px;
-    border-radius: 999px;
     width: max-content;
     max-width: 664px;
+    font-size: var(--rank-size);
+    color: color-mix(in srgb, var(--color) 50%, var(--shade));
+    background: var(--rank-bg);
+    border-radius: 999px;
 }
-dl { display: grid; grid-template-columns: repeat(var(--metrics), minmax(0, 1fr)); gap: 32px; grid-auto-rows: 1fr; }
+
+/* 统计卡片 */
+dl {
+    display: grid;
+    grid-template-columns: repeat(var(--metrics), minmax(0, 1fr));
+    gap: 32px;
+    grid-auto-rows: 1fr;
+}
+
 dl div {
     display: flex;
     flex-direction: column;
     justify-content: center;
-    min-height: 168px;
     gap: 6px;
+    min-height: 168px;
+    padding: 36px 40px;
     background: #ffffff88;
     border-radius: 36px;
-    padding: 36px 40px;
 }
-dd { order: -1; font-size: var(--value-size); font-weight: 900; }
-dt { font-size: 26px; font-weight: 700; color: var(--secondary); }
 
-.detail { display: grid; padding-left: 28px; }
-.detail h3 { font-weight: 900; font-size: 34px; position: relative; margin-bottom: 26px; max-width: 1024px; }
+dd {
+    order: -1;
+    font-size: var(--value-size);
+    font-weight: 900;
+}
+
+dt {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--secondary);
+}
+
+/* 最近提交与个人简介 */
+.detail {
+    display: grid;
+    padding-left: 28px;
+}
+
+.detail h3 {
+    position: relative;
+    margin-bottom: 26px;
+    max-width: 1024px;
+    font-weight: 900;
+    font-size: 34px;
+}
+
 .detail h3::before {
     content: "";
     position: absolute;
+    left: -28px;
+    top: 8px;
     width: 6px;
     height: 30px;
     border-radius: 3px;
-    background: {{ rgb }}6c;
-    left: -28px;
-    top: 8px;
+    background: var(--detail-bar);
 }
+
 .detail p {
+    position: relative;
+    top: -6px;
+    margin-bottom: 10px;
     font-size: 30px;
     line-height: 52px;
     color: #000000ac;
-    margin-bottom: 10px;
-    position: relative;
-    top: -6px;
 }
-footer { padding: 32px 0 145px; }
-.credits { font-size: 24px; font-weight: 500; color: #465568; }
-.credits .source { top: -1px; }
-.credits > span { height: 34px; font-size: 20px; color: inherit; font-weight: 700; }
-.brand { font-size: 32px; font-weight: 700; color: #182330; height: 60px; }
+
+/* 名片页脚 */
+footer {
+    padding: 32px 0 145px;
+}
+
+.credits {
+    font-size: 24px;
+    font-weight: 500;
+    color: #465568;
+}
+
+.credits .source {
+    top: -1px;
+}
+
+.credits > span {
+    height: 34px;
+    font-size: 20px;
+    font-weight: 700;
+    color: inherit;
+}
+
+.brand {
+    height: 60px;
+    font-size: 32px;
+    font-weight: 700;
+    color: #182330;
+}

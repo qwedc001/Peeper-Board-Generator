@@ -9,6 +9,20 @@
 
 只提供一个入口时，其他视图回退到 Misc。未知主题会报错。`shared`、以点或下划线开头的目录不会被注册。每个入口还能访问 `source`、`now`、`version` 和 `copyright`。
 
+## 改哪份样式
+
+以夜航为例，想调整排名行里的姓名间距，先在 [night/board.html](../peeper/views/night/board.html) 找到 `username`，再到 [night/board.css](../peeper/views/night/board.css) 的“榜单分栏与排名行”找 `li .username`。这里的左右外边距会占用姓名宽度，改完也要核对模板传给 `username` 的可用宽度。
+
+| 想改什么 | 从哪里开始 |
+| --- | --- |
+| 只改一套主题的榜单、分时图或排名 | 主题目录下的 `board.css`，按画面从上到下找分区注释 |
+| 只改一套主题的名片、头像或评分 | 同目录的 `user_card.css` |
+| 一起改这套主题的底色、版心和标题 | 同目录的 `style.css`，先看 `article` 上的变量 |
+| 改晨报、夜航、苔庭共用的统计明细或页脚 | [shared/compact.css](../peeper/views/shared/compact.css) |
+| 改所有主题的画布留白、标志或重名后缀 | [shared/base.css](../peeper/views/shared/base.css) |
+
+样式按 `shared/base.css` → 可选的 `shared/compact.css` → 主题的 `style.css` → 当前视图的 CSS 加载。各文件用普通 CSS，依赖数据的值由 HTML 模板传入自定义属性。例如 `--columns` 来自本次榜单的列数。调整画布宽度时，同时核对入口模板的 `canvas_width` 和两边的留白。
+
 ## Misc 配色与提示
 
 Misc 沿用 [uiGradients 色库](../peeper/rendering/ui-gradient.json)的原始顺序和名称，包含 352 组双色和 44 组三色。每张榜单只调用一次 `pick_gradient()`，随机抽取一组，再以相同概率选择正序或反序。双色沿对角线做线性渐变，三色用沿对角线旋转的椭圆径向渐变，中间色位于画布中心。标题使用起始色的深色版本。左下角始终显示原编号和名称，例如 `#126 Facebook Messenger`。色库随项目分发，详见[来源和许可](../peeper/rendering/GRADIENTS-LICENSE.txt)。
