@@ -12,12 +12,12 @@ from peeper.handlers.hydro.ranking import fetch_rankings
 from peeper.handlers.hydro.submission import fetch_submissions
 from peeper.handlers.hydro.user import _extract_description, fetch_user
 from peeper.models import DailyJson, SubmissionData, UserData
+from peeper.statistics.ranking import display_names, rank_submissions
 from peeper.statistics.submission import (
-    classify_by_verdict,
+    analyze_hourly,
     get_first_ac,
-    get_hourly_submissions,
     get_most_popular_problem,
-    rank_by_verdict,
+    summarize,
 )
 from peeper.utils import get_date_string, load_json, save_json
 from test.offline_hydro import OfflineHydro
@@ -51,20 +51,22 @@ class TestHydro(OfflineHydro):
         self.assertEqual(get_first_ac(fetch_submissions(self.config, False)).user.name, "Alice")
 
     def test_hourly_ac(self):
-        self.assertEqual(get_hourly_submissions(fetch_submissions(self.config, False))["0"], [2/3, 3])
+        hour = analyze_hourly(fetch_submissions(self.config, False))[0]
+        self.assertEqual((hour.rate, hour.total), (2/3, 3))
 
     def test_popular_problem(self):
         self.assertEqual(get_most_popular_problem(fetch_submissions(self.config, False)), ("A+B", 2))
 
     def test_classify_by_verdict(self):
-        result = classify_by_verdict(fetch_submissions(self.config, False))
-        self.assertEqual(result["verdicts"], {"Accepted": 2, "Wrong Answer": 1})
-        self.assertAlmostEqual(result["ac_rate"], 2/3)
+        result = summarize(fetch_submissions(self.config, False))
+        self.assertEqual(result.verdicts, {"Accepted": 2, "Wrong Answer": 1})
+        self.assertAlmostEqual(result.ac_rate, 2/3)
 
     def test_rank_by_verdict(self):
-        result = rank_by_verdict(fetch_submissions(self.config, False))
-        self.assertEqual(set(result["Accepted"]), {"Alice", "Bob"})
-        self.assertEqual(result["Wrong Answer"]["Alice"][1], 1)
+        rows = fetch_submissions(self.config, False)
+        names = display_names(rows, [])
+        self.assertEqual({r.user.name for r in rank_submissions(rows, "Accepted", names)}, {"Alice", "Bob"})
+        self.assertEqual([(r.user.name, r.value) for r in rank_submissions(rows, "Wrong Answer", names)], [("Alice", 1)])
 
     def test_fetch_user(self):
         user = fetch_user(self.config, "2")

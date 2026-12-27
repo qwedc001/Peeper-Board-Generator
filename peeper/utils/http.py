@@ -42,6 +42,8 @@ def fetch_url(url: str, method: str = 'post', headers: dict | None = None,
         raise PeeperError(ErrorCode.NETWORK, "无法连接到平台") from e
     code = response.status_code
     if code not in accept_codes:
+        if kwargs.get("stream"):
+            response.close()
         kind = ErrorCode.AUTH if code in (401, 403) else ErrorCode.NETWORK
         raise PeeperError(kind, f"平台返回 HTTP {code}")
     if not allow_redirect and response.history:

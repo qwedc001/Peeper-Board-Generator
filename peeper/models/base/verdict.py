@@ -10,3 +10,5 @@ ALIAS_MAP = {
     "FE": "Format Error",
     "HKD": "Hacked",
 }
+
+VERDICT_ALIASES = {name: alias for alias, name in ALIAS_MAP.items()}

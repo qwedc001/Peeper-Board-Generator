@@ -1,0 +1,51 @@
+{% macro metric(label, value) %}
+  <div>
+    <dt>{{ label }}</dt>
+    <dd>
+      {%- if value is integer %}{{ value }}
+      {%- else %}
+        {%- set integer, fraction = ("%.2f" | format(value)).split(".") -%}
+        <b>{{ integer }}</b><span>.{{ fraction }}</span>
+      {%- endif -%}
+    </dd>
+  </div>
+{% endmacro %}
+
+{% macro summary(board) %}
+{% set stats = board.summary %}
+<section class="summary">
+  <dl>
+    {{ metric("提交总数", stats.total) }}
+    {% if stats.total %}
+      {% if board.alias == "AC" %}
+        {{ metric("提交平均分", stats.average_score) }}
+        {{ metric("提交通过率", stats.ac_rate * 100) }}
+      {% else %}
+        {% set count = stats.verdicts.get(board.verdict, 0) %}
+        {{ metric(board.alias ~ " 占比（" ~ count ~ " 次）", 100 * stats.share(board.verdict)) }}
+      {% endif %}
+    {% endif %}
+  </dl>
+  {% if board.alias == "AC" and stats.total %}
+    <p class="hint">收到 {{ stats.users }} 个人的提交，其中包含
+      {% for group in board.breakdown %}<span class="verdict">{{ group }}{{ "," if not loop.last else "" }}</span> {% endfor %}
+    </p>
+    {% set peak = board.peak_hour %}
+    <figure>
+      <h3>提交时间分布</h3>
+      <svg class="chart" width="902" height="272" aria-label="每小时提交量及通过量">
+        <path d="M2 32 V10 H24 M2 248 V270 H24 M900 32 V10 H878 M900 248 V270 H878"/>
+        {# 2 × 11px 的圆端。保留评审版圆端的像素覆盖范围。 #}
+        {% set cap = 22.05 %}
+        {% for slot in board.hourly %}
+          <g transform="translate({{ 26 + 36 * slot.hour }} 252) scale(1 -1)">
+            <rect height="{{ cap + 198 * slot.total / peak.total }}"/>
+            <rect height="{{ cap + 198 * slot.accepted / peak.total }}"/>
+          </g>
+        {% endfor %}
+      </svg>
+      <figcaption class="hint">提交高峰时段为 {{ "%02d:00 - %02d:59" | format(peak.hour, peak.hour) }}. 在 {{ peak.total }} 份提交中，通过率为 {{ "%.2f%%" | format(peak.rate * 100) }}.</figcaption>
+    </figure>
+  {% endif %}
+</section>
+{% endmacro %}

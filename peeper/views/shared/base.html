@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <style>
+    {% include "shared/base.css" %}
+    {% block styles %}{% endblock %}
+  </style>
+</head>
+<body>
+  {# 首遍收集展示名。仅截断后重名时，复用本次配色和素材为整张图补充 UID。 #}
+  {% set body %}{% block content %}{% endblock %}{% endset %}
+  <main class="sheet">{{ self.content() if text.resolve_names() else body }}</main>
+</body>
+</html>

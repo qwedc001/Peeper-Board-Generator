@@ -2,16 +2,25 @@ import asyncio
 import tempfile
 import threading
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest.mock import patch
 
 import requests
+from jinja2 import TemplateNotFound
 
-from peeper import ErrorCode, PeeperError, aio, get_daily, render_daily, submit
+from peeper import (
+    ErrorCode,
+    PeeperError,
+    aio,
+    get_daily,
+    render_daily,
+    render_user_card,
+    submit,
+)
 from peeper.config import Config
 from peeper.handlers import BasicHandler
-from peeper.models import DailyJson
+from peeper.models import DailyJson, UserCardInfo
 from peeper.registry import HANDLERS, THEMES
 from peeper.utils.http import fetch_url
 
@@ -52,6 +61,21 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
             self.assertGreater(image.width, 0)
             self.assertEqual(thread, threading.get_ident())
             self.assertTrue(closed.is_set())
+
+    async def test_mixed_render_callers_receive_their_own_png(self):
+        cfg = config()
+        cards = [UserCardInfo("OJ", f"选手 {i}", accent_color="#238c70") for i in range(4)]
+        with patch("peeper.rendering.renderer.datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 1)
+            expected = [await aio.render_user_card(card, cfg) for card in cards]
+            self.assertEqual(len({image.data for image in expected}), len(cards))
+            actual = await asyncio.gather(
+                aio.render_user_card(cards[0], cfg),
+                asyncio.to_thread(render_user_card, cards[1], cfg),
+                asyncio.wrap_future(submit(render_user_card, cards[2], cfg)),
+                aio.render_user_card(cards[3], cfg),
+            )
+        self.assertEqual(actual, expected)
 
     async def test_callback_error_and_cause(self):
         loop = asyncio.get_running_loop()
@@ -102,10 +126,10 @@ class TestBackground(unittest.TestCase):
         self.assertEqual(future.exception().code, ErrorCode.UNKNOWN_HANDLER)
 
     def test_render_error(self):
-        with patch.dict(THEMES, broken={"daily": None}), self.assertRaises(PeeperError) as caught:
+        with patch.dict(THEMES, broken={"daily": "broken/missing.html"}), self.assertRaises(PeeperError) as caught:
             render_daily(DailyJson([], []), config(), target=date.today(), theme="broken")
         self.assertEqual(caught.exception.code, ErrorCode.RENDER)
-        self.assertIsInstance(caught.exception.__cause__, TypeError)
+        self.assertIsInstance(caught.exception.__cause__, TemplateNotFound)
 
     def test_timeout_does_not_expose_request_details(self):
         with (

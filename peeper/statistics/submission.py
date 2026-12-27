@@ -1,98 +1,74 @@
-import logging
-import time
+"""对提交记录进行只读分析。空样本的比率和均分没有定义。"""
 
-from peeper.models import SubmissionData, UserData
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import NamedTuple
 
-
-def get_first_ac(submission_list: list[SubmissionData]) -> SubmissionData:
-    accepted = (row for row in reversed(submission_list) if row.verdict == 'Accepted')
-    first = min(accepted, key=lambda row: row.at, default=None)
-    if first is not None:
-        return first
-    return SubmissionData(UserData("好像今天没有人AC", "-1", 0), 0, "Wait WHAT",
-                          "114514", "Never gonna give you up", 1919810)
+from peeper.models.base import SubmissionData
 
 
-def get_hourly_submissions(submission_list: list[SubmissionData]) -> dict:
-    result = {}
-    for i in range(24):
-        result[str(i)] = [0, 0]
-    for submission in submission_list:
-        hour = time.localtime(submission.at).tm_hour
-        if submission.verdict == 'Accepted':
-            result[str(hour)][0] += 1
-        result[str(hour)][1] += 1
-    # 0: AC, 1: 总数
-    for i in range(24):
-        if result[str(i)][1] == 0:
-            result[str(i)][0] = 0
-        else:
-            result[str(i)][0] /= result[str(i)][1]
-    # 0: AC 率, 1: 总数
-    return result
+@dataclass(frozen=True)
+class SubmissionSummary:
+    total: int
+    users: int
+    verdicts: dict[str, int]
+    average_score: float | None
+
+    def share(self, verdict: str) -> float | None:
+        return self.verdicts.get(verdict, 0) / self.total if self.total else None
+
+    @property
+    def ac_rate(self) -> float | None:
+        return self.share("Accepted")
 
 
-def get_most_popular_problem(submission_list: list[SubmissionData]) -> tuple[str, int]:
-    problem_dict = {}
-    submission_user_dict = {}
-    for submission in submission_list:
-        if submission.problem_name not in problem_dict:
-            problem_dict[submission.problem_name] = 0
-            submission_user_dict[submission.problem_name] = []
-        if submission.user.name not in submission_user_dict[submission.problem_name]:
-            problem_dict[submission.problem_name] += 1
-            submission_user_dict[submission.problem_name].append(submission.user.name)
-            logging.debug(f"检测到新提交用户{submission.user.name}，题目{submission.problem_name}，已记录。")
-        else:
-            continue
-    max_problem = max(problem_dict, key=problem_dict.get)
-    return max_problem, problem_dict[max_problem]
+def summarize(rows: Sequence[SubmissionData]) -> SubmissionSummary:
+    counts = Counter(row.verdict for row in rows)
+    users = len({row.user.uid for row in rows})
+    average = sum(row.score for row in rows) / len(rows) if rows else None
+    return SubmissionSummary(len(rows), users, dict(counts), average)
 
 
-def classify_by_verdict(submission_list: list[SubmissionData]) -> dict:
-    result = {
-        "avg_score": 0,
-        "ac_rate": 0.0,
-        "verdicts": {}
-    }
-    for submission in submission_list:
-        if submission.verdict not in result['verdicts']:
-            result['verdicts'][submission.verdict] = 0
-        result['verdicts'][submission.verdict] += 1
-        result['avg_score'] += submission.score
-        result['ac_rate'] += 1 if submission.verdict == 'Accepted' else 0
-    result['avg_score'] /= len(submission_list)
-    result['ac_rate'] /= len(submission_list)
-    return result
+def get_first_ac(rows: Sequence[SubmissionData]) -> SubmissionData | None:
+    return min((r for r in reversed(rows) if r.verdict == "Accepted"), key=lambda r: r.at, default=None)
 
 
-def rank_by_verdict(submission_list: list[SubmissionData]) -> dict:
-    result: dict[str, dict[str, tuple[int, int]]] = {}  # 外层str: verdict, 内层str: user_name
-    problem_ac_list: list[tuple[str, str]] = []  # uid, pid
+class Hour(NamedTuple):
+    hour: int
+    total: int
+    accepted: int
 
-    for submission in submission_list:
-        if submission.verdict not in result:
-            result[submission.verdict] = {}
-        if submission.user.name not in result[submission.verdict]:
-            result[submission.verdict][submission.user.name] = (submission.at, 0)
-        earliest_submission, cnt = result[submission.verdict][submission.user.name]
-
-        if submission.verdict != 'Accepted':
-            cnt += 1
-        elif (submission.user.uid, submission.problem_id) not in problem_ac_list:
-            cnt += 1  # 去除同一道题的重复AC (本函数不影响AC率计算，所以直接不算个数即可)
-            problem_ac_list.append((submission.user.uid, submission.problem_id))
-
-        if submission.at < earliest_submission:
-            result[submission.verdict][submission.user.name] = (submission.at, cnt)
-        else:
-            result[submission.verdict][submission.user.name] = (earliest_submission, cnt)
-
-    for verdict in result:
-        # 先按照提交次数降序，同次数再按照提交时间升序
-        result[verdict] = dict(sorted(result[verdict].items(), key=lambda x: (-x[1][1], x[1][0])))
-    return result
+    @property
+    def rate(self) -> float:
+        return self.accepted / self.total if self.total else 0.0
 
 
-def count_users_submitted(submission_list: list[SubmissionData]) -> int:
-    return len(set([submission.user.name for submission in submission_list]))
+def analyze_hourly(rows: Iterable[SubmissionData]) -> tuple[Hour, ...]:
+    totals = [0] * 24
+    passed = [0] * 24
+    for row in rows:
+        hour = datetime.fromtimestamp(row.at).hour
+        totals[hour] += 1
+        passed[hour] += row.verdict == "Accepted"
+    return tuple(Hour(h, totals[h], passed[h]) for h in range(24))
+
+
+class PopularProblem(NamedTuple):
+    title: str
+    users: int
+
+
+def get_most_popular_problem(rows: Iterable[SubmissionData]) -> PopularProblem | None:
+    users = defaultdict(set)
+    latest = {}
+    for row in rows:
+        key = row.problem_key
+        users[key].add(row.user.uid)
+        if key not in latest or row.at > latest[key].at:
+            latest[key] = row
+    if not users:
+        return None
+    popular = max(users, key=lambda key: len(users[key]))
+    return PopularProblem(latest[popular].problem_name, len(users[popular]))

@@ -58,7 +58,7 @@ class TestAPI(unittest.TestCase):
     def test_version_status(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         shutil.copy(ROOT / "main.py", root)
-        shutil.copytree(ROOT / "peeper", root / "peeper", ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(ROOT / "peeper", root / "peeper", ignore=shutil.ignore_patterns("__pycache__", "fonts"))
         marker = root / "last_traceback.log"
         for stale in (False, True):
             with self.subTest(stale=stale):
@@ -97,18 +97,15 @@ class TestAPI(unittest.TestCase):
             self.assertEqual(self.events, [])
 
     def test_theme_override_and_fallback(self):
-        class Custom:
-            def __init__(self, config, model, img_path, separate_columns):
-                self.model = model
-
-            def render(self):
-                return self.model
-
-        with patch.dict(THEMES, custom={"daily": Custom}):
+        with (
+            patch.dict(THEMES, custom={"daily": "custom/board.html"}),
+            patch("peeper.api.render", side_effect=lambda template, config, model: model) as render,
+        ):
             target = date(2025, 1, 1)
             model = generate_full(self.config, target=target, theme="custom")
             self.assertEqual(self.events, [(target, True), "closed"])
-            self.assertEqual(model.stats.total_submits, 2)
+            self.assertEqual(render.call_args.args[0], "custom/board.html")
+            self.assertEqual(model.summary.total, 2)
             self.assertEqual(model.target, target)
             self.assertIs(get_view("custom", "user"), get_view("misc", "user"))
         with self.assertRaises(PeeperError) as caught:

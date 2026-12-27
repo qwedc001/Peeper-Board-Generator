@@ -1,0 +1,54 @@
+{% from "shared/components/common.html" import username %}
+{% macro dashes(length) %}
+  {% set count = (length / 96) | int %}
+  {% set dash = (length - (count - 1) * 18) / count %}
+  <svg class="dashed" viewBox="0 0 {{ length }} 52" preserveAspectRatio="none" aria-hidden="true">
+    {% for i in range(count) %}
+      <rect x="{{ (i * (dash + 18)) | round }}" width="{{ dash | round }}" height="52" rx="26"/>
+    {% endfor %}
+  </svg>
+{% endmacro %}
+
+{% macro ranking(text, table, label, title, note="") %}
+{% set omitted_note = "另有 " ~ table.omitted ~ " 人未显示" if table.omitted else "" %}
+<section class="ranking{% if table.columns > 1 %} wide{% endif %}">
+  <h3>{{ label }}</h3>
+  <h2><span>{{ title }}</span>{% if table.limit %}<small>Top {{ table.limit }}th</small>{% endif %}</h2>
+  {% if note or omitted_note %}<p class="hint">{{ [note, omitted_note] | select | join(" · ") }}</p>{% endif %}
+  {# 所有栏按最宽分值留白。分值超过半栏时换行，仍给姓名和名次留出空间。 #}
+  {% set max_score_width = 512 %}
+  {% set widths = namespace(widest=0) %}
+  {% for row in table.rows if row.count is undefined %}
+    {% set widths.widest = [widths.widest, text.width(row.value, 36)] | max %}
+  {% endfor %}
+  {% set widest = [max_score_width, widths.widest] | min | round %}
+  <div class="rank-grid" style="--tracks:{{ table.columns }}; --widest:{{ widest }}px">
+    {% for column in table.chunks %}
+      <ol>
+        {% for row in column %}
+          {% set omitted = row.count is defined %}
+          {% set length = 360 + 480 * table.fraction(row) %}
+          <li class="{{ 'unrated' if row.unrated else 'omitted' if omitted else 'tied' if row.tied else '' }}"
+              style="--units:{{ length }}">
+            <div class="track">
+              {% if omitted %}
+                {{ dashes(length) }}
+                <b>…</b><span>省略 {{ row.count }} 人</span>
+              {% else %}
+                <i></i>
+                {% set rank = '*' if row.unrated else row.rank %}
+                {# 从栏宽扣除左边距、两处间距、名次和本行分值。 #}
+                {% set score_width = [max_score_width, text.width(row.value, 36)] | min %}
+                {% set available = 1024 - 32 - 28 - 36 - text.width(rank, 64) - score_width %}
+                <b>{{ rank }}</b>
+                {{ username(text, row.user, available, 36, 700) }}
+              {% endif %}
+            </div>
+            {% if not omitted %}<strong>{{ row.value }}</strong>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    {% endfor %}
+  </div>
+</section>
+{% endmacro %}
