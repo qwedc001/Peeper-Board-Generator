@@ -80,4 +80,8 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 开发者为 FJNU 的 [Floating-Ocean](https://github.com/Floating-Ocean) 和 QLU 的 [qwedc001](https://github.com/qwedc001)。感谢 QLU 的 [Euphria](https://github.com/Euphria) 参与贡献。
 
-[许可证 MITNC-1.0](LICENSE)
+## 许可证
+
+Copyright © 2023–2027 Floating-Ocean 和 qwedc001。
+
+Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）。
