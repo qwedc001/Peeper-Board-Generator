@@ -163,7 +163,7 @@ class GenerateTest(OfflineHydro):
             data_source="FJNUACM Online Judge",
             social=["邮箱 mock@example.com", "QQ 123456"],
             timeline=["UID 1 · 注册于 2020-01-01 00:00:00"],
-            metrics=[("通过题目", "100"), ("今日提交", "6"), ("平均分数", "80.00"), ("AC 率", "100.00%")],
+            metrics=[("通过题目", "100"), ("今日提交", "6"), ("平均分数", "80.00"), ("AC 率", "100.00")],
             sections=[
                 UserCardSection("最近提交", ["Mock Problem · Accepted · 100 分 · 01-01 12:00"]),
                 UserCardSection("用户描述", ["Mock description."]),

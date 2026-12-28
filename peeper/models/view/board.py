@@ -180,9 +180,19 @@ class BoardViewDataModel:
         return (
             ("提交总数", str(stats.total)),
             ("提交人数", str(stats.users)),
-            ("通过率", f"{stats.ac_rate:.2%}" if stats.total else "—"),
+            ("通过率", f"{stats.ac_rate * 100:.2f}" if stats.total else "—"),
             ("平均分", f"{stats.average_score:.2f}" if stats.total else "—"),
         )
+
+    @cached_property
+    def verdict_metrics(self) -> tuple[tuple[str, str], ...]:
+        """分类型提交榜单只展示提交总数和该类型的占比，与 Misc 保持一致。"""
+        stats = self.summary
+        items = [("提交总数", str(stats.total))]
+        if stats.total:
+            share = 100 * stats.verdicts.get(self.verdict, 0) / stats.total
+            items.append((f"{self.verdict} 占比", f"{share:.2f}"))
+        return tuple(items)
 
     @cached_property
     def feature(self) -> BoardFeature:

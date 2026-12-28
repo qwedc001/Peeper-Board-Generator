@@ -22,7 +22,7 @@
         {{ metric("提交通过率", stats.ac_rate * 100) }}
       {% else %}
         {% set count = stats.verdicts.get(board.verdict, 0) %}
-        {{ metric(board.alias ~ " 占比（" ~ count ~ " 次）", 100 * stats.share(board.verdict)) }}
+        {{ metric(board.verdict ~ " 占比", 100 * stats.share(board.verdict)) }}
       {% endif %}
     {% endif %}
   </dl>

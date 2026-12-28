@@ -48,33 +48,37 @@
 
   {% if board.mode != "rank" %}
     <section class="summary rule">
-      {{ tally(text, board.metrics, 55, 248) }}
-      {% set winner = board.mode == "full" and board.champion %}
-      {% set feature = board.feature %}
-      {% set width = (span - 54) * 2 // 5 %}
-      <div class="overview" style="--feature:{{ width }}px">
-        <div class="feature{{ ' winner' if winner }}">
-          <h2>
-            {% if winner %}
-              <svg width="196" height="51" aria-hidden="true">
-                <path fill="var(--accent)" d="M0 0H196L175 51H0Z"/>
-              </svg>
-            {% endif %}
-            <span>{{ feature.label }}</span>
-          </h2>
-          <strong>{{ username(text, feature.user, width, 64 if winner else 44, 900, suffix_size=22)
-                     if feature.user else "暂无通过" }}</strong>
-          <p>{{ feature.detail }}</p>
+      {% if board.alias == "AC" %}
+        {{ tally(text, board.metrics, 55, 248) }}
+        {% set winner = board.mode == "full" and board.champion %}
+        {% set feature = board.feature %}
+        {% set width = (span - 54) * 2 // 5 %}
+        <div class="overview" style="--feature:{{ width }}px">
+          <div class="feature{{ ' winner' if winner }}">
+            <h2>
+              {% if winner %}
+                <svg width="196" height="51" aria-hidden="true">
+                  <path fill="var(--accent)" d="M0 0H196L175 51H0Z"/>
+                </svg>
+              {% endif %}
+              <span>{{ feature.label }}</span>
+            </h2>
+            <strong>{{ username(text, feature.user, width, 64 if winner else 44, 900, suffix_size=22)
+                       if feature.user else "暂无通过" }}</strong>
+            <p>{{ feature.detail }}</p>
+          </div>
+          {{ distribution(board, span - width - 54) }}
         </div>
-        {{ distribution(board, span - width - 54) }}
-      </div>
-      {% set popular = board.popular_problem %}
-      <div class="popular">
-        <b>{{ board.day }}最受欢迎的题目</b>
-        <span>{{ text.ellipsize(popular.title, span - 576, 34, 500, middle=false) if popular else "暂无提交" }}</span>
-        {% if popular %}<b>{{ popular.users }} 人提交</b>{% endif %}
-      </div>
-      {% include "shared/components/details.html" %}
+        {% set popular = board.popular_problem %}
+        <div class="popular">
+          <b>{{ board.day }}最受欢迎的题目</b>
+          <span>{{ text.ellipsize(popular.title, span - 576, 34, 500, middle=false) if popular else "暂无提交" }}</span>
+          {% if popular %}<b>{{ popular.users }} 人提交</b>{% endif %}
+        </div>
+        {% include "shared/components/details.html" %}
+      {% else %}
+        {{ tally(text, board.verdict_metrics, 55, 248) }}
+      {% endif %}
     </section>
   {% endif %}
 

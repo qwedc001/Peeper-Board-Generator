@@ -35,7 +35,10 @@
     </div>
     <div class="identity">
       <h2>{{ text.ellipsize(card.handle, 754, 80, middle=false) }}</h2>
-      {% for line in card.timeline if line | trim %}<p>{{ line }}</p>{% endfor %}
+      {% set timeline = card.timeline | map("trim") | select | list %}
+      {% if timeline %}<p>{{ timeline | join(" · ") }}</p>{% endif %}
+      {% set social = card.social | map("trim") | select | list %}
+      {% if social %}<p>{{ social | join(" · ") }}</p>{% endif %}
       {% if card.rating or card.rank %}
         <dl class="badges">
           {% for label, value, width in [("Rating", card.rating, 248), ("排名", card.rank, 268 if card.rating else 284)] if value %}
@@ -53,9 +56,7 @@
     {{ tally(text, row, 54, 1080 / (row | length) - 20) }}
   {% endfor %}
 
-  {% set blocks = card.sections | list %}
-  {% if card.social %}{% set blocks = blocks + [dict(title="联系方式", lines=card.social)] %}{% endif %}
-  {% for part in blocks if part.lines %}
+  {% for part in card.sections if part.lines %}
     <section class="story">
       <h2>
         <svg width="101" height="55" aria-hidden="true">

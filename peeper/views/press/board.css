@@ -243,3 +243,9 @@ li + .score {
     text-align: right;
     line-height: calc(38px + .45em);
 }
+
+.tip {
+    padding-bottom: 20px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid var(--ink);
+}

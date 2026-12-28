@@ -55,22 +55,14 @@ h1 .logo {
     --stroke: 16.8px;
     width: 140px;
     height: 140px;
-    margin-left: -20px;
-}
-
-/* “今日”开头的标题字面上沿比“昨日”和“当前”高一像素。 */
-h1 > span:last-child {
-    margin-top: 7px;
-}
-
-[data-mode="now"] h1 > span:last-child {
-    margin-top: 9px;
+    margin-left: -24px;
 }
 
 header p {
     max-width: var(--column);
     font-size: 36px;
     font-weight: 900;
+    margin-top: 4px;
     white-space: pre-wrap;
     color: var(--accent);
     opacity: .5333;
@@ -103,7 +95,7 @@ h2 {
 }
 
 h2 small {
-    margin-top: 25px;
+    margin-top: 26px;
     font-size: 48px;
     white-space: nowrap;
 }

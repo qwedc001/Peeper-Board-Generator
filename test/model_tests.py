@@ -175,7 +175,7 @@ class TestViewData(TestCase):
         zero = UserCardViewDataModel(
             UserProfileData(user, "Hydro", submissions=(submission(verdict="Wrong Answer", score=0),))
         )
-        self.assertEqual(dict(zero.metrics)["AC 率"], "0.00%")
+        self.assertEqual(dict(zero.metrics)["AC 率"], "0.00")
         self.assertEqual(dict(zero.metrics)["平均分数"], "0.00")
 
     def test_hourly_peak_and_unknown_verdict_denominator(self):

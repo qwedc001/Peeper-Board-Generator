@@ -83,7 +83,7 @@ class NightTests(TestCase):
         self.assertAlmostEqual(float(passed), 16 + 2 * step)
 
     def test_portrait_initial_and_single_metric_alignment(self):
-        card = UserCardInfo("Hydro", "李华", rating="1500", metrics=[("AC 率", "100%")])
+        card = UserCardInfo("Hydro", "李华", rating="1500", metrics=[("AC 率", "100")])
         with inspect_render() as pages:
             result = render_user_card(card, self.config)
         runs = {run.text: (node, run) for node in pages[0].nodes() for run in node.runs}

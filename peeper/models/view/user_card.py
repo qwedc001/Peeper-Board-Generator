@@ -67,7 +67,7 @@ class UserCardViewDataModel:
             UserCardMetric("通过题目", solved, role="accepted"),
             UserCardMetric("今日提交", str(self.summary.total)),
             UserCardMetric("平均分数", f"{average:.2f}" if average is not None else "—"),
-            UserCardMetric("AC 率", f"{rate:.2%}" if rate is not None else "—", role="accepted"),
+            UserCardMetric("AC 率", f"{rate:.2f}" if rate is not None else "—", role="accepted"),
         )
 
     @cached_property

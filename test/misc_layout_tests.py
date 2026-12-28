@@ -147,7 +147,7 @@ class MiscLayoutTests(TestCase):
                 ("通过题目", "170"),
                 ("昨日提交", "12"),
                 ("平均分数", "58.33"),
-                ("AC 率", "41.67%"),
+                ("AC 率", "41.67"),
             ],
             sections=[
                 UserCardSection("最近提交", ["甲", "乙", "丙"]),

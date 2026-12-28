@@ -74,7 +74,7 @@ header > p + p {
 
 /* 分数与排名徽章 */
 .rating {
-    padding: 60px 64px 40px;
+    padding: 60px 64px 24px;
     border-radius: 48px;
     background: var(--rating-bg);
 }
@@ -95,13 +95,13 @@ header > p + p {
 .rating strong {
     flex: 1;
     min-width: 0;
-    margin: 0 8px 0 -8px;
+    margin: 16px 8px 0 0;
     font-size: var(--rating-size);
     color: var(--accent);
 }
 
 .rating b {
-    margin: 28px -28px 22px 28px;
+    margin: 44px -28px 22px 28px;
     padding: 14px 28px;
     width: max-content;
     max-width: 664px;
@@ -125,7 +125,7 @@ dl div {
     justify-content: center;
     gap: 6px;
     min-height: 168px;
-    padding: 36px 40px;
+    padding: 38px 40px 36px;
     background: #ffffff88;
     border-radius: 36px;
 }
@@ -178,29 +178,5 @@ dt {
 
 /* 名片页脚 */
 footer {
-    padding: 32px 0 145px;
-}
-
-.credits {
-    font-size: 24px;
-    font-weight: 500;
-    color: #465568;
-}
-
-.credits .source {
-    top: -1px;
-}
-
-.credits > span {
-    height: 34px;
-    font-size: 20px;
-    font-weight: 700;
-    color: inherit;
-}
-
-.brand {
-    height: 60px;
-    font-size: 32px;
-    font-weight: 700;
-    color: #182330;
+    padding-bottom: 145px;
 }

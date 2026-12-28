@@ -29,7 +29,7 @@
     {% set width = (span - (table.columns - 1) * 48) // table.columns %}
     <section class="ranking">
       {{ heading(title) }}
-      <div class="columns" style="--column:{{ width }}px; --size:{{ size }}px">
+      <div class="columns" style="--column:{{ width }}px; --size:{{ size }}px; --name-top:{{ 0 if table.columns > 1 else -4 }}px">
         {% for rows in table.chunks %}
           <ol>
             {% for row in rows %}

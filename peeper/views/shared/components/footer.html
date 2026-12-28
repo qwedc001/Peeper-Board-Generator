@@ -1,13 +1,13 @@
 {% set detailed = palette is defined %}
 {% set period = "." if detailed else "" %}
 <footer>
-  {% if not detailed and board is defined and board.short_note %}
+  {% if not detailed and board is defined and board.alias == "AC" and board.short_note %}
     <p class="board-note">{{ board.short_note }}</p>
   {% endif %}
   {% if tip %}<p class="tip"><strong>Tips:</strong><span>{{ tip }}</span></p>{% endif %}
   <div class="credits">
     <div>
-      <p class="brand">{% if detailed %}<b>Peeper Board Generator</b><span>{{ version }}</span>{% else %}Peeper Board Generator {{ version }}{% endif %}</p>
+      <p class="brand"><b>Peeper Board Generator</b><span>{{ version }}</span></p>
       <p>{{ "Data cutoff" if cutoff else "Generated at" }} {{ (cutoff or now).strftime("%Y/%m/%d %H:%M:%S") }}{{ period }}</p>
       {% if source %}<p class="source">From {{ source }}{{ period }}</p>{% endif %}
       {% if detailed %}<p>{{ palette.name }}.</p>{% endif %}

@@ -83,6 +83,7 @@ header strong {
 dl {
     position: relative;
     min-height: 147px;
+    padding-bottom: 29px;
 }
 
 dl + dl::before {

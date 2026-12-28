@@ -5,7 +5,7 @@ header p {
 
 /* 随字号调整标题，保持圆体字面的视觉中心。 */
 h1 {
-    top: calc(212px - .82em);
+    top: calc(223px - .82em);
 }
 
 time {
@@ -38,13 +38,6 @@ figure h3 {
     top: 29px;
     font-weight: 900;
     font-size: 34px;
-}
-
-figure p {
-    top: 34px;
-    right: 0;
-    font-size: 26px;
-    color: var(--muted);
 }
 
 figure svg {
@@ -183,7 +176,7 @@ li i {
 
 li b {
     position: absolute;
-    top: 18px;
+    top: 16px;
     left: 0;
     width: 64px;
     line-height: 42px;
@@ -198,15 +191,13 @@ li strong, li .username {
 
 li .username {
     flex: 1;
-}
-
-ol:not(:only-child) .username {
-    top: 1px;
+    /* 单栏 36px 与多栏 33px 的字形墨迹中心不同，分别取值让姓名都与药丸垂直居中。 */
+    top: var(--name-top, -4px);
 }
 
 li strong {
     /* 字号从 36px 缩小时，扣除上下半行距的变化。 */
-    top: calc(.22em - 8px);
+    top: calc(.22em - 12px);
     align-self: center;
     flex: none;
     width: 110px;

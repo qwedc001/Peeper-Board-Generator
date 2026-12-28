@@ -68,7 +68,7 @@ def presets() -> dict[str, dict]:
         "social": ["nova@example.org"],
         "metrics": [
             {"label": k, "value": v}
-            for k, v in [("通过题目", "328"), ("昨日提交", "17"), ("平均分", "72.5"), ("AC 率", "64.7%")]
+            for k, v in [("通过题目", "328"), ("昨日提交", "17"), ("平均分", "72.5"), ("AC 率", "64.7")]
         ],
         "sections": [
             {

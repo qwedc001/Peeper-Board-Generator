@@ -7,7 +7,7 @@ article {
     --muted: #a3bad0;
     --accent: #52e5b7;
     --amber: #ffbb55;
-    --footer-bottom: 145px;
+    --footer-bottom: 163px;
     --tip-offset: 4px;
     width: calc(var(--span) + 192px);
     padding: 92px 96px 0;

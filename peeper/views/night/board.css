@@ -5,7 +5,9 @@
 
 header {
     height: 266px;
-    padding-top: 38px;
+    padding-top: 84px;
+    margin-top: -52px;
+    margin-bottom: 32px;
 }
 
 .skyline {
@@ -15,19 +17,19 @@ header {
 
 h1 {
     display: flex;
-    gap: 6px;
+    gap: 10px;
     align-items: center;
 }
 
 h1 > span:last-child {
-    margin-top: 7px;
+    margin-top: 6px;
 }
 
 h1 .logo {
     --stroke: 14.2px;
-    width: 118px;
-    height: 118px;
-    margin-left: -16px;
+    width: 110px;
+    height: 110px;
+    margin-left: -21px;
 }
 
 header p {
@@ -48,9 +50,18 @@ header p {
 
 dl {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 26px 0 24px;
+    padding: 40px 0 0 0;
     min-height: 195px;
     text-align: center;
+}
+
+/* 分类型提交榜单只保留两项指标。 */
+.summary.verdict dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.summary.verdict + .ranking {
+    margin-top: 48px;
 }
 
 dl div {
@@ -68,7 +79,7 @@ dt {
 }
 
 dd {
-    padding-top: calc((56px - 1em) / 2);
+    padding-top: calc((64px - 1em) / 2);
 }
 
 dl div:nth-child(3) dd {
@@ -77,7 +88,8 @@ dl div:nth-child(3) dd {
 
 /* 分时折线图与图例 */
 figure {
-    min-height: 249px;
+    min-height: 286px;
+    margin-top: 12px;
     padding: 0 22px;
     color: var(--muted);
 }
@@ -91,8 +103,9 @@ figcaption {
 }
 
 figcaption b {
-    font-size: 31px;
+    font-size: 30px;
     color: var(--ink);
+    margin-top: 2px;
 }
 
 figcaption span {
@@ -124,12 +137,13 @@ figcaption span {
 }
 
 .chart {
+    margin-top: 24px;
     display: block;
 }
 
 .ticks {
     position: relative;
-    margin-top: -3px;
+    margin-top: 6px;
     font-size: 26px;
 }
 
@@ -138,10 +152,22 @@ figcaption span {
     width: max-content;
     white-space: nowrap;
     transform: translateX(-50%);
+    font-size: 20px;
 }
 
 figure .empty {
     height: 150px;
+}
+
+/* 无提交时收起图表区域，避免面板底部留出大块空白。 */
+figure.empty-figure {
+    min-height: 0;
+}
+
+figure.empty-figure .empty {
+    margin-top: -16px;
+    padding-top: 0px;
+    height: 90px;
 }
 
 /* 首过与热门题目 */
@@ -150,7 +176,7 @@ figure .empty {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 40px;
     min-height: 146px;
-    margin-top: 68px;
+    margin-top: 74px;
     padding: 1px 0 24px;
     font-size: 40px;
     font-weight: 700;
@@ -170,22 +196,23 @@ figure .empty {
 }
 
 .details {
-    margin-bottom: 20px;
+    margin: 20px 0;
 }
 
 /* 榜单分栏与排名行 */
 .ranking {
-    padding-bottom: 52px;
-}
-
-.alternate {
-    --accent: var(--amber);
+    padding-bottom: 60px;
 }
 
 h2 {
+    margin-top: 16px;
     padding-top: 10px;
-    height: 79px;
+    height: 72px;
     font-size: 44px;
+}
+
+h2 svg {
+    margin-top: 4px;
 }
 
 .columns {
@@ -202,8 +229,11 @@ li {
     --bar: #30786e;
     display: grid;
     grid-template-columns: 90px minmax(0, 1fr) 126px;
-    grid-template-rows: minmax(75px, auto) 4px;
-    align-items: start;
+    grid-template-rows: auto 4px;
+    align-items: baseline;
+    /* 名次、姓名和分数保持基线对齐，并整体贴到进度条上方。 */
+    align-content: end;
+    min-height: 79px;
 }
 
 li b {
@@ -238,6 +268,7 @@ li strong {
 
 .unrated {
     --accent: var(--muted);
+    --bar: #ffffff40;
     color: var(--muted);
 }
 
@@ -245,12 +276,15 @@ li strong {
     grid-column: 1 / -1;
     height: 4px;
     background: #1b2c42;
+    margin-top: 5px;
+    border-radius: 2px;
 }
 
 .bar i {
     display: block;
     height: 100%;
     background: var(--bar);
+    border-radius: 2px;
 }
 
 /* 折叠行、空状态与底线 */
@@ -272,16 +306,11 @@ li strong {
     width: 100%;
     border-radius: 10px;
     background: var(--panel);
+    padding-bottom: 7px;
 }
 
 .more {
     justify-content: end;
     height: 54px;
     font-size: 29px;
-}
-
-.rule {
-    height: 2px;
-    margin: -8px 0 6px;
-    background: var(--rule);
 }

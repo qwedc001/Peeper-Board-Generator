@@ -458,10 +458,10 @@ class PlatformPaths(OfflineHydro):
             metrics=[
                 UserCardMetric("通过题目", "0"),
                 UserCardMetric("Solved", "10", role="accepted"),
-                ("AC 率", "80%"),
+                ("AC 率", "80"),
             ],
         )
-        self.assertEqual(dict(info.metrics), {"通过题目": "0", "Solved": "10", "AC 率": "80%"})
+        self.assertEqual(dict(info.metrics), {"通过题目": "0", "Solved": "10", "AC 率": "80"})
         self.assertEqual(info.metrics[1][1], "10")
         self.assertEqual([m.role == "accepted" for m in info.iter_metrics()], [False, True, True])
         info.accepted_metrics = {"通过题目"}
