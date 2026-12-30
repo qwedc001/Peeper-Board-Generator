@@ -1,13 +1,16 @@
 """Verify platform selection without changing the host's filesystem semantics."""
 
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import test
+from test import audit
 
 
 def cases(suite):
@@ -23,28 +26,36 @@ class TestAuditDiscovery(unittest.TestCase):
         def collect(platform):
             with patch.object(test, "OS_NAME", platform):
                 suite = test.load_tests(unittest.TestLoader(), unittest.TestSuite(), None)
-            return [case.id() for case in cases(suite)]
+            names = [case.id() for case in cases(suite)]
+            self.assertEqual(len(names), len(set(names)))
+            return set(names)
 
-        posix = collect("posix")
-        windows = collect("nt")
-        self.assertEqual(len(posix), len(set(posix)))
-        self.assertEqual(len(windows), len(set(windows)))
-        self.assertEqual(set(windows) - set(posix), set())
-        self.assertEqual(
-            {name.split(".")[-1] for name in set(posix) - set(windows)},
-            {
-                "test_preserve_existing_modes_only",
-                "test_snapshot_and_timestamp_from_same_file",
-                "test_render_after_parent_warmup",
-            },
-        )
+        generic = collect("generic")
+
+        def pairs(platform, module):
+            names = collect(platform)
+            prefix = f"test.{module}."
+            self.assertEqual({name for name in names if not name.startswith(prefix)}, generic)
+            return {name.removeprefix(prefix) for name in names - generic}
+
+        posix = pairs("posix", "posix_tests")
+        self.assertTrue(posix)
+        self.assertEqual(posix, pairs("nt", "windows_tests"))
+        self.assertFalse(any("live_hydro" in name or "visual_preview" in name for name in generic))
         self.assertTrue(
-            any(name.endswith(".test_failed_publication_leaves_no_partial_write") for name in windows)
+            any(name.endswith(".test_failed_publication_leaves_no_partial_write") for name in generic)
         )
-        self.assertFalse(any("live_hydro" in name for name in posix))
+
+    def test_normal_loopback_traffic_is_blocked(self):
+        # Exercise the hook directly, without creating sockets or recording a real attempt.
+        with patch.object(audit, "blocked_events", set()):
+            for family, host in [(socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")]:
+                for event in ("socket.connect", "socket.sendto"):
+                    with self.subTest(host=host, event=event), self.assertRaises(AssertionError):
+                        audit.forbid_network(event, (SimpleNamespace(family=family), (host, 1234)))
 
     def test_unexpected_skip_still_fails_audit(self):
-        audit = Path(__file__).with_name("audit.py").resolve()
+        script = Path(__file__).with_name("audit.py").resolve()
         with tempfile.TemporaryDirectory() as root:
             Path(root, "test_probe.py").write_text(
                 "import unittest\n"
@@ -54,7 +65,7 @@ class TestAuditDiscovery(unittest.TestCase):
                 encoding="utf-8",
             )
             result = subprocess.run(
-                [sys.executable, str(audit)],
+                [sys.executable, str(script)],
                 cwd=root,
                 text=True,
                 capture_output=True,

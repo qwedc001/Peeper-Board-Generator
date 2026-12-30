@@ -1,9 +1,10 @@
-"""Contracts that require POSIX filesystems or fork()."""
+"""POSIX counterparts for the filesystem, process and socketpair contracts."""
 
 import asyncio
 import json
 import multiprocessing
 import os
+import socket
 import tempfile
 import unittest
 from datetime import date, datetime
@@ -17,10 +18,11 @@ from peeper import aio, get_daily, render_user_card, submit
 from peeper.models import UserCardInfo
 from peeper.rendering import assets, close_renderer, renderer
 from peeper.utils.storage import atomic_json
+from studio.workspace import Workspace
 from test.refresh_tests import config
 
 
-class TestFork(unittest.TestCase):
+class TestProcesses(unittest.TestCase):
     def test_render_after_parent_warmup(self):
         cfg = config(Path(self.enterContext(tempfile.TemporaryDirectory())))
         card = UserCardInfo("OJ", "李华", accent_color="#238c70")
@@ -58,13 +60,12 @@ class TestFork(unittest.TestCase):
         self.assertEqual(render_user_card(card, cfg), expected)
 
 
-@unittest.skipUnless(os.name == "posix", "requires POSIX filesystem semantics")
-class TestPosixPublication(unittest.TestCase):
+class TestPublication(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path = self.root / "cache.json"
 
-    def test_preserve_existing_modes_only(self):
+    def test_update_respects_file_permissions(self):
         atomic_json(self.path, {})
         self.assertEqual(self.path.stat().st_mode & 0o077, 0)
         for mode in (0o640, 0o644, 0o600):
@@ -90,3 +91,20 @@ class TestPosixPublication(unittest.TestCase):
         with patch("json.load", replace_after_read):
             snapshot = get_daily(cfg, date(2024, 1, 1), cache_only=True)
         self.assertEqual(snapshot.snapshot_at, datetime(2024, 1, 2))
+
+
+class TestWorkspacePaths(unittest.TestCase):
+    def test_exclude_linked_sources(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        css = root / "demo/board.css"
+        css.parent.mkdir()
+        css.touch()
+        (css.parent / "link.css").symlink_to(css)
+        self.assertNotIn("demo/link.css", Workspace(root).snapshot()[1])
+
+
+class TestOfflineLoop(unittest.TestCase):
+    def test_event_loop_internal_pair(self):
+        a, b = socket.socketpair()
+        with a, b:
+            self.assertEqual(a.family, socket.AF_UNIX)

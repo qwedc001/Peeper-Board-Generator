@@ -4,9 +4,23 @@ import os
 import socket
 import sys
 import unittest
+from contextvars import ContextVar
+from functools import wraps
 from unittest.mock import patch
 
 blocked_events = set()
+_in_socketpair = ContextVar("in_socketpair", default=False)
+_socketpair = socket.socketpair
+
+
+@wraps(_socketpair)
+def _tracked_socketpair(*args, **kwargs):
+    """Only the synchronous socketpair call on this thread can use TCP loopback."""
+    token = _in_socketpair.set(True)
+    try:
+        return _socketpair(*args, **kwargs)
+    finally:
+        _in_socketpair.reset(token)
 
 
 def is_loopback(address):
@@ -18,7 +32,9 @@ def forbid_network(event, args):
         event in {"socket.connect", "socket.sendto"}
         and args[0].family in (socket.AF_INET, socket.AF_INET6)
         # Windows implements asyncio's self-pipe with a loopback TCP socketpair.
-        and not (os.name == "nt" and event == "socket.connect" and is_loopback(args[1]))
+        and not (
+            os.name == "nt" and event == "socket.connect" and _in_socketpair.get() and is_loopback(args[1])
+        )
     ):
         blocked_events.add(event)
         raise AssertionError(f"Unexpected network operation in offline tests: {event}")
@@ -26,6 +42,8 @@ def forbid_network(event, args):
 
 # Spawned multiprocessing workers also import this module as __mp_main__.
 if __name__ in {"__main__", "__mp_main__"}:
+    if os.name == "nt":
+        socket.socketpair = _tracked_socketpair
     sys.addaudithook(forbid_network)
 
 if __name__ == "__main__":

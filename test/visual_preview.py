@@ -18,8 +18,7 @@ if str(ROOT) not in sys.path:
 from peeper import render_daily, render_user_card
 from peeper.config import Config
 from peeper.models import DailyJson, RankingData, UserCardInfo, UserCardSection, UserData
-from test.misc_layout_tests import sample_board
-from test.rendering import long_board
+from test.rendering import long_board, sample_board
 
 OUTPUT = ROOT / "preview" / "offline"
 THEMES = ("misc", "press", "night", "garden")
@@ -28,13 +27,9 @@ THEMES = ("misc", "press", "night", "garden")
 def unrated_board() -> DailyJson:
     """打星行、打星省略条和并列省略条各有一组，便于检查颜色与折叠。"""
     rows = [
-        RankingData(UserData(f"星标用户{i}", str(i), 0), str(100 - i), str(i + 1), True)
-        for i in range(10)
+        RankingData(UserData(f"星标用户{i}", str(i), 0), str(100 - i), str(i + 1), True) for i in range(10)
     ]
-    rows += [
-        RankingData(UserData(f"并列用户{i}", str(100 + i), 0), "80", "1", False)
-        for i in range(10)
-    ]
+    rows += [RankingData(UserData(f"并列用户{i}", str(100 + i), 0), "80", "1", False) for i in range(10)]
     return DailyJson([], rows)
 
 

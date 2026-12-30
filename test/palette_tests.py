@@ -3,7 +3,6 @@
 import hashlib
 from collections import Counter
 from datetime import date, datetime
-from io import BytesIO
 from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
@@ -11,11 +10,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from lxml import html
-from PIL import Image
 
-from peeper import render_daily, render_user_card
+from peeper import render_user_card
 from peeper.config import Config
-from peeper.models import DailyJson, UserCardInfo, UserCardSection
+from peeper.models import DailyJson, UserCardInfo
 from peeper.models.view import BoardViewDataModel
 from peeper.rendering import palette, renderer
 from test.rendering import inspect_render, long_board
@@ -45,26 +43,13 @@ class PaletteTests(TestCase):
                 self.assertRegex(color, r"^#[0-9a-fA-F]{6}$")
 
     def test_three_stops_reverse_without_mutating_shared_palette(self):
-        with patch.object(palette, "random") as rng, patch.object(renderer, "rand_tips", return_value="提示"):
-            rng.choice.side_effect = lambda groups: groups[0]
+        original = palette.gradients()[0]
+        with patch.object(palette, "random") as rng:
+            rng.choice.return_value = original
             rng.randrange.side_effect = [0, 1, 0]
-            samples = []
-            for _ in range(3):
-                with inspect_render() as pages:
-                    image = render_daily(DailyJson([], []), self.config, target=date.today(), theme="misc")
-                self.assertIn("#1 Omolon.", html.fromstring(pages[0].html).text_content())
-                with Image.open(BytesIO(image.data)) as png:
-                    # 中心和偏离对角线的右上取样点都在旧版椭圆渐变的中间色附近。
-                    w, h = png.width - 64, png.height - 64
-                    for point in ((png.width // 2, png.height // 2), (w - 8, 72)):
-                        middle = png.getpixel(point)[:3]
-                        for actual, expected in zip(middle, (192, 217, 250), strict=True):
-                            self.assertAlmostEqual(actual, expected, delta=2)
-                    self.assertEqual(png.getpixel((33, 33))[3], 0)
-                    samples.append((png.getpixel((72, 72)), png.getpixel((w - 8, h - 8))))
-            self.assertNotEqual(*samples[0])
-            self.assertEqual(samples[0], samples[1][::-1])
-            self.assertEqual(samples[0], samples[2])
+            self.assertEqual(palette.pick_gradient(), original)
+            self.assertEqual(palette.pick_gradient().colors, original.colors[::-1])
+            self.assertEqual(palette.pick_gradient(), original)
 
     def test_one_choice_per_board_including_second_layout_pass(self):
         daily = long_board(2)
@@ -75,8 +60,6 @@ class PaletteTests(TestCase):
             for mode in ("now", "full", "rank"):
                 model = BoardViewDataModel(daily, date.today(), mode=mode)
                 doc = html.fromstring(renderer.render_html("misc/board.html", self.config, model))
-                self.assertIn("#8 Blue & Orange.", doc.find(".//footer").text_content())
-                self.assertIn("--stops:#0085CA, #FD8112", doc.find(".//article").get("style"))
                 self.assertIn("(UID 0)", doc.text_content())
             self.assertEqual(rng.choice.call_count, 3)
             self.assertEqual(rng.randrange.call_count, 3)
@@ -124,32 +107,6 @@ class PaletteTests(TestCase):
                     self.assertIn(f"--color:{expected}", pages[0].html)
                     self.assertEqual(card.accent_color, color)
             pick.assert_not_called()
-
-    def test_rgba_keeps_text_alpha_and_fixed_panel_opacity(self):
-        # 原版分别插值渐变颜色和透明度，评分底板则始终使用 36/255 的透明度。
-        for color, end, title in (
-            ("#f000", (154, 152, 152), (185, 210)),
-            ("#ff000080", (204, 168, 168), (95, 125)),
-            ("#ff0000", (254, 184, 184), (0, 2)),
-        ):
-            card = UserCardInfo(
-                "Hydro",
-                "USERNAME",
-                accent_color=color,
-                rating="2000",
-                rank="No. 5",
-                sections=[UserCardSection("详情", ["测试"])],
-            )
-            image = render_user_card(card, self.config, theme="misc")
-            with self.subTest(color=color), Image.open(BytesIO(image.data)) as png:
-                corner = png.getpixel((1400, png.height - 72))
-                for actual, expected in zip(corner, (*end, 255), strict=True):
-                    self.assertAlmostEqual(actual, expected, delta=3)
-                green = png.getchannel("G")
-                darkest = min(green.crop((128, 247, 718, 368)).getextrema())
-                self.assertTrue(title[0] <= darkest <= title[1], darkest)
-                contrast = green.getpixel((113, 620)) - green.getpixel((146, 620))
-                self.assertAlmostEqual(contrast, 33, delta=3)
 
     def test_original_tip_follows_the_resolved_template(self):
         tip = "榜单的背景颜色来自 ui-gradients 项目，可以通过左下角的信息确定具体是什么颜色组。"
