@@ -8,6 +8,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
     const sample = $("sample");
     let editingJson = false;
     let version = 0;
+    let imageVersion = 0;
     for (const name of Object.keys(samples)) sample.add(new Option(name, name));
 
     function change() {
@@ -80,14 +81,15 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
                 const file = picker.files[0];
                 if (!file) return;
                 if (file.size > 700 * 1024) return fail(new Error("请选择不超过 700 KiB 的图片"));
-                // 切换到 JSON 编辑时，隐藏表单里的 picker 仍在文档中。
-                const started = version;
+                // 同一表单的文字输入可以和读图合并。切到 JSON 或导入时丢弃旧回调。
+                const started = imageVersion;
                 const reader = new FileReader();
                 reader.onload = () => {
-                    if (!picker.isConnected || version !== started || picker.files[0] !== file) return;
+                    if (!picker.isConnected || imageVersion !== started || picker.files[0] !== file) return;
                     data[key] = reader.result;
                     commit();
-                    form();
+                    browse.textContent = title + " · 更换";
+                    remove.disabled = false;
                 };
                 reader.readAsDataURL(file);
             };
@@ -237,6 +239,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
                 json = true;
             }
         }
+        if (json) imageVersion++;
         editingJson = json;
         pressed($("json-tab"), json);
         pressed($("form-tab"), !json);
@@ -254,6 +257,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
         const file = $("import").files[0];
         $("import").value = "";
         if (!file) return;
+        imageVersion++;
         const started = ++version;
         try {
             if (file.size > 2 * 1024 * 1024) throw new Error("请选择小于 2 MiB 的 JSON 文件");

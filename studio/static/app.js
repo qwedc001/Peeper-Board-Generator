@@ -7,7 +7,7 @@ const files = new Files();
 const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", night: "夜航" };
 let tab = "css",
     file,
-    revision,
+    workspaceQuery = {},
     entries = {},
     saving = false,
     loadSample;
@@ -162,6 +162,8 @@ async function save() {
     saving = $("save").disabled = true;
     try {
         const saved = await files.save(name);
+        // 保存后 IDE 可能立即还原文件。下一次轮询要重新核对完整快照。
+        if (saved) workspaceQuery = {};
         if (saved && name === file && !files.originals.has(name)) status("文件已保存");
     } catch (error) {
         fail(error);
@@ -215,7 +217,10 @@ window.addEventListener("beforeunload", (event) => {
 
 async function poll() {
     try {
-        const result = await post("/workspace", { revision });
+        const query = workspaceQuery;
+        const result = await post("/workspace", query);
+        // 这次轮询发出后又完成了保存，旧响应不能覆盖下一次的完整读取。
+        if (query !== workspaceQuery) return;
         if (result.files) {
             const first = !loadSample;
             const currentTheme = theme();
@@ -232,12 +237,12 @@ async function poll() {
                 loadSample = sampleEditor(result.samples, result.verdicts, () => schedule(), fail);
             }
             openTab(tab, file);
-            revision = result.revision;
+            workspaceQuery = { revision: result.revision };
             schedule(0);
         }
     } catch (error) {
         fail(error);
-        revision = null;
+        workspaceQuery = {};
     } finally {
         setTimeout(poll, document.hidden ? 4000 : 900);
     }
