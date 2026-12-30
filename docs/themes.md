@@ -5,7 +5,7 @@
 | 入口 | 调用方式 | 主要数据 |
 | --- | --- | --- |
 | `board.html` | `--now`、`--full`、`--rank` | `board`、`logo`、`tip`、`cutoff` |
-| `user_card.html` | `--query_uid`、`--query_name` | `card`、`metrics`、`avatar`、`logo`、`accent` |
+| `user_card.html` | `--query_uid`、`--query_name` | `card`、`timeline`、`social`、`metrics`、`avatar`、`logo`、`accent` |
 
 只提供一个入口时，其他视图回退到 Misc。未知主题会报错。`shared`、以点或下划线开头的目录不会被注册。每个入口还能访问 `source`、`now`、`version` 和 `copyright`。
 
@@ -26,7 +26,7 @@ uv run --frozen python -m studio
 ### 试着调小图表下方的空隙
 
 1. 选「夜航」和「今日榜」，点图表下的「今日最速通过」，再沿右上角的层级选择 `div.features`。也可以按 Esc 逐级向上。左侧会跳到 `night/board.css` 里的 `.features`。
-2. 蓝框标出元素的边界，橙色是外边距，斜纹表示负外边距，绿色是内边距。把 **Margin 上方的 68 改成 40**，图表和两条摘要之间的空隙会缩小 28 px。右侧坐标、长度用 CSS 像素显示，画布右下角是 PNG 的实际尺寸。
+2. 蓝框标出元素的边界，橙色是外边距，斜纹表示负外边距，绿色是内边距。把 **Margin 上方的 74 改成 40**，图表和两条摘要之间的空隙会缩小 34 px。右侧坐标、长度用 CSS 像素显示，画布右下角是 PNG 的实际尺寸。
 3. 右侧的数值会写入选中规则的草稿。先看该规则匹配几个元素，再决定是否共用这次改动。也可以在左边修改 CSS 或 Jinja 模板。点「撤销调整」回退面板操作，点文件名右边的还原按钮可丢弃当前文件的草稿。
 4. 点「导出 PNG」直接下载当前图片，边界框和间距色块不会出现在文件里。渲染期间或模板报错时保留上一张图，等新图生成后才能导出。
 5. 确认效果后点「保存文件」或按 Ctrl+S / ⌘S。一次只保存左侧当前文件，文件列表中带 ● 的其他草稿要分别保存。
@@ -108,12 +108,14 @@ image.write_file("demo.png")
 - 原始字段和缓存结构放在 [models/base](../peeper/models/base/)。展示模型用 `property` 或 `cached_property` 组合数据。通用算法放在 [statistics](../peeper/statistics/)。主题只处理展示。
 - [BoardViewDataModel](../peeper/models/view/board.py) 提供标题、统计、排名和分栏。`rank` 模式下 `daily_ranking` 为空，非 AC 榜没有 `cumulative_ranking`。可直接遍历 `board.tables` 中的标题与表格对，从 `table.chunks` 读取各栏，先判断 `row.count is defined` 识别折叠行。
 - `board.metrics`、`board.feature`、`board.details`、`board.short_note` 分别提供摘要指标、卷王或最速通过、明细与简短注记。[共享明细](../peeper/views/shared/components/details.html)按正文宽度 `span` 分行，保留同名用户的 UID 和题数。
+- 分类榜直接遍历 `board.verdict_metrics`。没有提交时只显示总数，有提交但没有该类结果时占比显示 `0.00`。
+- 名片的 `timeline` 和 `social` 已去掉首尾空白和空项，主题自行决定顺序与换行。原始记录保留在 `card` 中。自动统计的 AC 率以 0 到 100 的数值显示，保留两位小数，不加百分号。`UserCardInfo` 中手填的指标保持原样。
 - 使用 `{% include "demo/style.css" %}` 在 `styles` 块引入样式。Takumi 支持的 HTML 和 CSS 有限，建议用 Flex、Grid 和内联 SVG。使用 `var(--diagonal)` 时，引擎按测量后的内容长宽计算对角线渐变角度。模板由进程内引擎直接排版，不执行 JavaScript。
 - 图片由后端预处理成 PNG 数据 URI，空值表示没有图片。支持自包含的静态 SVG，文字固定使用随仓库提供的资源圆体。包含脚本、外部资源、嵌入图片、滤镜或没有可见内容的 SVG 视为缺失。保留自动转义，不把用户输入直接拼成 CSS、标记或外部资源地址。
 
 ## 文字适配
 
-在入口模板的顶层选用[本地字体](../peeper/fonts/README.md)，榜单与名片可各自指定。默认使用 `Na1coSans`（400、500、700、900）。赛点晨报使用 `SourceHanSerifCN`，苔庭使用 `ResourceHanRoundedCN`，二者均提供 500 和 900。苔庭的设置如下。
+在入口模板的顶层选用[本地字体](../peeper/fonts/README.md)，榜单与名片可各自指定。默认使用 `Na1coSans`（400、500、700、900）。不继承 `shared/base.html` 的独立入口也遵循这个默认值。可在模板顶层设置 `font_family`，或用 `typography(...)` 显式选择测量和出图用的字体。赛点晨报使用 `SourceHanSerifCN`，苔庭使用 `ResourceHanRoundedCN`，二者均提供 500 和 900。苔庭的设置如下。
 
 ```html
 {% extends "shared/base.html" %}

@@ -28,31 +28,32 @@ uv run python main.py --now --id demo --output today.png
 
 ## 榜单主题
 
-四套主题都支持今日榜、昨日与历史榜、累计排名和用户名片。默认主题为 `misc`。在单个榜单的配置中设置 `"theme": "garden"` 即可切换为苔庭。命令行的 `--theme` 或 Python 接口的 `theme` 参数仅覆盖本次出图。
+四套主题都支持今日榜、昨日与历史榜、累计排名和用户名片。命令行和 Python API 默认使用 `misc`。在单个榜单的配置中设置 `"theme": "garden"` 即可切换为苔庭。命令行的 `--theme` 或 Python 接口的 `theme` 参数仅覆盖本次出图。
 
-![从左到右依次为 Misc、赛点晨报、夜航和苔庭的多栏昨日榜](docs/images/themes.png)
+下面四张图用的是同一份「今日榜」样例。打开 [Studio](docs/themes.md#主题编辑器)，直接切换主题就能复现。Studio 初始选择夜航，切换预览不会改动站点配置。
 
-| 主题 | 版式 | 查看原图 |
+![同一份今日榜，从左到右为 Misc、赛点晨报、夜航和苔庭](docs/images/themes.png)
+
+| 主题 | 版式 | 今日榜原图 |
 | --- | --- | --- |
-| Misc `misc` | 随机选用 [396 组渐变配色](docs/themes.md#misc-配色与提示)之一，左下角标注编号和名称 | [多栏昨日榜](docs/images/example_full_multi.png) |
-| 赛点晨报 `press` | 思源宋体、冲刺剪影与黑红双线，长度相近的两张短榜并排显示 | [单栏昨日榜](docs/images/example_full.png) |
-| 夜航 `night` | 月夜赛道，双线图对照每小时的提交量和通过量 | [WA 榜](docs/images/example_verdict_wa.png) |
-| 苔庭 `garden` | 植物版画，用幼苗高度表示提交量，深色茎段表示通过量 | [今日榜](docs/images/example_now.png) |
+| Misc `misc` | 每次出图随机选用 [396 组渐变](docs/themes.md#misc-配色与提示)之一，左下角标注编号和名称。Studio 样例固定使用第 126 组 | [Misc](docs/images/example_now_misc.png) |
+| 赛点晨报 `press` | 思源宋体、冲刺剪影与黑红双线，长度相近的两张短榜可以并排显示 | [赛点晨报](docs/images/example_now_press.png) |
+| 夜航 `night` | 月夜赛道，双线图对照每小时的提交量和通过量 | [夜航](docs/images/example_now_night.png) |
+| 苔庭 `garden` | 植物版画，用幼苗高度表示提交量，深色茎段表示通过量 | [苔庭](docs/images/example_now.png) |
 
 ## 常用命令
 
-在 `uv run python main.py` 后追加以下参数。完整选项见 `--help`。
+在 `uv run python main.py` 后追加以下参数。省略 `--theme` 时沿用站点配置。样图使用离线数据，实际结果取决于站点记录。完整选项见 `--help`。
 
-| 目标 | 参数 |
-| --- | --- |
-| 今日榜单 | `--now` |
-| 今日 Wrong Answer 榜单 | `--now --verdict WA` |
-| 昨日榜单，按需刷新 | `--full` |
-| 历史榜单，只读本地缓存 | `--full 2026-09-01` |
-| 过题数前 20 名，保留并列 | `--rank 20` |
-| 按 UID 或用户名生成名片 | `--query_uid 2` 或 `--query_name Alice` |
-| 临时指定主题 | `--now --theme garden`，覆盖配置中的 `theme` |
-| 关闭自动分栏 | `--full --no-separate_cols` |
+| 目标 | 参数 | 样图 |
+| --- | --- | --- |
+| 今日榜单 | `--now` 或 `--now --theme garden` | [四套主题](#榜单主题) |
+| 今日 Wrong Answer 榜单 | `--now --verdict WA --theme night` | [夜航 WA 榜](docs/images/example_verdict_wa.png) |
+| 昨日榜单，按需刷新 | `--full --theme misc` | [Misc 自动分栏](docs/images/example_full_multi.png) |
+| 昨日榜单，关闭自动分栏 | `--full --theme press --no-separate_cols` | [晨报单栏](docs/images/example_full.png) |
+| 历史榜单，只读本地缓存 | `--full 2026-09-01` | |
+| 累计过题数前 36 名，保留并列 | `--rank 36` | [三栏排名](docs/images/columns.png) |
+| 按 UID 或用户名查询名片 | `--query_uid 17` 或 `--query_name Alice` | [四套名片](docs/images/cards.png) |
 
 默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`，文件名须以 `.png` 结尾（不区分大小写）。
 
@@ -70,9 +71,9 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 ## 样图
 
-使用 `--query_name Alice --theme night` 按用户名查询夜航名片，也可通过 `--query_uid 17` 指定 UID。下图与[榜单主题](#榜单主题)的顺序相同。
+在 Studio 中选择「用户名片」查看下图。命令行可用 `--query_uid 17 --theme night` 临时指定夜航。自动计算的 AC 率与榜单统一，4 次通过、5 次提交显示为 `80.00`。
 
-![李华在四套主题中的名片](docs/images/cards.png)
+![林星野在 Misc、赛点晨报、夜航和苔庭中的名片](docs/images/cards.png)
 
 <details>
 <summary>展开查看四套主题的累计过题排名</summary>
@@ -99,7 +100,7 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 改主题时，运行 `uv run --frozen python -m studio`，用浏览器打开终端里的本机地址。直接在 Takumi 生成的 PNG 上点选元素、定位 CSS、调整内外边距。改样式或换数据时，图片和标注一起刷新。详见[主题编辑器](docs/themes.md#主题编辑器)。
 
-提交前运行 `uv run --frozen python -m test.audit`。参阅[用户路径审计](docs/user-paths.md)和[离线测试与真实站点验收](docs/offline-audit.md)。
+提交前运行 `uv run --frozen python -m test.audit`。想并排检查版式时，单独运行 `uv run --frozen python -m test.visual_preview`，样图写入 `preview/offline/`。参阅[用户路径审计](docs/user-paths.md)和[离线测试与真实站点验收](docs/offline-audit.md)。
 
 开发者为 FJNU 的 [Floating-Ocean](https://github.com/Floating-Ocean) 和 QLU 的 [qwedc001](https://github.com/qwedc001)。感谢 QLU 的 [Euphria](https://github.com/Euphria) 参与贡献。
 
