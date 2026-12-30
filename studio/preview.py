@@ -1,15 +1,12 @@
 """使用实际主题、字体和出图线程。模板只能引用当前工作区的内存快照。"""
 
-from functools import partial
 from struct import unpack_from
-from weakref import proxy
 
 from jinja2 import DictLoader
 from jinja2.sandbox import SandboxedEnvironment
 
 from peeper.rendering import worker
-from peeper.rendering.renderer import template_environment
-from peeper.rendering.typography import Typography
+from peeper.rendering.renderer import template_environment, template_page
 
 from .layout import inspect_layout
 from .samples import context
@@ -55,7 +52,7 @@ def preview(files: dict[str, str], theme: str, data: dict, drafts: dict):
     view = env.get_template(entries[theme][entry])
 
     def draw(engine):
-        page = view.make_module(dict(values, typography=partial(Typography, proxy(engine))))
+        page = template_page(view, values, engine)
         html = str(page)
         width = page.canvas_width
         inset = getattr(page, "canvas_inset", 0)

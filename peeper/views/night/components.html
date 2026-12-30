@@ -28,9 +28,10 @@
   {% set available = 513 if count == 1 else (1080 - (count - 1) * 2) // count - 56 %}
   <dl style="--columns:{{ count }}">
     {% for item in items %}
+      {% set size = 78 if item.role == "featured" else 52 %}
       <div>
         <dt>{{ item.label }}</dt>
-        <dd class="{{ item.role }}" style="font-size:{{ text.fit_size(item.value, available, 52, 22) }}px">{{ item.value }}</dd>
+        <dd class="{{ item.role }}" style="font-size:{{ text.fit_size(item.value, available, size, 22) }}px">{{ item.value }}</dd>
       </div>
     {% endfor %}
   </dl>

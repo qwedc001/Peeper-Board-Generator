@@ -143,6 +143,37 @@ class TestIdentity(TestCase):
 
 
 class TestViewData(TestCase):
+    def test_rate_uses_the_same_scale_on_card_and_board(self):
+        for passed, total, expected in [(4, 5, "80.00"), (23, 160, "14.38")]:
+            rows = [submission()] * passed + [submission(verdict="Wrong Answer", score=0)] * (total - passed)
+            card = UserCardViewDataModel(UserProfileData(rows[0].user, "Hydro", submissions=tuple(rows)))
+            self.assertEqual(dict(card.metrics)["AC 率"], expected)
+            self.assertEqual(dict(board(rows).metrics)["通过率"], expected)
+
+    def test_empty_denominator_and_zero_verdict_count_are_distinct(self):
+        empty = board([], verdict="Wrong Answer")
+        zero = board([submission()], verdict="Wrong Answer")
+        self.assertEqual([value for _, value in empty.verdict_metrics], ["0"])
+        self.assertEqual([value for _, value in zero.verdict_metrics], ["1", "0.00"])
+
+        rows = [submission(verdict="Wrong Answer", score=0)] * 23 + [submission()] * 137
+        self.assertEqual(board(rows, verdict="Wrong Answer").verdict_metrics[-1][1], "14.38")
+
+    def test_rank_after_folded_tie_counts_hidden_players(self):
+        rows = [submission(str(i), pid=pid) for i in range(10) for pid in ("A", "B")]
+        rows.append(submission("10"))
+        ranking = board(rows).daily_ranking.rows
+        self.assertTrue(any(isinstance(row, Omitted) for row in ranking))
+        self.assertEqual(ranking[-1].rank, 11)
+
+    def test_no_accepted_submissions_keeps_all_hours(self):
+        model = board([submission(verdict=v, score=0) for v in ("Wrong Answer", "Unknown Error")])
+        self.assertEqual(len(model.hourly), 24)
+        self.assertEqual(sum(slot.total for slot in model.hourly), 2)
+        self.assertFalse(any(slot.accepted for slot in model.hourly))
+        self.assertIsNone(model.first_ac)
+        self.assertEqual(model.breakdown, ["1WA", "1其他"])
+
     def test_expensive_properties_are_lazy_and_per_snapshot(self):
         rows = [submission()]
         with patch("peeper.models.view.board.summarize") as summarize:
@@ -191,9 +222,15 @@ class TestViewData(TestCase):
         self.assertEqual(board([], verdict="Wrong Answer").short_note, "WA · 共 0 次提交")
         self.assertEqual(model.tables, [("WA 排行榜", model.daily_ranking)])
         self.assertEqual(len(model.hourly), 24)
+        self.assertEqual(model.hourly[2].accepted, 2)
         self.assertEqual((model.peak_hour.hour, model.peak_hour.rate), (17, 0))
         self.assertIsNone(model.cumulative_ranking)
         self.assertIsNone(board([]).peak_hour)
+
+    def test_same_second_winners_are_tied(self):
+        model = board([submission("1"), submission("2")], mode="full")
+        self.assertTrue(model.tied_first_time)
+        self.assertIn("并列第一", dict(model.details)["卷王判定"][0])
 
     def test_summary_keeps_tied_leaders_and_distinguishes_first_ac(self):
         rows = [submission(str(i), "同名", at=i) for i in range(1, 13)]

@@ -20,22 +20,36 @@
         {{ flower(44, 44, 0.42, "#F07750") }}
       </svg>
     {% endif %}
-    <div class="icon">
-      {% if logo %}<img src="{{ logo }}" alt="">{% else %}{{ mark(logo) }}{% endif %}
+    <div class="identity">
+      <div class="site">
+        <div class="icon">
+          {% if logo %}<img src="{{ logo }}" alt="">{% else %}{{ mark(logo) }}{% endif %}
+        </div>
+        {{ text.ellipsize(card.platform_name or "选手名片", 536, 30, middle=false) }}
+      </div>
+      <h1>{{ text.ellipsize(card.handle, 592, 80, middle=false) }}</h1>
+      {% set fields = timeline + social %}
+      {% set line = fields | join(" · ") %}
+      {% if fields and text.width(line, 24, 500) <= 592 %}
+        <p>{{ line }}</p>
+      {% else %}
+        {% for field in fields %}<p>{{ field }}</p>{% endfor %}
+      {% endif %}
     </div>
-    <p>{{ text.ellipsize(card.platform_name or "选手名片", 536, 30, middle=false) }}</p>
-    <h1>{{ text.ellipsize(card.handle, 592, 80, middle=false) }}</h1>
-    {% set badges = [("Rating " ~ card.rating) if card.rating else "",
-                     ("排名 " ~ card.rank) if card.rank else ""] | select | join(" · ") %}
-    {% if badges %}
-      {% set size = text.fit_size(badges, 590, 34, 16) %}
-      <strong style="font-size:{{ size }}px">{{ text.ellipsize(badges, 590, size) }}</strong>
-    {% endif %}
   </header>
-  {% if card.timeline or card.social %}
-    <div class="notes">
-      {% for group in (card.timeline, card.social) if group %}<p>{{ group | join(" · ") }}</p>{% endfor %}
-    </div>
+  {% if card.rating or card.rank %}
+    {% set pair = card.rating and card.rank %}
+    {% set primary = card.rating or card.rank %}
+    {% set space = 496 if pair else 896 %}
+    <section class="rating">
+      <div>
+        <span>{{ "Ranking Points" if card.rating else "排名" }}</span>
+        <strong style="font-size:{{ text.fit_size(primary, space, 128, 40) }}px">{{ primary }}</strong>
+      </div>
+      {% if pair %}
+        <b style="font-size:{{ text.fit_size(card.rank, 312, 50, 24) }}px">{{ card.rank }}</b>
+      {% endif %}
+    </section>
   {% endif %}
   {% if metrics %}
     {% for row in metrics | slice((metrics | length / 4) | round(0, "ceil") | int) %}

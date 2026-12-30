@@ -30,9 +30,7 @@
     {{ portrait(avatar, "?" if card.missing | default(false) else card.handle.strip()[:1] or "?") }}
     <div class="profile">
       <h3>{{ text.ellipsize(card.handle, 804, 63, middle=false) }}</h3>
-      {% set timeline = card.timeline | map("trim") | select | list %}
       {% if timeline %}<p>{{ timeline | join(" · ") }}</p>{% endif %}
-      {% set social = card.social | map("trim") | select | list %}
       {% if social %}<p class="accepted">{{ social | join(" · ") }}</p>{% endif %}
     </div>
   </div>

@@ -95,7 +95,7 @@ header > p + p {
 .rating strong {
     flex: 1;
     min-width: 0;
-    margin: 16px 8px 0 0;
+    margin-top: 16px;
     font-size: var(--rating-size);
     color: var(--accent);
 }

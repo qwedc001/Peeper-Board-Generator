@@ -35,22 +35,21 @@
     </div>
     <div class="identity">
       <h2>{{ text.ellipsize(card.handle, 754, 80, middle=false) }}</h2>
-      {% set timeline = card.timeline | map("trim") | select | list %}
       {% if timeline %}<p>{{ timeline | join(" · ") }}</p>{% endif %}
-      {% set social = card.social | map("trim") | select | list %}
       {% if social %}<p>{{ social | join(" · ") }}</p>{% endif %}
-      {% if card.rating or card.rank %}
-        <dl class="badges">
-          {% for label, value, width in [("Rating", card.rating, 248), ("排名", card.rank, 268 if card.rating else 284)] if value %}
-            <div{% if card.rating and loop.first %} class="rating"{% endif %}>
-              <dt>{{ label }}</dt>
-              <dd style="width:{{ width }}px; font-size:{{ text.fit_size(value, width, 57, 24) }}px">{{ value }}</dd>
-            </div>
-          {% endfor %}
-        </dl>
-      {% endif %}
     </div>
   </section>
+
+  {% if card.rating or card.rank %}
+    <dl class="badges">
+      {% for label, value in [("Rating", card.rating), ("排名", card.rank)] if value %}
+        <div>
+          <dt>{{ label }}</dt>
+          <dd style="font-size:{{ text.fit_size(value, 362, 78, 22) }}px">{{ value }}</dd>
+        </div>
+      {% endfor %}
+    </dl>
+  {% endif %}
 
   {% for row in metrics | batch(4) %}
     {{ tally(text, row, 54, 1080 / (row | length) - 20) }}

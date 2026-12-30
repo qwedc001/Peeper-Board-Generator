@@ -113,30 +113,31 @@
 /* 分数与排名 */
 .badges {
     display: flex;
-    gap: 30px;
-    margin-top: 13px;
-    min-height: 93px;
+    align-items: center;
+    padding: 21px 0 18px;
+    border-top: 5px solid var(--ink);
     font-weight: 900;
-    border-top: 2px solid var(--rule);
 }
 
 .badges div {
     display: flex;
+    flex: 1;
+    gap: 24px;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.badges div + div {
+    border-left: 2px solid var(--rule);
 }
 
 .badges dt {
-    width: 86px;
-    margin-top: 33px;
-    font-size: 31px;
-}
-
-.badges .rating dt {
-    width: 122px;
+    font-size: 32px;
 }
 
 .badges dd {
-    margin-top: 19px;
-    line-height: 1.26;
+    line-height: 1.2;
     color: var(--accent);
 }
 

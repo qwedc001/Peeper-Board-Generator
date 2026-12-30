@@ -1,7 +1,7 @@
 /* 头像与站点标志 */
 .avatar {
     left: 769px;
-    top: 112px;
+    bottom: 42px;
     width: 226px;
     height: 226px;
     padding: 7px;
@@ -19,12 +19,11 @@ header img {
 
 .accent {
     left: 924px;
-    top: 258px;
+    bottom: 34px;
 }
 
 .icon {
-    left: 60px;
-    top: 112px;
+    flex: none;
     width: 40px;
     height: 40px;
     padding: 3px;
@@ -47,36 +46,81 @@ header img {
     rx: 2.8px;
 }
 
-/* 昵称与评分 */
-header p {
-    left: 116px;
-    top: 107px;
+/* 页眉随资料行数增高，花束与头像始终对齐。 */
+.card {
+    background: var(--paper);
+}
+
+header {
+    height: auto;
+    background: var(--ink);
+}
+
+.identity {
+    position: relative;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 592px;
+    min-height: 380px;
+    margin-left: 60px;
+    padding: 52px 0 42px;
+}
+
+.site {
+    display: flex;
+    gap: 16px;
+    align-items: center;
     font-size: 30px;
 }
 
 h1 {
-    top: 157px;
     font-size: 80px;
+    line-height: 1.32;
+    margin: 12px 0 10px;
+    white-space: nowrap;
 }
 
-h1:last-child {
-    top: 179px;
+.identity p {
+    font-size: 24px;
+    font-weight: 500;
+    color: #CCDCC1;
+    line-height: 37px;
+    overflow-wrap: anywhere;
 }
 
-header strong {
-    top: 284px;
-    font-weight: 900;
-    color: var(--gold);
+/* 分数与排名 */
+.rating {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 46px 0 12px;
+    padding: 35px 48px 32px;
+    border-radius: 40px;
+    background: #E1EAD0;
 }
 
-/* 联系方式与时间信息 */
-.notes {
-    margin-inline: -60px;
-    padding: 30px 60px 26px;
-    font-size: 30px;
-    line-height: 48px;
-    background: var(--wash);
+.rating span {
+    display: block;
     color: var(--muted);
+    font-size: 30px;
+}
+
+.rating strong {
+    display: block;
+    font-weight: 900;
+    line-height: 1.18;
+    white-space: nowrap;
+}
+
+.rating b {
+    margin-top: 32px;
+    padding: 9px 29px 13px;
+    border-radius: 80px;
+    background: var(--sage);
+    font-weight: 900;
+    white-space: nowrap;
 }
 
 /* 统计栏 */

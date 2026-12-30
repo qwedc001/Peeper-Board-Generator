@@ -29,8 +29,8 @@
         <h1>{{ card.handle }}</h1>
       </div>
     </div>
-    {% if card.social %}<p>{{ card.social | join(" · ") }}</p>{% endif %}
-    {% if card.timeline %}<p>{{ card.timeline | join(" · ") }}</p>{% endif %}
+    {% if social %}<p>{{ social | join(" · ") }}</p>{% endif %}
+    {% if timeline %}<p>{{ timeline | join(" · ") }}</p>{% endif %}
   </header>
 
   {% if card.rating %}

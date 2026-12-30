@@ -1,8 +1,17 @@
-"""名片字段。UserCardInfo 兼容已经组装好显示内容的调用方。"""
+"""榜单和名片的展示字段。UserCardInfo 兼容已经组装好显示内容的调用方。"""
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
+
+from peeper.statistics.submission import SubmissionSummary
+
+
+def verdict_percentage(summary: SubmissionSummary, verdict: str) -> str:
+    """先将次数乘以 100，再做除法，避免中间结果在舍入边界丢失精度。"""
+    if not summary.total:
+        return "—"
+    return f"{100 * summary.verdicts.get(verdict, 0) / summary.total:.2f}"
 
 
 @dataclass

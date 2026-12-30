@@ -17,6 +17,7 @@ from peeper.models.base.verdict import ALIAS_MAP
 from peeper.models.view import BoardViewDataModel
 from peeper.rendering.assets import _thumbnail
 from peeper.rendering.palette import gradients, normalize_accent
+from peeper.rendering.renderer import card_fields
 
 DAY = "2026-12-12"
 
@@ -172,8 +173,7 @@ def context(data: dict) -> dict:
         if data.get("accent_color") and not accent:
             raise ValueError("主题色请用十六进制，例如 #0072FF")
         return {
-            "card": card,
-            "metrics": tuple(card.iter_metrics()),
+            **card_fields(card),
             "accent": accent,
             "source": source,
             "logo": _image(data.get("logo", "")),

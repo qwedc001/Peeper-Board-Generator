@@ -27,6 +27,7 @@ from peeper.statistics.submission import (
     summarize,
 )
 
+from .fields import verdict_percentage
 from .ranking import RankingTable
 
 
@@ -180,7 +181,7 @@ class BoardViewDataModel:
         return (
             ("提交总数", str(stats.total)),
             ("提交人数", str(stats.users)),
-            ("通过率", f"{stats.ac_rate * 100:.2f}" if stats.total else "—"),
+            ("通过率", verdict_percentage(stats, "Accepted")),
             ("平均分", f"{stats.average_score:.2f}" if stats.total else "—"),
         )
 
@@ -190,8 +191,7 @@ class BoardViewDataModel:
         stats = self.summary
         items = [("提交总数", str(stats.total))]
         if stats.total:
-            share = 100 * stats.verdicts.get(self.verdict, 0) / stats.total
-            items.append((f"{self.verdict} 占比", f"{share:.2f}"))
+            items.append((f"{self.verdict} 占比", verdict_percentage(stats, self.verdict)))
         return tuple(items)
 
     @cached_property
