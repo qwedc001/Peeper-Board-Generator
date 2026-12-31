@@ -34,6 +34,42 @@ class TestStudio(TestCase):
                     result = preview(self.files, theme, self.samples[name], {})
                     self.assertTrue(result["png"].startswith(b"\x89PNG"))
 
+    def test_presets_match_the_documented_views(self):
+        today = context(self.samples["今日榜"])["board"]
+        wa = context(self.samples["WA 榜"])["board"]
+        self.assertEqual(wa.data.submissions, today.data.submissions)
+        self.assertEqual((today.summary.users, today.summary.total, wa.summary.verdicts[wa.verdict]), (9, 40, 10))
+        self.assertEqual(context(self.samples["昨日全榜"])["board"].columns, 2)
+        self.assertEqual(context(self.samples["三栏排名"])["board"].columns, 3)
+
+        card = context(self.samples["用户名片"])["card"]
+        rows = [row for row in today.data.submissions if row.user.uid == "1001"]
+        self.assertEqual(card.handle, "李华")
+        self.assertEqual(card.handle, rows[0].user.name)
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(dict(card.metrics)["今日提交"], str(len(rows)))
+        self.assertEqual(dict(card.metrics)["AC 率"], "62.50")
+        latest = sorted(rows, key=lambda row: row.at, reverse=True)[:5]
+        self.assertEqual(card.sections[0].verdicts, [row.verdict for row in latest])
+
+    def test_presets_use_placeholder_data(self):
+        for name, data in self.samples.items():
+            with self.subTest(sample=name):
+                self.assertEqual(data["source"], "YOUR Online Judge")
+                if data["mode"] == "card":
+                    self.assertEqual(data["platform_name"], data["source"])
+                    self.assertEqual(data["handle"], "李华")
+                    continue
+                users = {row["uid"]: row["name"] for row in data["users"]}
+                self.assertEqual(len(users), len(data["users"]))
+                for row in data["submissions"]:
+                    self.assertIn(row["uid"], users)
+                    self.assertRegex(row["problem"], r"^示例题 [A-M]$")
+        card = self.samples["用户名片"]
+        self.assertEqual(card["social"], ["邮箱 lihua@example.invalid"])
+        self.assertIn("UID 1001", card["timeline"][0])
+        self.assertTrue(all(line.startswith("示例题 ") for line in card["sections"][0]["lines"]))
+
     def layout(self, body, css=""):
         """单独验证检查器的布局映射，不依赖内置主题的文案和元素层次。"""
         template = (

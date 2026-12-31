@@ -30,7 +30,7 @@ uv run python main.py --now --id demo --output today.png
 
 四套主题都支持今日榜、昨日与历史榜、累计排名和用户名片。命令行和 Python API 默认使用 `misc`。在单个榜单的配置中设置 `"theme": "garden"` 即可切换为苔庭。命令行的 `--theme` 或 Python 接口的 `theme` 参数仅覆盖本次出图。
 
-下面四张图用的是同一份「今日榜」样例。打开 [Studio](docs/themes.md#主题编辑器)，直接切换主题就能复现。Studio 初始选择夜航，切换预览不会改动站点配置。
+下面四张图使用同一份「今日榜」样例，模拟 9 名选手一天内的 40 次提交。站名用 `YOUR Online Judge` 占位，选手资料、题名和提交记录均为虚构。打开 [Studio](docs/themes.md#主题编辑器)，切换主题即可复现。选择「WA 榜」可查看同一天的 10 次错误答案。
 
 ![同一份今日榜，从左到右为 Misc、赛点晨报、夜航和苔庭](docs/images/themes.png)
 
@@ -53,7 +53,7 @@ uv run python main.py --now --id demo --output today.png
 | 昨日榜单，关闭自动分栏 | `--full --theme press --no-separate_cols` | [晨报单栏](docs/images/example_full.png) |
 | 历史榜单，只读本地缓存 | `--full 2026-09-01` | |
 | 累计过题数前 36 名，保留并列 | `--rank 36` | [三栏排名](docs/images/columns.png) |
-| 按 UID 或用户名查询名片 | `--query_uid 17` 或 `--query_name Alice` | [四套名片](docs/images/cards.png) |
+| 按 UID 或用户名查询名片 | `--query_uid 1001` 或 `--query_name 李华` | [四套名片](docs/images/cards.png) |
 
 默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`，文件名须以 `.png` 结尾（不区分大小写）。
 
@@ -71,9 +71,9 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 ## 样图
 
-在 Studio 中选择「用户名片」查看下图。命令行可用 `--query_uid 17 --theme night` 临时指定夜航。自动计算的 AC 率与榜单统一，4 次通过、5 次提交显示为 `80.00`。
+在 Studio 中选择「用户名片」查看李华（UID 1001）的最近 5 次提交。名片统计使用他在今日榜中的全部 8 次提交，其中 5 次通过，AC 率显示为 `62.50`。命令行可用 `--query_uid 1001 --theme night` 临时指定夜航。
 
-![林星野在 Misc、赛点晨报、夜航和苔庭中的名片](docs/images/cards.png)
+![李华在 Misc、赛点晨报、夜航和苔庭中的名片](docs/images/cards.png)
 
 <details>
 <summary>展开查看四套主题的累计过题排名</summary>

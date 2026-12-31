@@ -98,7 +98,7 @@ from peeper import render_daily
 from peeper.config import Config
 from peeper.models import DailyJson
 
-config = Config(".", {"board_name": "Demo OJ"})
+config = Config(".", {"board_name": "YOUR Online Judge"})
 image = render_daily(DailyJson([], []), config, target=date.today(), theme="demo")
 image.write_file("demo.png")
 ```

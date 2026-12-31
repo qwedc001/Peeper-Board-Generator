@@ -169,9 +169,9 @@ def exercise(page, root: Path):
     page.click("#fit")
     page.select_option("#sample", label="用户名片")
     page.click('[data-tab="data"]')
-    page.get_by_label("用户名", exact=True).fill("方小满")
+    page.get_by_label("用户名", exact=True).fill("梨花")
     ready()
-    assert "方小满" in frame()[0]["html"]
+    assert "梨花" in frame()[0]["html"]
     delay_read = """() => {
         const read = FileReader.prototype.readAsDataURL;
         FileReader.prototype.readAsDataURL = function(file) {
@@ -224,7 +224,7 @@ def exercise(page, root: Path):
     expect(page.locator("#overlay")).to_be_hidden()
     expect(image).to_have_attribute("src", before)
     assert len(responses) == count
-    page.fill("#json", json.dumps(dict(data, handle="海上日出")))
+    page.fill("#json", json.dumps(dict(data, handle="LiHua_01")))
     ready()
     expect(image).not_to_have_attribute("src", before)
     expect(page.locator("#overlay")).to_be_hidden()
@@ -241,7 +241,7 @@ def exercise(page, root: Path):
     with page.expect_download() as exported:
         page.click("#export-data")
     payload = exported.value.path().read_bytes()
-    assert json.loads(payload)["handle"] == "海上日出"
+    assert json.loads(payload)["handle"] == "LiHua_01"
     page.set_input_files("#import", {"name": "case.json", "mimeType": "application/json", "buffer": payload})
     expect(page.locator("#sample")).to_have_value("custom")
     ready()

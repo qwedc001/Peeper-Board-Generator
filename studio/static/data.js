@@ -133,7 +133,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
             root.append(details);
         }
 
-        field(root, data, "source", "站点名称", "text", "Peeper Online Judge");
+        field(root, data, "source", "站点名称", "text", "YOUR Online Judge");
         imageField("logo", "站点标志");
         if (card) {
             field(root, data, "platform_name", "平台");
@@ -190,7 +190,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
                     const ids = new Set((data.users || []).map((u) => String(u.uid)));
                     let uid = 1;
                     while (ids.has(String(uid))) uid++;
-                    return { uid: String(uid), name: `选手 ${uid}`, accepted: 0, unrated: false };
+                    return { uid: String(uid), name: `李华_${uid}`, accepted: 0, unrated: false };
                 },
                 (el, row) => {
                     field(el, row, "uid", "UID");
@@ -215,7 +215,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
                     "提交记录",
                     () => ({
                         uid: data.users?.[0]?.uid || "1",
-                        problem: "新题目",
+                        problem: "示例题",
                         time: "08:00",
                         verdict: "AC",
                     }),

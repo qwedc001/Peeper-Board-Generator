@@ -2,7 +2,7 @@
   {
     "handler": "Hydro",
     "id": "demo",
-    "board_name": "Demo Online Judge",
+    "board_name": "YOUR Online Judge",
     "theme": "misc",
     "url": "https://hydro.example.org/",
     "credentials": {

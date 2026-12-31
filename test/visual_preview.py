@@ -17,7 +17,8 @@ if str(ROOT) not in sys.path:
 
 from peeper import render_daily, render_user_card
 from peeper.config import Config
-from peeper.models import DailyJson, RankingData, UserCardInfo, UserCardSection, UserData
+from peeper.models import DailyJson, RankingData, UserData
+from studio.samples import SITE, context, presets
 from test.rendering import long_board, sample_board
 
 OUTPUT = ROOT / "preview" / "offline"
@@ -27,44 +28,29 @@ THEMES = ("misc", "press", "night", "garden")
 def unrated_board() -> DailyJson:
     """打星行、打星省略条和并列省略条各有一组，便于检查颜色与折叠。"""
     rows = [
-        RankingData(UserData(f"星标用户{i}", str(i), 0), str(100 - i), str(i + 1), True) for i in range(10)
+        RankingData(UserData(f"李华_{i:02}", str(i), 0), str(100 - i), str(i + 1), True) for i in range(10)
     ]
-    rows += [RankingData(UserData(f"并列用户{i}", str(100 + i), 0), "80", "1", False) for i in range(10)]
+    rows += [RankingData(UserData(f"梨花_{i:02}", str(100 + i), 0), "80", "1", False) for i in range(10)]
     return DailyJson([], rows)
 
 
 class VisualPreviewTests(unittest.TestCase):
     def test_render_theme_previews(self):
         OUTPUT.mkdir(parents=True, exist_ok=True)
-        card = UserCardInfo(
-            "Hydro",
-            "李华 / Li Hua",
-            rating="1842",
-            rank="No. 1",
-            social=["邮箱 lihua@example.org"],
-            timeline=["UID 17"],
-            metrics=[
-                ("通过题目", "170"),
-                ("昨日提交", "12"),
-                ("平均分数", "58.33"),
-                ("AC 率", "41.67"),
-            ],
-            sections=[
-                UserCardSection("最近提交", ["甲", "乙", "丙"]),
-                UserCardSection("用户描述", ["一", "二"]),
-            ],
-        )
+        card = context(presets()["用户名片"])["card"]
+        yesterday = date.today() - timedelta(days=1)
+        board = sample_board(yesterday)
         with TemporaryDirectory() as work_dir:
             data = Path(work_dir) / "data"
             data.mkdir()
             shutil.copy(ROOT / "data/tips.json", data / "tips.json")
-            config = Config(work_dir, {"board_name": "Preview Online Judge"})
+            config = Config(work_dir, {"board_name": SITE})
             for theme in THEMES:
                 images = {
                     f"board-full-{theme}.png": render_daily(
-                        sample_board(),
+                        board,
                         config,
-                        target=date.today() - timedelta(days=1),
+                        target=yesterday,
                         mode="full",
                         theme=theme,
                     ),
