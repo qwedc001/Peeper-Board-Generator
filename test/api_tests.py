@@ -96,6 +96,33 @@ class TestAPI(unittest.TestCase):
             self.assertGreater(image.height, 0)
             self.assertEqual(self.events, [])
 
+    def test_lazy_statistics_keep_public_error_code(self):
+        self.daily.rankings[0].accepted = "—"
+        with self.assertRaises(PeeperError) as caught:
+            render_daily(self.daily, self.config, target=date.today(), mode="rank")
+        self.assertEqual(caught.exception.code, ErrorCode.INTERNAL)
+        self.assertIsInstance(caught.exception.__cause__, ValueError)
+        self.daily.rankings.clear()
+        self.daily.submissions[0].score = None
+        with self.assertRaises(PeeperError) as caught:
+            render_daily(self.daily, self.config, target=date.today(), theme="night")
+        self.assertEqual(caught.exception.code, ErrorCode.INTERNAL)
+        self.assertIsInstance(caught.exception.__cause__, TypeError)
+        self.assertEqual(self.events, [])
+
+    def test_invalid_submission_time_is_a_data_error_in_every_theme(self):
+        for i, row in enumerate(self.daily.submissions):
+            row.verdict = "Accepted"
+            row.user = UserData(f"User{i}", str(i), 0)
+            row.at = str(row.at)
+        for theme in ("misc", "press", "night", "garden"):
+            for mode in ("now", "full"):
+                with self.subTest(theme=theme, mode=mode):
+                    with self.assertRaises(PeeperError) as caught:
+                        render_daily(self.daily, self.config, target=date.today(), theme=theme, mode=mode)
+                    self.assertEqual(caught.exception.code, ErrorCode.INTERNAL)
+                    self.assertIsInstance(caught.exception.__cause__, TypeError)
+
     def test_theme_override_and_fallback(self):
         with (
             patch.dict(THEMES, custom={"daily": "custom/board.html"}),
@@ -112,6 +139,19 @@ class TestAPI(unittest.TestCase):
             get_view("missing", "daily")
         self.assertEqual(caught.exception.code, ErrorCode.UNKNOWN_THEME)
 
+    def test_invalid_display_options_are_rejected_before_fetch(self):
+        for invalid in ([], ["night"], False, ""):
+            for call in (generate_now, generate_user_card):
+                options = {"uid": "1"} if call is generate_user_card else {}
+                with self.subTest(theme=invalid, call=call):
+                    with self.assertRaises(PeeperError) as caught:
+                        call(self.config, theme=invalid, **options)
+                    self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+        with self.assertRaises(PeeperError) as caught:
+            generate_rank(self.config, separate_columns="false")
+        self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+        self.assertEqual(self.events, [])
+
     def test_fresh_snapshot_without_following_day(self):
         with tempfile.TemporaryDirectory() as folder:
             config = Config(folder, {"handler": "Hydro", "url": "https://example.org/", "id": "demo"})
@@ -126,9 +166,11 @@ class TestAPI(unittest.TestCase):
             self.assertEqual(result.rankings[0].uid, "1")
 
     def test_cleanup_on_failure(self):
-        with patch.object(HANDLERS["Demo"], "get_daily", side_effect=OSError):
-            with self.assertRaises(PeeperError) as caught:
-                generate_now(self.config)
+        with (
+            patch.object(HANDLERS["Demo"], "get_daily", side_effect=OSError),
+            self.assertRaises(PeeperError) as caught,
+        ):
+            generate_now(self.config)
         self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
         self.assertIsInstance(caught.exception.__cause__, OSError)
         self.assertEqual(self.events, ["closed"])

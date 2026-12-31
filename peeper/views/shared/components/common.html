@@ -3,17 +3,19 @@
     <span class="logo custom" style="--image:url('{{ image }}')"></span>
   {% else %}
     <svg class="logo" fill="currentColor" aria-hidden="true">
-      <rect x="25%" y="43.75%" height="37.5%"/>
-      <rect x="50%" y="18.75%" height="62.5%"/>
-      <rect x="75%" y="31.25%" height="50%"/>
+      <rect x="25%" y="44%" height="37%"/>
+      <rect x="50%" y="19%" height="62%"/>
+      <rect x="75%" y="31.5%" height="49.5%"/>
     </svg>
   {% endif %}
 {% endmacro %}
 
-{% macro username(text, user, width=1024, size=72, weight=900) -%}
-  {% set handle, suffix = text.username(user, width, size, weight) %}
+{% macro username(text, user, width=1024, size=72, weight=900, suffix_size=none) -%}
+  {% set handle, suffix = text.username(user, width, size, weight, suffix_size) %}
   <span class="username" data-uid="{{ user.uid }}">
-    {% if handle %}<span class="handle">{{ handle }}</span>{% endif %}
+    {% if handle %}
+      <span class="handle" style="font-size:{{ text.fit_size(handle, width, size, 12, weight) }}px">{{ handle }}</span>
+    {% endif %}
     {% if suffix %}<span class="suffix">{{ suffix }}</span>{% endif %}
   </span>
 {%- endmacro %}

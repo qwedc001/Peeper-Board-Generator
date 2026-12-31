@@ -1,0 +1,79 @@
+/* 背景、配色与正文宽度 */
+article {
+    --frame: #0b1220;
+    --panel: #111f32;
+    --rule: #253950;
+    --ink: #eaf2ff;
+    --muted: #a3bad0;
+    --accent: #52e5b7;
+    --amber: #ffbb55;
+    --footer-bottom: 163px;
+    --tip-offset: 4px;
+    width: calc(var(--span) + 192px);
+    padding: 92px 96px 0;
+    font-weight: 500;
+    line-height: 1.319;
+    border-radius: 88px;
+    background: var(--frame);
+    color: var(--ink);
+}
+
+h1, h2, dd {
+    font-weight: 900;
+}
+
+/* 天际线与区块标题 */
+header {
+    position: relative;
+}
+
+.skyline {
+    position: absolute;
+    right: 0;
+    top: 43px;
+}
+
+h2 {
+    display: flex;
+    gap: 18px;
+}
+
+h2 svg {
+    flex: none;
+    fill: var(--accent);
+}
+
+h2 span {
+    margin-top: -6px;
+}
+
+/* 指标网格与分隔线 */
+dl {
+    display: grid;
+    gap: 2px;
+}
+
+dl div {
+    position: relative;
+    min-width: 0;
+}
+
+dl div + div::before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    width: 2px;
+    background: var(--rule);
+}
+
+dt {
+    color: var(--muted);
+}
+
+.accepted {
+    color: var(--accent);
+}
+
+.featured {
+    color: var(--amber);
+}

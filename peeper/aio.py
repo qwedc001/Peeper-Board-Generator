@@ -1,6 +1,7 @@
 """Awaitable counterparts to the synchronous peeper API."""
 
 import asyncio
+import os
 from collections.abc import Callable, Coroutine
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextvars import copy_context
@@ -12,8 +13,16 @@ from . import api
 P = ParamSpec("P")
 T = TypeVar("T")
 
-# Protect shared resources in their owners, including for synchronous callers.
-_worker = ThreadPoolExecutor(max_workers=4, thread_name_prefix="peeper")
+
+def _init_pool() -> None:
+    # An inherited executor can have idle slots but no surviving worker threads.
+    global _worker
+    _worker = ThreadPoolExecutor(max_workers=4, thread_name_prefix="peeper")
+
+
+_init_pool()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_init_pool)
 
 
 def submit(func: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> Future[T]:

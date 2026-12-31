@@ -5,6 +5,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from peeper.models.base import RankingData, SubmissionData
+from peeper.utils.text import visible_name
 
 
 def best_rankings_by_uid(rows: Iterable[RankingData]) -> dict[str, RankingData]:
@@ -14,10 +15,6 @@ def best_rankings_by_uid(rows: Iterable[RankingData]) -> dict[str, RankingData]:
         if row.uid not in best or int(row.accepted) > int(best[row.uid].accepted):
             best[row.uid] = row
     return best
-
-
-def visible_name(name: str) -> str:
-    return " ".join(name.split())
 
 
 @dataclass(frozen=True)
@@ -52,13 +49,13 @@ def display_names(
             names[uid] = row.user.name
             latest[uid] = row.at
 
-    labels = {uid: visible_name(name) for uid, name in names.items()}
+    labels = {uid: visible_name(name, for_lookup=True) for uid, name in names.items()}
     counts = Counter(labels.values())
     result = {}
     for uid, name in labels.items():
         suffix = f" (UID {uid})" if name else f"(UID {uid})"
         # 真实用户名可能恰好含有相同的 UID 标记。
-        while name + suffix in counts:
+        while name + suffix in counts or name + suffix.lstrip() in counts:
             suffix += "*"
         counts[name + suffix] = 1
         result[uid] = DisplayName(uid, names[uid], suffix, counts[name] > 1 or not name)
@@ -82,11 +79,13 @@ def rank_submissions(
     scores = Counter()
     first = {}
     solved = set()
-    for row in rows:
+    for index, row in enumerate(rows):
         if row.verdict != verdict:
             continue
         uid = row.user.uid
-        first[uid] = min(first.get(uid, row.at), row.at)
+        # Hydro 按新到旧返回记录。时间精度只有秒，同秒的顺序与 get_first_ac 一致。
+        order = (row.at, -index)
+        first[uid] = min(first.get(uid, order), order)
         if verdict == "Accepted":
             key = uid, row.problem_key
             if key in solved:
@@ -98,7 +97,7 @@ def rank_submissions(
     for uid in sorted(scores, key=lambda u: (-scores[u], first[u])):
         tied = bool(result) and scores[uid] == result[-1].value
         rank = result[-1].rank if tied else len(result) + 1
-        result.append(RankingRow(names[uid], rank, scores[uid], first_at=first[uid], tied=tied))
+        result.append(RankingRow(names[uid], rank, scores[uid], first_at=first[uid][0], tied=tied))
     return result
 
 

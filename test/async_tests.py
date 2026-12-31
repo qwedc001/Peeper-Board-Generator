@@ -22,6 +22,7 @@ from peeper.config import Config
 from peeper.handlers import BasicHandler
 from peeper.models import DailyJson, UserCardInfo
 from peeper.registry import HANDLERS, THEMES
+from peeper.rendering import close_renderer
 from peeper.utils.http import fetch_url
 
 
@@ -76,6 +77,20 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
                 aio.render_user_card(cards[3], cfg),
             )
         self.assertEqual(actual, expected)
+
+    async def test_concurrent_theme_switches_match_fresh_renderers(self):
+        cfg = config()
+        card = UserCardInfo("OJ", "李华 · AV", accent_color="#238c70", rating="1500", rank="3")
+        themes = ("misc", "garden", "night", "press")
+        with patch("peeper.rendering.renderer.datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 1)
+            expected = {}
+            for theme in themes:
+                close_renderer()
+                expected[theme] = await aio.render_user_card(card, cfg, theme=theme)
+            self.assertEqual(len({image.data for image in expected.values()}), len(themes))
+            actual = await asyncio.gather(*(aio.render_user_card(card, cfg, theme=t) for t in themes * 2))
+        self.assertEqual(actual, [expected[t] for t in themes * 2])
 
     async def test_callback_error_and_cause(self):
         loop = asyncio.get_running_loop()

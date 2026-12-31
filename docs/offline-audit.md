@@ -9,10 +9,34 @@
 ```sh
 uv run --frozen python -m unittest -v test.boundary_tests test.refresh_tests
 uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image_tests
-uv run --frozen python -m unittest -v test.worker_tests test.typography_tests test.misc_layout_tests
+uv run --frozen python -m unittest -v test.worker_tests test.typography_tests test.template_tests
+uv run --frozen python -m unittest -v test.palette_tests test.asset_tests test.model_tests
+uv run --frozen python -m unittest -v test.studio_tests test.discovery_tests
 ```
 
-在 `test/` 下新增 `*_tests.py` 即可进入默认套件。`test/posix_tests.py` 中的文件权限和打开期间替换文件测试只在 POSIX 平台加载。所有已加载的测试仍要求零跳过。真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
+默认运行通用用例（`generic`）和本机对应的一组平台用例，要求零跳过。
+
+- 通用行为放在 `test/` 下的 `*_tests.py` 中，所有系统运行同一份。
+- 只有依赖操作系统的行为才分到 `posix_tests.py` 和 `windows_tests.py`。两边用相同的测试类名和方法名配对，分别验证文件权限、打开文件时的替换、链接目录或文件、子进程渲染与事件循环使用的套接字对。
+- Windows 的 `socket.socketpair()` 需要通过本机 TCP 建立连接。审计只在创建套接字对期间允许该调用连接回环地址，普通本机连接仍会被拦截。
+
+### 人工预览
+
+在 IDE 中单独运行 [VisualPreviewTests.test_render_theme_previews](../test/visual_preview.py)，或执行 `uv run --frozen python -m test.visual_preview`。四个主题各生成昨日全榜、累计排名、打星与并列、用户名片共 16 张 PNG，写入 `preview/offline/`。默认测试不生成这些文件。
+
+真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
+
+## 编辑器回归测试
+
+默认离线套件用今日榜和用户名片检查四套主题能否出图。`test.studio_tests` 还验证元素映射、缩放、草稿隔离、保存冲突和本地请求。
+
+修改编辑器前端时，可以在 Chromium 和 WebKit 分别运行下面的测试。首次安装 Playwright 和浏览器需要联网，使用编辑器本身无需安装它们。测试在临时目录操作主题副本，根据实际预览定位元素，检查样式修改和导出的 PNG。还会模拟保存后立即由 IDE 还原、延迟保存响应和读取头像期间改名，核对草稿、冲突、热更新和 JSON 导入导出。
+
+```sh
+uv run --frozen --with playwright python -m playwright install chromium webkit
+uv run --frozen --with playwright python -m test.studio_browser
+uv run --frozen --with playwright python -m test.studio_browser --browser webkit
+```
 
 ## 变更前先写出预期
 
@@ -24,7 +48,10 @@ uv run --frozen python -m unittest -v test.worker_tests test.typography_tests te
 | 传输与状态格式 | 不明确的结果不能被当作成功，也不能触发盲目重提 | 布尔状态、非法任务 ID、损坏 JSON、网络异常、部分成功。检查持久状态和下一次调用 |
 | 缓存 | 一次读取的内容和时间必须属于同一版文件 | 在解析后替换路径，检查已打开文件的 mtime。注入 fsync 和 replace 失败，验证旧文件内容、权限及临时文件清理 |
 | 统计与绘图 | 最早 AC 由时间决定，筛选榜单不能改变全量统计 | 对不同时间的记录做全排列，核对输入未变、重复 AC 去重、无匹配类型和空数据。校验展示模型后再回读 PNG |
-| Misc 版式 | 单栏到三栏、名片、长题名和截断后重名 | 对照评审版 PNG 文字边界和名片组件坐标，核对 UID、分值与页脚的实际排版 |
+| Misc 版式 | 单栏到三栏、名片、长题名和截断后重名 | 在人工预览中核对 UID、分值与页脚的排版 |
+| Misc 配色 | 396 组原始编号、三色渐变、反转、名片选色和提示 | 检查色库、正反顺序、主题提示和显式配色优先级 |
+| 晨报、夜航与苔庭 | 报头和并排短表、分时曲线、幼苗刻度、名片与时间线 | 验证榜单和名片能出图。人工检查长姓名换行、UID 和题数 |
+| 跨主题出图 | 不同字体、字偶距和请求数据相互隔离 | 固定时间与配色，比较逐次重建渲染器和并发切换主题的 PNG，检查出图后快照与名片能否释放 |
 | 渲染队列 | 同一进程共享实例，超时和异常后仍能运行 | 控制队列满载、运行中超时和关闭顺序，检查任务隔离、资源释放与画布上限 |
 | 用例隔离 | 单独运行和整套运行应得到相同结果 | 每例独立目录，构造登录响应与榜单数据。不读取开发者配置，不依赖上一例产生的文件 |
 

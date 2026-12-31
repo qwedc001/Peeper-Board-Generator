@@ -1,14 +1,59 @@
-* { box-sizing: border-box; }
-body, h1, h2, h3, p, figure, dl, dd, ol { margin: 0; padding: 0; }
-body { font: 400 32px/1.45 Na1coSans, sans-serif; }
-.sheet { width: max-content; padding: 32px; overflow-wrap: anywhere; }
-.logo { display: block; width: 1em; height: 1em; flex: none; }
-.logo.custom { background: currentColor; mask: var(--image) center / 100% 100% no-repeat; }
-.username { display: flex; min-width: 0; align-items: baseline; column-gap: .24em; }
-.handle { white-space: nowrap; overflow: hidden; min-width: 0; }
-.suffix { flex: none; max-width: 75%; }
+/* 画布与默认字体 */
+* {
+    box-sizing: border-box;
+}
+
+body, h1, h2, h3, p, figure, dl, dd, ol {
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font: 400 32px/1.45 var(--font-family), sans-serif;
+    font-kerning: var(--font-kerning);
+}
+
+.sheet {
+    width: max-content;
+    padding: 32px;
+    overflow-wrap: anywhere;
+}
+
+/* 站点标志 */
+.logo {
+    display: block;
+    flex: none;
+    width: 1em;
+    height: 1em;
+}
+
+.logo.custom {
+    background: currentColor;
+    mask: var(--image) center / 100% 100% no-repeat;
+}
+
 .logo rect {
     width: var(--stroke);
-    rx: var(--stroke);
+    rx: calc(var(--stroke) / 2);
     transform: translateX(calc(var(--stroke) / -2));
+}
+
+/* 用户名与重名时的 UID */
+.username {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: .24em;
+    min-width: 0;
+}
+
+.handle {
+    overflow: hidden;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.suffix {
+    flex: none;
+    max-width: 100%;
 }

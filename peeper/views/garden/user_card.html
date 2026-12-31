@@ -1,0 +1,82 @@
+{% extends "shared/base.html" %}
+{% set font_family = "ResourceHanRoundedCN" %}
+{% set font_kerning = "none" %}
+{% set canvas_width = 1184 %}
+{% from "shared/components/common.html" import logo as mark %}
+{% from "garden/botanical.html" import bouquet, heading, flower %}
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "garden/style.css" %}
+  {% include "garden/user_card.css" %}
+{% endblock %}
+
+{% block content %}
+<article class="card">
+  <header>
+    {{ bouquet() }}
+    {% if avatar %}
+      <div class="avatar"><img src="{{ avatar }}" alt=""></div>
+      <svg class="accent" width="88" height="88" aria-hidden="true">
+        {{ flower(44, 44, 0.42, "#F07750") }}
+      </svg>
+    {% endif %}
+    <div class="identity">
+      <div class="site">
+        <div class="icon">
+          {% if logo %}<img src="{{ logo }}" alt="">{% else %}{{ mark(logo) }}{% endif %}
+        </div>
+        {{ text.ellipsize(card.platform_name or "选手名片", 536, 30, middle=false) }}
+      </div>
+      <h1>{{ text.ellipsize(card.handle, 592, 80, middle=false) }}</h1>
+      {% set fields = timeline + social %}
+      {% set line = fields | join(" · ") %}
+      {% if fields and text.width(line, 24, 500) <= 592 %}
+        <p>{{ line }}</p>
+      {% else %}
+        {% for field in fields %}<p>{{ field }}</p>{% endfor %}
+      {% endif %}
+    </div>
+  </header>
+  {% if card.rating %}
+    {# 评分与徽标共用 1000px，预留 72px 间距和徽标两侧各 28px 的内边距。 #}
+    {% set rank_size = text.fit_size(card.rank, 608, 40, 28) if card.rank else 40 %}
+    {% set rank = text.ellipsize(card.rank | string, 608, rank_size) if card.rank else "" %}
+    {% set space = 1000 - 72 - 56 - text.width(rank, rank_size) if rank else 1000 %}
+    {% set rating_size = text.fit_size(card.rating, space, 128, 40) %}
+    <section class="rating">
+      <div>
+        <span>Ranking Points</span>
+        <strong style="font-size:{{ rating_size }}px">{{ text.ellipsize(card.rating | string, space, rating_size) }}</strong>
+      </div>
+      {% if rank %}<b style="font-size:{{ rank_size }}px">{{ rank }}</b>{% endif %}
+    </section>
+  {% elif card.rank %}
+    {% set metrics = [dict(label="排名", value=card.rank)] + metrics | list %}
+  {% endif %}
+  {% if metrics %}
+    {% set columns = 5 if card.rank and not card.rating else 4 %}
+    {% for row in metrics | slice((metrics | length / columns) | round(0, "ceil") | int) %}
+      {% set width = 1000 // (row | length) - 20 %}
+      <dl>
+        {% for item in row %}
+          {% set size = text.fit_size(item.value, width, 54, 16) %}
+          <div>
+            <dt>{{ text.ellipsize(item.label, width, 28, 500, middle=false) }}</dt>
+            <dd style="font-size:{{ size }}px">{{ text.ellipsize(item.value | string, width, size) }}</dd>
+          </div>
+        {% endfor %}
+      </dl>
+    {% endfor %}
+  {% endif %}
+  {% for section in card.sections %}
+    {% set lines = section.lines | map("trim") | select | list %}
+    {% if lines %}
+      <section>
+        {{ heading(text.ellipsize(section.title, 932, 42, middle=false)) }}
+        {% for line in lines %}<p>{{ line }}</p>{% endfor %}
+      </section>
+    {% endif %}
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

@@ -2,9 +2,9 @@
   <div>
     <dt>{{ label }}</dt>
     <dd>
-      {%- if value is integer %}{{ value }}
+      {%- if "." not in value %}{{ value }}
       {%- else %}
-        {%- set integer, fraction = ("%.2f" | format(value)).split(".") -%}
+        {%- set integer, fraction = value.split(".") -%}
         <b>{{ integer }}</b><span>.{{ fraction }}</span>
       {%- endif -%}
     </dd>
@@ -15,15 +15,17 @@
 {% set stats = board.summary %}
 <section class="summary">
   <dl>
-    {{ metric("提交总数", stats.total) }}
-    {% if stats.total %}
-      {% if board.alias == "AC" %}
-        {{ metric("提交平均分", stats.average_score) }}
-        {{ metric("提交通过率", stats.ac_rate * 100) }}
-      {% else %}
-        {% set count = stats.verdicts.get(board.verdict, 0) %}
-        {{ metric(board.alias ~ " 占比（" ~ count ~ " 次）", 100 * stats.share(board.verdict)) }}
+    {% if board.alias == "AC" %}
+      {% set total, _, rate, average = board.metrics %}
+      {{ metric(*total) }}
+      {% if stats.total %}
+        {{ metric("提交平均分", average[1]) }}
+        {{ metric("提交通过率", rate[1]) }}
       {% endif %}
+    {% else %}
+      {% for label, value in board.verdict_metrics %}
+        {{ metric(label, value) }}
+      {% endfor %}
     {% endif %}
   </dl>
   {% if board.alias == "AC" and stats.total %}

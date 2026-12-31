@@ -1,0 +1,103 @@
+/* 纸张、油墨与版心 */
+article {
+    --paper: #f8f3e6;
+    --ink: #191d20;
+    --muted: #605d55;
+    --accent: #bd3026;
+    --rule: #beb8a8;
+    --footer-bottom: 109px;
+    padding: 116px 72px 0;
+    width: calc(var(--span, 1080px) + 144px);
+    font-weight: 500;
+    font-size: 34px;
+    color: var(--ink);
+    background: var(--paper);
+}
+
+h1, h2, b, strong, .masthead, .tally {
+    font-weight: 900;
+}
+
+svg {
+    display: block;
+    flex: none;
+}
+
+/* 报头与双线分隔 */
+.rule, footer {
+    position: relative;
+}
+
+.rule::before, footer::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 14px;
+    border-top: 7px solid var(--ink);
+    border-bottom: 2px solid var(--ink);
+}
+
+.masthead {
+    height: 196px;
+    border-bottom: 3px solid var(--ink);
+}
+
+.masthead > svg {
+    position: absolute;
+    top: 26px;
+}
+
+h1 {
+    position: absolute;
+    /* 补偿宋体字面中心与行框中心的偏差。 */
+    top: -.05em;
+    left: 200px;
+    width: 516px;
+    line-height: 206px;
+    white-space: nowrap;
+}
+
+.date, .edition {
+    position: absolute;
+    right: 0;
+    width: 346px;
+    height: 134px;
+    text-align: right;
+    border-left: 3px solid var(--ink);
+}
+
+/* 统计栏与竖分隔线 */
+.tally {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    text-align: center;
+}
+
+.tally > div {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    padding: 17px 10px 0;
+    min-height: 167px;
+}
+
+.tally > div + div::before {
+    content: "";
+    position: absolute;
+    top: 31px;
+    left: 0;
+    width: 2px;
+    height: 103px;
+    background: var(--rule);
+}
+
+.tally dd {
+    order: -1;
+    min-height: 80px;
+}
+
+.tally dt {
+    font-size: 30px;
+    color: var(--muted);
+}

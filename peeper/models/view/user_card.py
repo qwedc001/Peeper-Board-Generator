@@ -8,7 +8,7 @@ from functools import cached_property
 from peeper.models.base import UserProfileData
 from peeper.statistics.submission import SubmissionSummary, summarize
 
-from .fields import UserCardMetric, UserCardSection
+from .fields import UserCardMetric, UserCardSection, verdict_percentage
 
 
 @dataclass(frozen=True)
@@ -50,24 +50,28 @@ class UserCardViewDataModel:
     @property
     def social(self) -> list[str]:
         user = self.data.user
-        return [f"{label} {value}" for label, value in (("邮箱", user.mail), ("QQ", user.qq)) if value]
+        return [
+            f"{label} {value.strip()}"
+            for label, value in (("邮箱", user.mail), ("QQ", user.qq))
+            if value and value.strip()
+        ]
 
     @property
     def timeline(self) -> list[str]:
         user = self.data.user
-        status = re.sub(r"^UID:\s*", "UID ", user.status)
+        status = re.sub(r"^UID:\s*", "UID ", user.status.strip())
         return [re.sub(r"[,，]\s*", " · ", status)] if status else [f"UID {user.uid}"]
 
     @cached_property
     def metrics(self) -> tuple[UserCardMetric, ...]:
         average = self.summary.average_score
-        rate = self.summary.ac_rate
+        rate = verdict_percentage(self.summary, "Accepted")
         solved = str(self.data.solved) if self.data.solved is not None else "—"
         return (
             UserCardMetric("通过题目", solved, role="accepted"),
             UserCardMetric("今日提交", str(self.summary.total)),
             UserCardMetric("平均分数", f"{average:.2f}" if average is not None else "—"),
-            UserCardMetric("AC 率", f"{rate:.2%}" if rate is not None else "—", role="accepted"),
+            UserCardMetric("AC 率", rate, role="accepted"),
         )
 
     @cached_property

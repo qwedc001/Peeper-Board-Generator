@@ -1,6 +1,6 @@
 # Peeper 架构与迁移记录
 
-目前支持 Hydro 和 Misc，公开入口由 `peeper` 导出。旧版配置和日缓存可以继续使用。
+目前支持 Hydro，内置 Misc、赛点晨报、夜航和苔庭四套主题。公开入口由 `peeper` 导出。旧版配置和日缓存可以继续使用。
 
 ## 调用与数据流
 
@@ -15,7 +15,7 @@ flowchart TD
     API -.业务异常.-> Error[PeeperError]
     API --> Registry[registry.py]
     Registry -.选择平台.-> H[HydroHandler]
-    Registry -.选择主题.-> V[Misc 视图]
+    Registry -.选择主题.-> V[榜单或名片模板]
     API -->|get_daily| H
     H <-->|读写快照| Cache[utils.cache]
     H --> Refresh[HydroRefresh]
@@ -61,14 +61,18 @@ peeper/
 ├── statistics/             纯函数，按 UID 和题目聚合、排名、统计
 ├── rendering/
 │   ├── renderer.py         组织模板上下文，返回 RenderedImage
-│   ├── assets.py           下载、校验和缩放图片
+│   ├── assets.py           校验和缩放位图（含 PPM、QOI），将自包含的静态 SVG 栅格化
+│   ├── palette.py          读取本地渐变色库、随机反转和筛选名片主题色
 │   ├── worker.py           排队、超时与渲染线程生命周期
 │   ├── typography.py       字宽、字号、省略与截断重名处理
 │   └── engine.py           注册字体、测量页面、校验画布并输出 PNG
-├── fonts/                  固定版本的 Na1coSans 子模块
+├── fonts/                  Na1co Sans 子模块、思源宋体、资源圆体和字体许可
 ├── views/
-│   ├── shared/             基础 HTML、公共样式、标志、用户名与页脚
-│   └── misc/               board.html、user_card.html 和 CSS
+│   ├── shared/             基础 HTML、公共样式、标志、用户名、统计明细与页脚
+│   ├── misc/               渐变榜单与名片
+│   ├── press/              赛点晨报、报头、分栏与人物专刊
+│   ├── night/              夜航、城市夜景与分时曲线
+│   └── garden/             苔庭、植物插图与提交时段
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
 test/                       离线测试和 Hydro 集成测试
 ```
@@ -101,7 +105,7 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 
 `generate_full(config)` 会按 Hydro 规则准备昨日和今日数据。传入 `target=date(...)` 则只读缓存。历史排名快照若位于该日结束前后四小时内，只需当日文件。其他情况下，Hydro 读取次日文件中的排名，保留原日提交并在图中注明排名来源。缺少必要文件时 Python API 抛出带有 `ErrorCode.CACHE_MISS` 的 `PeeperError`。
 
-`render_user_card(profile, config)` 接收 `UserProfileData`，也兼容已经组装好字段的 `UserCardInfo`。所有图片入口返回 `RenderedImage`，其中 `data` 是可直接发送的 PNG 字节，另有 `width`、`height` 和 `write_file(path)`。
+`render_user_card(profile, config)` 接收 `UserProfileData`，也兼容已经组装好字段的 `UserCardInfo`。所有图片入口返回 `RenderedImage`，其中 `data` 是可直接发送的 PNG 字节，另有 `width`、`height` 和 `write_file(path)`。写入文件时请使用 `.png` 扩展名（不区分大小写）。其他扩展名或缺少扩展名时，`write_file` 会在打开文件前抛出 `ErrorCode.INVALID_ARGUMENT`，CLI 会在取数前报参数错误。`--version` 的文本输出不限扩展名。
 
 ## 第一阶段记录
 
@@ -139,11 +143,16 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 
 `peeper.aio` 为七个同步入口提供同名协程，与 `submit` 共用 4 个 API 工作线程。获取数据和下载头像可以并发。等待文件锁或渲染结果时也会占用 API 线程。提交后请勿修改任务使用的配置或数据。
 
-同步、异步与后台入口共享进程内的渲染队列。首个请求在专用线程上创建一个 Takumi 实例，复用四个字重及最多 16 MiB 的可淘汰资源缓存。模板填充、字宽测量、页面排版和编码在该线程内依次执行。每张图单独保存文字测量结果和重名状态。画布超过 6400 万像素时会在分配位图前拒绝出图。
+同步、异步与后台入口共享进程内的渲染队列。首个请求在专用线程上创建一个 Takumi 实例，资源缓存上限为 16 MiB。渲染器只注册当前字体族。Misc 和夜航之间切换可以直接复用字体，切换到其他字体族时先清除原字体再加载新字重。模板填充、字宽测量、页面排版和编码依次执行，每张图独立维护文字测量结果和重名状态。
+
+画布上限为 6400 万像素。榜单超限时，渲染器会保留完整排版，按比例降低输出分辨率并重新测量。仍超限的榜单和超限名片会在分配位图前被拒绝。
 
 - 最多同时渲染 1 张图，另有 4 个任务可以排队。进入渲染入口后，等候队列空位、排队与等待出图共用 15 秒预算。超时返回 `ErrorCode.TIMEOUT`，尚未开始的任务会被移除，已开始的原生调用在原线程完成。
 - 上述预算不包含 API 线程池排队、取数、图片下载和文件锁等待。上游请限制同时提交的任务量。每个进程会创建自己的渲染器，低内存部署优先复用单个常驻进程。
+- 多进程服务建议用 `spawn` 或先创建进程再出图。若父进程已出图后再通过 Python 的 `fork()` 派生进程，子进程会重建 API 线程池、下载并发控制、模板缓存和渲染队列。为避开父进程的原生 PNG 编码线程池，子进程使用 Takumi 绘制 RGBA 像素，再由 Pillow 编码为 PNG。压缩后的文件大小可能不同。请避免在其他线程工作时调用 `fork()`。
 - 进程退出时自动清理。原先手动关闭浏览器的调用方改用 `peeper.rendering.close_renderer()`。它会等待已入队任务完成，最多等待 15 秒。关闭后下个请求会重新加载字体。
+
+在使用 glibc 的 Linux 服务器上，若多次渲染长榜后常驻内存偏高，可在启动机器人前设置 `MALLOC_MMAP_THRESHOLD_=262144` 做对照。该设置会影响整个进程的内存分配，可能增加耗时。请用相同的请求批次比较进程峰值 RSS、容器的 `memory.peak` 和耗时。容器计数还包括文件缓存，不能仅凭 RSS 设定内存上限。Peeper 不修改宿主进程的环境变量。
 
 ```python
 import asyncio

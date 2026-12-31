@@ -50,7 +50,7 @@ class CommandPaths(OfflineHydro):
 
     def configure(self, *ids):
         boards = [dict(self.config.get_config(), id=board) for board in ids]
-        (self.root / "config.json").write_text(json.dumps(boards))
+        (self.root / "config.json").write_text(json.dumps(boards), encoding="utf-8")
 
     def invoke(self, *args):
         logger = logging.getLogger()
@@ -87,13 +87,13 @@ class CommandPaths(OfflineHydro):
                 self.assertEqual(self.invoke(*flags, "--no-separate_cols"), 0)
                 with Image.open(image) as png:
                     self.assertGreater(png.width, 0)
-                self.assertEqual(self.status.read_text(), "ok")
+                self.assertEqual(self.status.read_text(encoding="utf-8"), "ok")
         self.assertCountEqual(self.scripts, ["rp", "problemStat"])
 
     def test_explicit_history_selection_and_partial_batch(self):
         self.configure("demo", "missing")
         cache = self.root / "data/demo-2024-01-01.json"
-        cache.write_text('{"submissions":[],"rankings":[]}')
+        cache.write_text('{"submissions":[],"rankings":[]}', encoding="utf-8")
         stamp = datetime(2024, 1, 2).timestamp()
         os.utime(cache, (stamp, stamp))
         flags = ("--full", "2024-01-01")
@@ -102,9 +102,9 @@ class CommandPaths(OfflineHydro):
             self.invoke(*flags, "--id", "demo", "--output", str(chosen), "--performance_statistics"), 0
         )
         self.assertTrue(chosen.exists())
-        self.assertIn("[demo]", (self.root / "performance.log").read_text())
+        self.assertIn("[demo]", (self.root / "performance.log").read_text(encoding="utf-8"))
         self.assertEqual(self.invoke(*flags), 1)
-        self.assertIn("missing-2024-01-01", self.status.read_text())
+        self.assertIn("missing-2024-01-01", self.status.read_text(encoding="utf-8"))
         self.assertTrue((self.root / "data/demo-output.png").exists())
         self.assertFalse((self.root / "data/missing-output.png").exists())
         self.assertEqual(self.paths, [])
@@ -115,7 +115,7 @@ class CommandPaths(OfflineHydro):
                 self.configure(*ids)
                 self.assertEqual(self.invoke("--now"), 1)
                 self.assertEqual(self.paths, [])
-                self.assertNotEqual(self.status.read_text(), "ok")
+                self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
 
     def test_invalid_invocation_after_success(self):
         for flags in [
@@ -128,16 +128,42 @@ class CommandPaths(OfflineHydro):
             with self.subTest(flags=flags):
                 self.assertEqual(self.invoke("--version"), 0)
                 self.assertEqual(self.invoke(*flags), 2)
-                self.assertNotEqual(self.status.read_text(), "ok")
+                self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
                 self.assertEqual(self.paths, [])
 
     def test_cli_theme_override(self):
         with patch("peeper.generate_now", wraps=generate_now) as generate:
-            self.assertEqual(self.invoke("--now", "--theme", "misc"), 0)
-            self.assertEqual(generate.call_args.kwargs["theme"], "misc")
+            for theme in ("misc", "press", "night", "garden"):
+                with self.subTest(theme=theme):
+                    self.assertEqual(self.invoke("--now", "--theme", theme), 0)
+                    self.assertEqual(generate.call_args.kwargs["theme"], theme)
             generate.reset_mock()
             self.assertEqual(self.invoke("--now", "--theme", "unknown"), 2)
             generate.assert_not_called()
+
+    def test_explicit_image_path_is_checked_before_refresh(self):
+        target = self.root / "chosen.jpg"
+        target.write_bytes(b"previous")
+        for path in (target, self.root / "no-extension", self.root / "board.png.txt"):
+            with self.subTest(path=path):
+                self.assertEqual(self.invoke("--now", "--id", "demo", "--output", str(path)), 2)
+                self.assertIn(".png", self.status.read_text(encoding="utf-8"))
+                self.assertEqual(self.paths, [])
+        self.assertEqual(target.read_bytes(), b"previous")
+        png = self.root / "chosen.PNG"
+        self.assertEqual(self.invoke("--now", "--id", "demo", "--output", str(png)), 0)
+        with Image.open(png) as decoded:
+            self.assertEqual(decoded.format, "PNG")
+
+    def test_invalid_output_extension_does_not_refresh_or_invalidate_a_batch(self):
+        self.configure("demo", "another")
+        outputs = [self.root / f"data/{board}-output.png" for board in ("demo", "another")]
+        for path in outputs:
+            path.write_bytes(b"previous")
+        self.assertEqual(self.invoke("--now", "--output", "chosen.jpg"), 2)
+        self.assertIn(".png", self.status.read_text(encoding="utf-8"))
+        self.assertEqual(self.paths, [])
+        self.assertEqual([path.read_bytes() for path in outputs], [b"previous", b"previous"])
 
     def test_cli_native_cards_and_column_switch(self):
         with patch("peeper.api.get_view", wraps=get_view) as view:
@@ -150,10 +176,11 @@ class CommandPaths(OfflineHydro):
         with patch.object(HydroHandler, "get_daily", return_value=long_board(30)):
             self.assertEqual(self.invoke(*args), 0)
             with Image.open(output) as split:
-                self.assertEqual(self.invoke(*args, "--no-separate_cols"), 0)
-                with Image.open(output) as single:
-                    self.assertGreater(split.width, single.width)
-                    self.assertLess(split.height, single.height)
+                split_size = split.size
+            self.assertEqual(self.invoke(*args, "--no-separate_cols"), 0)
+            with Image.open(output) as single:
+                self.assertGreater(split_size[0], single.width)
+                self.assertLess(split_size[1], single.height)
 
     def test_custom_config_and_failed_output(self):
         custom = self.root / "custom.json"
@@ -162,11 +189,142 @@ class CommandPaths(OfflineHydro):
         self.assertEqual(self.invoke(*args, "absent"), 1)
         self.assertEqual(self.paths, [])
         self.assertEqual(self.invoke(*args, "demo", "--output", str(self.root / "missing/out.png")), 1)
-        self.assertNotEqual(self.status.read_text(), "ok")
+        self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
         self.assertFalse((self.root / "data/demo-output.png").exists())
 
 
 class PlatformPaths(OfflineHydro):
+    def test_unsuffixed_short_name_never_falls_through_to_a_similar_user(self):
+        daily = long_board(30)
+        daily.rankings[1].user.name = "春季算法集训提高班甲组程序设计训练队员"
+        daily.rankings[2].user.name = "春季算乙练队员"
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid) as fetch,
+        ):
+            with inspect_render() as pages:
+                render_daily(daily, self.config, target=date.today(), theme="night", mode="rank", limit=30)
+            doc = html.fromstring(pages[0].html)
+            label = doc.xpath('//span[@class="username" and @data-uid="1"]')[0].text_content().strip()
+            self.assertEqual(label, "春季算…练队员")
+            with self.assertRaisesRegex(PeeperError, "UID"):
+                handler.get_user(name=label)
+            self.assertIsNone(handler.get_user(name="春季算…练队乙"))
+            fetch.assert_not_called()
+            daily.rankings[2].user.name = "春季算乙练队甲"
+            self.assertEqual(handler.get_user(name=label), "1")
+
+    def test_invisible_characters_cannot_redirect_a_qualified_name(self):
+        daily = long_board(4)
+        daily.rankings[2].user.name = "Alice"
+        daily.rankings[3].user.name = "Alice (UID 1)"
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
+        ):
+            for mark in ("\u200b", "\u2060", "\u2063", "\u00ad", "\ufeff", "\u200d", "\ufe0f"):
+                with self.subTest(mark=repr(mark)):
+                    daily.rankings[1].user.name = "Alice" + mark
+                    model = BoardViewDataModel(daily, date.today(), mode="rank")
+                    self.assertEqual(model.names["1"].uid_suffix, " (UID 1)*")
+                    self.assertEqual(handler.get_user(name=model.names["1"].qualified), "1")
+                    self.assertEqual(handler.get_user(name="Alice (UID 1)*"), "1")
+                    self.assertEqual(handler.get_user(name="Alice (UID 1)"), "3")
+                    self.assertEqual(handler.get_user(name="Alice (UID 2)"), "2")
+            daily.rankings[1].user.name = "👩🏾‍🚀" * 10
+            daily.rankings[2].user.name = daily.rankings[1].user.name
+            model = BoardViewDataModel(daily, date.today(), mode="rank")
+            self.assertEqual(model.names["1"].visible, daily.rankings[1].user.name)
+            self.assertEqual(handler.get_user(name="👩🏾‍🚀…👩🏾‍🚀 (UID 1)"), "1")
+
+    def test_typed_short_names_ignore_invisible_joiners_without_redirecting(self):
+        daily = long_board(31)
+        daily.rankings[30].user.name = "春季算乙练队员"
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid) as fetch,
+        ):
+            for mark in ("\u200d", "\ufe0f"):
+                daily.rankings[1].user.name = f"春{mark}季算法集训提高班甲组程序设计训练队员"
+                fetch.reset_mock()
+                with self.subTest(mark=repr(mark)), self.assertRaisesRegex(PeeperError, "UID"):
+                    handler.get_user(name="春季算…练队员")
+                fetch.assert_not_called()
+                self.assertEqual(handler.get_user(name="春季…队员(UID 1)"), "1")
+
+    def test_shortened_name_can_end_with_a_literal_uid(self):
+        daily = long_board(4)
+        daily.rankings[3].user.name = "春季集训程序设计与数据结构算法基础班学生代表李小明 (UID 1)"
+        with inspect_render() as pages:
+            render_daily(daily, self.config, target=date.today(), mode="rank", theme="misc")
+        doc = html.fromstring(pages[0].html)
+        label = doc.xpath('//span[@class="username" and @data-uid="3"]')[0].text_content().strip()
+        self.assertIn("…", label)
+        self.assertTrue(label.endswith(" (UID 1)"))
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid) as fetch,
+        ):
+            self.assertEqual(handler.get_user(name=label), "3")
+            daily.rankings[1].user.name = label.removesuffix(" (UID 1)")
+            fetch.reset_mock()
+            with self.assertRaisesRegex(PeeperError, "UID"):
+                handler.get_user(name=label)
+            fetch.assert_not_called()
+
+    def test_wide_graphemes_keep_both_ends_or_show_uid(self):
+        daily = long_board(30)
+        symbol = "🧑🏿‍🤝‍🧑🏼"
+        daily.rankings[3].user.name = symbol + "队长" + symbol
+        daily.rankings[4].user.name = "👩🏽‍" * 37 + "👩🏽组员"
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
+        ):
+            for theme in ("night", "garden", "press"):
+                with self.subTest(theme=theme), inspect_render() as pages:
+                    render_daily(daily, self.config, target=date.today(), mode="rank", theme=theme, limit=30)
+                    labels = [r.text for r in pages[0].runs()]
+                    shown = symbol + "…" + symbol
+                    self.assertIn(shown, labels)
+                    self.assertEqual(handler.get_user(name=shown), "3")
+                    self.assertEqual(handler.get_user(name=shown.replace("\u200d", "")), "3")
+                    self.assertIn("(UID 4)", labels)
+
+    def test_copied_short_names_require_matching_ends_and_uid_suffix(self):
+        daily = long_board(30)
+        uids = ("100001", "10000002")
+        for i, group in enumerate(("甲", "乙"), 1):
+            daily.rankings[i].user.uid = uids[i - 1]
+            daily.rankings[i].user.name = "春季算法集训提高班" * 2 + group + "程序设计训练队员" * 2
+        with (
+            HydroHandler(self.config) as handler,
+            patch.object(handler, "get_daily", return_value=daily),
+            patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
+        ):
+            for theme in ("misc", "press", "night", "garden"):
+                with self.subTest(theme=theme), inspect_render() as pages:
+                    render_daily(daily, self.config, target=date.today(), theme=theme, mode="rank", limit=30)
+                    doc = html.fromstring(pages[0].html)
+                    for uid in uids:
+                        label = doc.xpath(f'//span[@class="username" and @data-uid="{uid}"]')[0]
+                        query = " ".join(label.text_content().split())
+                        self.assertRegex(query, "春.*….*员")
+                        self.assertIn(f"(UID {uid})", [run.text for run in pages[0].runs()])
+                        self.assertEqual(handler.get_user(name=query), uid)
+                        self.assertIsNone(handler.get_user(name="假" + query[1:]))
+                        self.assertIsNone(handler.get_user(name=query + "*"))
+            self.assertIsNone(handler.get_user(name="… (UID 100001)"))
+            literal = "春季…队员 (UID 10000002)"
+            daily.rankings[4].user.name = literal
+            with self.assertRaisesRegex(PeeperError, "UID"):
+                handler.get_user(name=literal)
+
     def test_layout_added_uid_beats_similar_name_and_avoids_literal_suffixes(self):
         name = "春季算法集训提高班" * 3 + "甲组" + "程序设计训练队员" * 3
         daily = long_board(30)
@@ -300,10 +458,10 @@ class PlatformPaths(OfflineHydro):
             metrics=[
                 UserCardMetric("通过题目", "0"),
                 UserCardMetric("Solved", "10", role="accepted"),
-                ("AC 率", "80%"),
+                ("AC 率", "80"),
             ],
         )
-        self.assertEqual(dict(info.metrics), {"通过题目": "0", "Solved": "10", "AC 率": "80%"})
+        self.assertEqual(dict(info.metrics), {"通过题目": "0", "Solved": "10", "AC 率": "80"})
         self.assertEqual(info.metrics[1][1], "10")
         self.assertEqual([m.role == "accepted" for m in info.iter_metrics()], [False, True, True])
         info.accepted_metrics = {"通过题目"}

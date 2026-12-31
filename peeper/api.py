@@ -16,6 +16,13 @@ def _validate_target(target: date) -> None:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "target 应为 datetime.date")
 
 
+def _theme(config: Config, override: str | None) -> str:
+    theme = config.get_config().get("theme", "misc") if override is None else override
+    if not isinstance(theme, str) or not theme.strip():
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "theme 应为非空字符串")
+    return theme
+
+
 def get_daily(config: Config, target: date, *, cache_only: bool = False) -> DailyJson:
     _validate_target(target)
     if type(cache_only) is not bool:
@@ -66,9 +73,11 @@ def _generate(
     # Validate before an OJ can refresh remote statistics.
     if type(limit) is not int:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为整数")
+    if type(separate_columns) is not bool:
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "separate_columns 应为布尔值")
     if mode not in ("now", "rank", "full"):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"未知榜单类型 {mode}")
-    view = get_view(theme or config.get_config().get("theme", "misc"), "rank" if mode == "rank" else "daily")
+    view = get_view(_theme(config, theme), "rank" if mode == "rank" else "daily")
     if not isinstance(verdict, str):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "verdict 应为字符串")
     verdict = ALIAS_MAP.get(verdict, verdict)
@@ -120,7 +129,7 @@ def generate_user_card(
     query = uid if uid is not None else name
     if (uid is not None and name is not None) or not isinstance(query, str) or not query.strip():
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "请指定 UID 或用户名中的一项")
-    view = get_view(theme or config.get_config().get("theme", "misc"), "user")
+    view = get_view(_theme(config, theme), "user")
     with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config) as handler:
         info = handler.get_user(uid=uid, name=name)
     if info is None:
@@ -140,7 +149,7 @@ def render_user_card(
     """直接用内存中的用户资料出图，头像和站点标志仍按需获取。"""
     if not isinstance(profile, (UserProfileData, UserCardInfo)):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "用户资料类型无效")
-    view = get_view(theme or config.get_config().get("theme", "misc"), "user")
+    view = get_view(_theme(config, theme), "user")
     return _render_card(view, config, profile)
 
 

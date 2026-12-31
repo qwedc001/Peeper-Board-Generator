@@ -2,7 +2,7 @@
 {% set canvas_inset = 32 %}
 {% set canvas_width = 256 + 1056 * board.columns %}
 {% from "shared/components/common.html" import logo as mark, username %}
-{% from "misc/palette.html" import palette with context %}
+{% set palette = pick_gradient() %}
 {% from "misc/ranking.html" import ranking %}
 {% from "misc/summary.html" import summary %}
 {% set full = board.mode == "full" %}
@@ -23,7 +23,10 @@
 
 {% block content %}
 <article class="board" data-mode="{{ board.mode }}"
-         style="--columns:{{ board.columns }}; --start:{{ palette.start }}; --end:{{ palette.end }}">
+         style="--columns:{{ board.columns }}; --start:{{ palette.colors[0] }}; --stops:{{ palette.colors | join(', ') }}">
+  {% if palette.colors | length == 3 %}
+    <div class="radial" aria-hidden="true"><div></div></div>
+  {% endif %}
   <header>
     <h1>{{ mark(logo) }}<span>{{ board.title }}</span></h1>
     <p>{{ board.target.strftime("%Y.%m.%d") }}  {{ source }} Rank List</p>
@@ -38,7 +41,12 @@
         {% if daily and not daily.rows %}
           {{ highlight(board.day ~ "无AC提交", "记录为空") if full else highlight("记录为空", "今日无AC提交") }}
         {% elif full %}
-          {% set tie = "于 " ~ (board.champion.first_at | clock) ~ " 率先通过，成为卷王中的卷王" if board.tied_first else "" %}
+          {% set tie = "" %}
+          {% if board.tied_first_time %}
+            {% set tie = "并列第一 · 多人同秒首次通过" %}
+          {% elif board.tied_first %}
+            {% set tie = "于 " ~ (board.champion.first_at | clock) ~ " 率先通过，成为卷王中的卷王" %}
+          {% endif %}
           {{ highlight(board.day ~ "卷王", username(text, board.champion.user), tie) }}
           {{ ranking(text, board.leaders, "过题数榜单", board.day ~ "过题数") }}
         {% elif daily %}

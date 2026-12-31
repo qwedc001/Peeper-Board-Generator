@@ -1,0 +1,48 @@
+{% from "shared/components/common.html" import username %}
+
+{% macro score(text, row, maximum, width) %}
+  {% set leader = row.rank == 1 and not row.unrated %}
+  {% set rank = "*" if row.unrated else "%02d" | format(row.rank) %}
+  {# 分值最多占正文的四分之一。两侧留白、名次和两处间隔共 122px。 #}
+  {% set limit = (width - 18) // 4 %}
+  {% set size = text.fit_size(row.value, limit, 38, 18) %}
+  {% set remaining = width - 122 - [text.width(row.value, size), limit] | min %}
+  <li class="score{{ ' leader' if leader }}" style="--progress:{{ 100 * [0, row.value] | max / maximum }}%">
+    <b style="font-size:{{ text.fit_size(rank, 73, 35, 12) }}px">{{ rank }}</b>
+    {{ username(text, row.user, remaining, 35, 900 if leader else 500, suffix_size=22) }}
+    <strong style="font-size:{{ size }}px">{{ row.value }}</strong>
+  </li>
+{% endmacro %}
+
+{% macro rankings(text, board, span) %}
+  {# 两张单栏短表长度相近时并排。其他表独占一行，各自在行内分栏。 #}
+  {% set tables = board.tables %}
+  {% set sizes = tables | map(attribute="1.rows") | map("length") | list %}
+  {% set paired = board.separate_columns and board.columns == 1 and tables | length == 2
+                  and sizes | max <= (sizes | min) * 1.5 + 2 %}
+  {% for group in tables | batch(2 if paired else 1) %}
+    {% set columns = 2 if paired else group[0][1].columns %}
+    {% set width = (span - 54 * (columns - 1)) // columns %}
+    <section class="tables" style="--columns:{{ columns }}">
+      {% for title, table in group %}
+        {% for rows in table.chunks or [[]] %}
+          <div class="column">
+            <h2>{{ title }}{{ "（续）" if not loop.first }}</h2>
+            <ol>
+              {% for row in rows %}
+                {% if row.count is defined %}
+                  <li class="omitted">… 省略 {{ row.count }} 人 …</li>
+                {% else %}
+                  {{ score(text, row, [table.maximum, 1] | max, width) }}
+                {% endif %}
+              {% else %}
+                <li class="empty">暂无记录</li>
+              {% endfor %}
+            </ol>
+            {% if table.omitted and loop.last %}<p>另有 {{ table.omitted }} 条记录未列出</p>{% endif %}
+          </div>
+        {% endfor %}
+      {% endfor %}
+    </section>
+  {% endfor %}
+{% endmacro %}

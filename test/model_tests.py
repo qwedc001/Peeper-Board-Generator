@@ -29,6 +29,16 @@ def board(rows, rankings=(), **options):
 
 
 class TestIdentity(TestCase):
+    def test_original_json_data_keyword_on_exported_models(self):
+        user = {"name": "甲", "uid": "01"}
+        ranked = {"user": user, "accepted": "1", "rank": "1", "unrated": False}
+        sent = {"user": user, "score": 100, "verdict": "Accepted", "problem_name": "题", "at": 10}
+        data = DailyJson.from_json(json_data={"submissions": [sent], "rankings": [ranked]})
+        self.assertEqual(data.rankings, [RankingData.from_json(json_data=ranked)])
+        self.assertEqual(data.submissions, [SubmissionData.from_json(json_data=sent)])
+        self.assertEqual(data.rankings[0].user, UserData.from_json(json_data=user))
+        self.assertEqual(data.submissions[0].user.uid, "01")
+
     def calculated(self, prior, rows):
         config = Config(
             ".", {"url": "https://example.invalid/", "exclude_uid": [], "exclude_reg_date": "2020-01-01"}
@@ -109,7 +119,7 @@ class TestIdentity(TestCase):
 
     def test_whitespace_and_real_suffixes(self):
         names = ["甲  乙", "甲\t乙", "甲  乙   (UID 1)", "  保留  原文 "]
-        rows = [submission(str(i), name) for i, name in enumerate(names, 1)]
+        rows = [submission(str(i), name, at=i) for i, name in enumerate(names, 1)]
         self.assertEqual(
             [r.user.text for r in board(rows).daily_ranking.rows],
             ["甲 乙 (UID 1)*", "甲 乙 (UID 2)", *names[2:]],
@@ -133,6 +143,37 @@ class TestIdentity(TestCase):
 
 
 class TestViewData(TestCase):
+    def test_rate_uses_the_same_scale_on_card_and_board(self):
+        for passed, total, expected in [(4, 5, "80.00"), (23, 160, "14.38")]:
+            rows = [submission()] * passed + [submission(verdict="Wrong Answer", score=0)] * (total - passed)
+            card = UserCardViewDataModel(UserProfileData(rows[0].user, "Hydro", submissions=tuple(rows)))
+            self.assertEqual(dict(card.metrics)["AC 率"], expected)
+            self.assertEqual(dict(board(rows).metrics)["通过率"], expected)
+
+    def test_empty_denominator_and_zero_verdict_count_are_distinct(self):
+        empty = board([], verdict="Wrong Answer")
+        zero = board([submission()], verdict="Wrong Answer")
+        self.assertEqual([value for _, value in empty.verdict_metrics], ["0"])
+        self.assertEqual([value for _, value in zero.verdict_metrics], ["1", "0.00"])
+
+        rows = [submission(verdict="Wrong Answer", score=0)] * 23 + [submission()] * 137
+        self.assertEqual(board(rows, verdict="Wrong Answer").verdict_metrics[-1][1], "14.38")
+
+    def test_rank_after_folded_tie_counts_hidden_players(self):
+        rows = [submission(str(i), pid=pid) for i in range(10) for pid in ("A", "B")]
+        rows.append(submission("10"))
+        ranking = board(rows).daily_ranking.rows
+        self.assertTrue(any(isinstance(row, Omitted) for row in ranking))
+        self.assertEqual(ranking[-1].rank, 11)
+
+    def test_no_accepted_submissions_keeps_all_hours(self):
+        model = board([submission(verdict=v, score=0) for v in ("Wrong Answer", "Unknown Error")])
+        self.assertEqual(len(model.hourly), 24)
+        self.assertEqual(sum(slot.total for slot in model.hourly), 2)
+        self.assertFalse(any(slot.accepted for slot in model.hourly))
+        self.assertIsNone(model.first_ac)
+        self.assertEqual(model.breakdown, ["1WA", "1其他"])
+
     def test_expensive_properties_are_lazy_and_per_snapshot(self):
         rows = [submission()]
         with patch("peeper.models.view.board.summarize") as summarize:
@@ -165,7 +206,7 @@ class TestViewData(TestCase):
         zero = UserCardViewDataModel(
             UserProfileData(user, "Hydro", submissions=(submission(verdict="Wrong Answer", score=0),))
         )
-        self.assertEqual(dict(zero.metrics)["AC 率"], "0.00%")
+        self.assertEqual(dict(zero.metrics)["AC 率"], "0.00")
         self.assertEqual(dict(zero.metrics)["平均分数"], "0.00")
 
     def test_hourly_peak_and_unknown_verdict_denominator(self):
@@ -177,20 +218,49 @@ class TestViewData(TestCase):
         model = board(rows, verdict="Wrong Answer")
         self.assertEqual(model.breakdown, ["2AC", "1WA", "1其他"])
         self.assertEqual(model.summary.share("Wrong Answer"), 0.25)
+        self.assertEqual(model.short_note, "WA · 共 1 次提交 · 占全部提交的 25.00%")
+        self.assertEqual(board([], verdict="Wrong Answer").short_note, "WA · 共 0 次提交")
+        self.assertEqual(model.tables, [("WA 排行榜", model.daily_ranking)])
         self.assertEqual(len(model.hourly), 24)
+        self.assertEqual(model.hourly[2].accepted, 2)
         self.assertEqual((model.peak_hour.hour, model.peak_hour.rate), (17, 0))
         self.assertIsNone(model.cumulative_ranking)
         self.assertIsNone(board([]).peak_hour)
+
+    def test_same_second_winners_are_tied(self):
+        model = board([submission("1"), submission("2")], mode="full")
+        self.assertTrue(model.tied_first_time)
+        self.assertIn("并列第一", dict(model.details)["卷王判定"][0])
+
+    def test_summary_keeps_tied_leaders_and_distinguishes_first_ac(self):
+        rows = [submission(str(i), "同名", at=i) for i in range(1, 13)]
+        full = board(rows[::-1], mode="full")
+        self.assertEqual(full.feature.user.uid, "1")
+        self.assertEqual(full.feature.detail, "过题 1 道")
+        details = dict(full.details)
+        self.assertIn("卷王判定", details)
+        leaders = details["过题 Top 5"]
+        self.assertEqual(len(leaders), 11)
+        self.assertEqual(leaders[-1], "另有 2 人并列")
+        self.assertIs(leaders[0].user, full.feature.user)
+        self.assertTrue(leaders[0].user.ambiguous)
+        now = board(rows)
+        self.assertEqual(now.feature.label, "今日最速通过")
+        self.assertEqual(dict(now.details)["首过题目"], ["题目"])
+        self.assertFalse(board(rows, mode="rank").details)
+        self.assertFalse(board([]).details)
 
     def test_history_and_estimate_notes(self):
         data = long_board(1)
         today = date.today()
         data.estimated = True
         self.assertIn("估算", BoardViewDataModel(data, today).note)
+        self.assertIn("估算", BoardViewDataModel(data, today).short_note)
         data.fallback_at = datetime(2025, 1, 2, 0, 4)
         previous = BoardViewDataModel(data, today - timedelta(days=5), mode="full")
         self.assertIn("往期", previous.title)
         self.assertIn("2025-01-02 00:04", previous.note)
+        self.assertEqual(previous.short_note, "累计排名取自次日快照 · 2025-01-02 00:04")
         self.assertNotIn("估算", previous.note)
         empty = DailyJson([], [])
         empty.estimated = True
@@ -228,3 +298,40 @@ class TestViewData(TestCase):
             self.assertEqual(len(table.rows), 100)
             self.assertEqual(table.omitted, 100 if show else 0)
             self.assertEqual([r.rank for r in table.rows], list(range(1, 101)))
+
+    def test_rank_limit_keeps_ties_and_their_omission_marker(self):
+        for count in (2, 9):
+            data = long_board(99 + count)
+            for item in data.rankings[99:]:
+                item.accepted = "1"
+            table = BoardViewDataModel(data, date.today(), mode="rank", limit=100).cumulative_ranking
+            tied = [r for r in table.rows if not isinstance(r, Omitted) and r.rank == 100]
+            self.assertEqual([r.user.uid for r in tied], [str(99 + i) for i in range(min(4, count))])
+            self.assertEqual(sum(r.count for r in table.rows if isinstance(r, Omitted)), max(0, count - 4))
+            self.assertEqual(table.omitted, 0)
+
+    def test_interleaved_stars_do_not_split_tied_ranks(self):
+        data = long_board(628)
+        for i, row in enumerate(data.rankings[4:]):
+            row.accepted = "1"
+            row.unrated = i % 5 == 4
+        for limit, expected in ((5, ["4", "5", "6", "7"]), (10, ["4", "5", "626", "627"])):
+            table = BoardViewDataModel(data, date.today(), mode="rank", limit=limit).cumulative_ranking
+            rated = [row for row in table.rows if not row.unrated]
+            self.assertEqual(
+                [r.user.uid for r in rated if not isinstance(r, Omitted) and r.rank == 5], expected
+            )
+            self.assertEqual([r.count for r in rated if isinstance(r, Omitted)], [496])
+            self.assertEqual(
+                sum(r.count if isinstance(r, Omitted) else 1 for r in table.rows if r.unrated), 124
+            )
+            self.assertEqual(table.omitted, 0)
+            self.assertLessEqual(len(table.rows), 16)
+
+    def test_full_daily_ranking_is_not_truncated_at_one_hundred(self):
+        rows = [submission(str(i), f"选手{i}", str(j)) for i in range(101) for j in range(101 - i)]
+        for mode in ("now", "full"):
+            table = board(rows, mode=mode).daily_ranking
+            self.assertEqual([r.rank for r in table.rows], list(range(1, 102)))
+            self.assertEqual(table.rows[-1].user.uid, "100")
+            self.assertEqual(table.omitted, 0)

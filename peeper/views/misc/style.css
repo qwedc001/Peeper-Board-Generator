@@ -1,27 +1,63 @@
+/* 画布、段距与默认字重 */
 /* Na1coSans 的上升部为 1000，下降部为 319，每行独立取整，避免长榜累积偏差。 */
-article * { line-height: round(nearest, 1.319em, 1px); }
+article * {
+    line-height: round(nearest, 1.319em, 1px);
+}
+
 article {
     --gap: 108px;
     --ink: #000000d0;
     --muted: #00000088;
     --secondary: #00000074;
+    padding-inline: 96px;
     font-weight: 500;
     border-radius: 96px;
-    padding-inline: 96px;
-    background:
-        linear-gradient(var(--veil) 0 0),
-        linear-gradient(var(--diagonal), var(--start), var(--end));
 }
-h1, h2, strong, b { font-weight: 900; }
-h1 { color: var(--accent); }
-h2 { font-size: 72px; }
-h3 { font-size: 36px; font-weight: 700; }
 
-footer { padding-bottom: 163px; color: var(--ink); }
-.board footer:not(:has(.tip)) { padding-bottom: 171px; }
-.tip { display: flex; gap: 12px; align-items: baseline; margin-bottom: 64px; padding-bottom: 5px; }
-.tip strong { font-size: 36px; }
-.tip span { font-size: 28px; line-height: 48px; }
+h1, h2, strong, b {
+    font-weight: 900;
+}
+
+h1 {
+    color: var(--accent);
+}
+
+h2 {
+    font-size: 72px;
+}
+
+h3 {
+    font-size: 36px;
+    font-weight: 700;
+}
+
+/* 提示与页脚 */
+footer {
+    padding-bottom: 163px;
+    color: var(--ink);
+}
+
+.board footer:not(:has(.tip)) {
+    padding-bottom: 171px;
+}
+
+.tip {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    margin-bottom: 64px;
+    padding-bottom: 5px;
+}
+
+.tip strong {
+    font-size: 36px;
+}
+
+.tip span {
+    font-size: 28px;
+    line-height: 48px;
+}
+
 .credits {
     display: flex;
     justify-content: space-between;
@@ -31,16 +67,39 @@ footer { padding-bottom: 163px; color: var(--ink); }
     font-weight: 700;
     color: var(--muted);
 }
-.credits p { min-height: 34px; }
-.credits .source { line-height: 34px; position: relative; top: -4px; }
-.credits > span { width: max-content; white-space: nowrap; flex: none; height: 16px; font-size: 16px; color: #00000048; font-weight: 900; }
+
+.credits p {
+    min-height: 34px;
+}
+
+.credits .source {
+    position: relative;
+    top: -4px;
+    line-height: 34px;
+}
+
+.credits > span {
+    flex: none;
+    width: max-content;
+    height: 34px;
+    line-height: 34px;
+    white-space: nowrap;
+    font-size: 16px;
+    font-weight: 900;
+    color: #00000048;
+}
+
 .brand {
     display: flex;
     gap: 12px;
     align-items: baseline;
     height: 66px;
-    color: var(--ink);
     font-size: 36px;
     font-weight: 900;
+    color: var(--ink);
 }
-.brand span { font-size: 20px; font-weight: 700; }
+
+.brand span {
+    font-size: 20px;
+    font-weight: 700;
+}

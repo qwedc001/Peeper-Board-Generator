@@ -1,0 +1,65 @@
+{% if board.alias != "AC" %}
+  <dl>
+    {% for label, value in board.verdict_metrics %}
+      <div>
+        <dt>{{ label }}</dt>
+        <dd style="font-size:{{ text.fit_size(value, 240, 56, 20) }}px">{{ value }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+{% else %}
+  <dl>
+    {% for _, value in board.metrics %}
+      <div>
+        <dt>{{ ["总提交", "参与人数", "AC 率", "平均分"][loop.index0] }}</dt>
+        <dd style="font-size:{{ text.fit_size(value, 240, 56, 20) }}px">{{ value }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+
+  <figure>
+  <h3>提交时间分布</h3>
+  <svg width="{{ span }}" height="155" aria-hidden="true">
+    {% set peak = board.peak_hour.total if board.peak_hour else 0 %}
+    {% set scale = 104 / peak if peak else 0 %}
+    <path d="M0 145H{{ span }}" stroke-width="2" stroke="var(--muted)"/>
+    {% for slot in board.hourly %}
+      {% set x = span * (slot.hour + 0.5) / 24 %}
+      {% if slot.total %}
+        {# 叶片占用的 18px 不计入提交量和通过量。 #}
+        {% set height = [1, scale * slot.total] | max %}
+        {% set color = "var(--accent)" if slot.total == peak else "var(--moss)" %}
+        <g transform="translate({{ x }} 145)" stroke-width="6">
+          <path d="M0 0V{{ -height - 18 }}" stroke="var(--sage)"/>
+          {{ leaf(0, -6 - height, 18, -19, color) }}
+          {{ leaf(0, 1 - height, -17, -15, color) }}
+          {% if slot.accepted %}
+            <path d="M0 0V-{{ [1, scale * slot.accepted] | max }}" stroke="var(--ink)"/>
+          {% endif %}
+        </g>
+      {% else %}
+        <circle cx="{{ x }}" cy="138" r="4" fill="#ABB798"/>
+      {% endif %}
+    {% endfor %}
+  </svg>
+  <figcaption>
+    {% for hour in range(0, 24, 3) %}<span>{{ "%02d:00" | format(hour) }}</span>{% endfor %}
+  </figcaption>
+  </figure>
+
+  {% set lead = board.feature %}
+  {% set popular = board.popular_problem %}
+  {% set width = span // 2 - 50 %}
+  <section class="highlights">
+    <div>
+      <p>{{ lead.label }} {{ lead.detail }}</p>
+      {{ username(text, lead.user, width, 39, 900, suffix_size=22) if lead.user else "暂无通过" }}
+    </div>
+    <div>
+      <p>{{ board.day }}最受欢迎的题目 {{ popular.users if popular else 0 }} 人提交</p>
+      {{ text.ellipsize(popular.title, width, 39, middle=false) if popular else "暂无提交" }}
+    </div>
+  </section>
+
+  {% include "shared/components/details.html" %}
+{% endif %}

@@ -7,7 +7,7 @@ from math import ceil
 
 from peeper.statistics.ranking import RankingRow
 
-MAX_ROWS = 100
+STAR_ROW_BUDGET = 100
 
 
 @dataclass(frozen=True)
@@ -17,19 +17,42 @@ class Omitted:
     unrated: bool
 
 
-def _fold(rows: list[RankingRow], limit: int | None):
-    for rank, group in groupby(rows, key=lambda row: None if row.unrated else row.rank):
+def _fold_ties(rows: list[RankingRow], limit: int | None):
+    # 星标不占名次，也不能把一组并列拆成若干小组而绕过折叠。
+    for rank, group in groupby(rows, key=lambda row: row.rank):
         block = list(group)
-        cutoff = rank is not None and rank == limit
-        if len(block) <= (4 if cutoff else 5):
+        rated = sum(not row.unrated for row in block)
+        if rated <= (4 if rank == limit else 5):
             yield from block
             continue
-        yield from block[:4] if cutoff else block[:2]
+        # 截止位保留前四人，其他长并列保留首尾各两人。星标仍按原顺序显示。
+        head = 4 if rank == limit else 2
+        hidden = rated - 4
+        index = 0
+        for row in block:
+            if row.unrated:
+                yield row
+                continue
+            index += 1
+            if index <= head or index > head + hidden:
+                yield row
+            elif index == head + 1:
+                yield Omitted(hidden, row.value, False)
+
+
+def _fold(rows: list[RankingRow], limit: int | None):
+    for unrated, group in groupby(_fold_ties(rows, limit), key=lambda row: row.unrated):
+        if not unrated:
+            yield from group
+            continue
+        block = list(group)
+        if len(block) <= 5:
+            yield from block
+            continue
+        yield from block[:2]
         # 星标用户分数可能不同，虚线位于两侧可见分值之间。
-        value = (block[1].value + block[-2].value) / 2 if rank is None else block[0].value
-        yield Omitted(len(block) - 4, value, rank is None)
-        if not cutoff:
-            yield from block[-2:]
+        yield Omitted(len(block) - 4, (block[1].value + block[-2].value) / 2, True)
+        yield from block[-2:]
 
 
 @dataclass(frozen=True)
@@ -44,19 +67,16 @@ class RankingTable:
         if limit is not None:
             rows = [r for r in rows if r.rank <= limit]
         folded = list(_fold(rows, limit))
-        if len(folded) > MAX_ROWS:
-            # 优先给计入排名的选手留位置，其余名额按原顺序补齐。
-            rated = sum(isinstance(r, RankingRow) and not r.unrated for r in folded)
-            spare = max(0, MAX_ROWS - rated)
+        if limit is not None and len(folded) > STAR_ROW_BUDGET:
+            # 名次上限不是行数上限。只限制额外的星标行，保留截止名次的并列和折叠提示。
+            spare = max(0, STAR_ROW_BUDGET - sum(not row.unrated for row in folded))
             visible = []
             for row in folded:
-                if isinstance(row, Omitted) or row.unrated:
+                if row.unrated:
                     if not spare:
                         continue
                     spare -= 1
                 visible.append(row)
-                if len(visible) == MAX_ROWS:
-                    break
             folded = visible
         hidden = len(rows) - sum(r.count if isinstance(r, Omitted) else 1 for r in folded)
         columns = min(3, 1 + len(folded) // 15) if separate else 1

@@ -15,7 +15,7 @@ from peeper.handlers.hydro.ranking import fetch_rankings, is_unrated_user
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
 from peeper.handlers.hydro.user import fetch_user
 from peeper.models import DailyJson, RankingData, SubmissionData, UserProfileData
-from peeper.statistics.ranking import best_rankings_by_uid, display_names, visible_name
+from peeper.statistics.ranking import best_rankings_by_uid, display_names
 from peeper.utils import get_site_icon_url, save_json
 from peeper.utils.cache import (
     fresh_time,
@@ -24,9 +24,12 @@ from peeper.utils.cache import (
     load_snapshot,
 )
 from peeper.utils.lock import file_mutex, resource_key, timeout_seconds
+from peeper.utils.text import matches_label, visible_name
 
 from .client import login
 from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
+
+logger = logging.getLogger(__name__)
 
 
 def _uid_by_name(daily: DailyJson, name: str) -> str | None:
@@ -34,18 +37,25 @@ def _uid_by_name(daily: DailyJson, name: str) -> str | None:
     candidates = defaultdict(set)
     for row in chain(daily.submissions, daily.rankings):
         candidates[row.user.name].add(row.user.uid)
-    query = visible_name(name)
+    query = visible_name(name, for_lookup=True)
+    suffix = re.search(r"\(UID ([^)]+)\)\**$", query)
+    # 原名本身也可能以 “(UID n)” 结尾，先用整串查询，再合并拆出后缀后的命中。
     uids = set()
     for candidate, matches in candidates.items():
-        if visible_name(candidate) == query:
+        if matches_label(candidate, query):
             uids.update(matches)
-    # 既支持原始重名，也支持排版时才加上的 UID。只接受整段展示名，不信任后缀本身。
-    if re.search(r"(?:^| )\(UID [^)]+\)\**$", query):
+    # 姓名和 UID 在模板中是独立元素，复制时中间可能没有空格。核对姓名和完整后缀。
+    if suffix:
         rankings = best_rankings_by_uid(daily.rankings)
         labels = display_names(daily.submissions, rankings.values())
-        uids.update(uid for uid, label in labels.items() if label.qualified == query)
-        if not uids:
-            return None
+        label = labels.get(suffix[1])
+        if label and suffix[0] == label.uid_suffix.strip():
+            shown = query[: suffix.start()].rstrip()
+            if matches_label(label.name, shown):
+                uids.add(label.uid)
+    # 不把缺失的展示名模糊匹配到另一个相似的用户。
+    if not uids and (suffix or "…" in query):
+        return None
     if not uids:
         # 保留 get_close_matches 的阈值和方向，合并所有最高分名称对应的 UID。
         matcher = difflib.SequenceMatcher(b=name)
@@ -90,12 +100,12 @@ class HydroHandler(BasicHandler):
     def begin_session(self):
         if self.config.get_config().get("session") is not None:
             return
-        logging.info("尝试登录获取新 Session")
+        logger.info("尝试登录获取新 Session")
         credentials = self.config.get_config()["credentials"]
         if credentials is not None:
             self._session = self.login(credentials)
             self.config.set_config("session", self._session)
-            logging.info("Session 获取成功")
+            logger.info("Session 获取成功")
 
     def close(self):
         if self._session is not None:
@@ -172,7 +182,7 @@ class HydroHandler(BasicHandler):
         return login(self.url, credentials)
 
     def calculate_ranking(self, submissions: list[SubmissionData]) -> list[RankingData]:
-        logging.info("正在根据昨日排名和今日提交计算当前排名")
+        logger.info("正在根据昨日排名和今日提交计算当前排名")
         yesterday, file_timestamp = load_snapshot(self.config, True)
         ranking_by_uid = best_rankings_by_uid(yesterday.rankings)
 
@@ -207,9 +217,7 @@ class HydroHandler(BasicHandler):
                 )
                 rank = RankingData(submission.user, "0", str(len(ranking_by_uid) + 1), unrated)
                 ranking_by_uid[submission.user.uid] = rank
-                logging.info(
-                    f"检测到新用户 {submission.user.name} (UID {submission.user.uid})，已补入今日榜单。"
-                )
+                logger.info("检测到新用户 (UID %s)，已补入今日榜单。", submission.user.uid)
             rank.accepted = str(int(rank.accepted) + 1)
         # 根据新的 accepted 数量重新排序
         ranking = sorted(ranking_by_uid.values(), key=lambda x: int(x.accepted), reverse=True)
@@ -236,8 +244,8 @@ class HydroHandler(BasicHandler):
         rank = re.search(r"No\.\s*(\d+)", user.progress)
         try:
             recent = fetch_recent_submissions(self.config, uid)
-        except Exception as exc:
-            logging.warning("获取最近提交失败 (%s)", type(exc).__name__)
+        except Exception as exc:  # noqa: BLE001  最近提交是可选信息，获取失败时仍生成名片。
+            logger.warning("获取最近提交失败 (%s)", type(exc).__name__)
             recent = []
 
         return UserProfileData(

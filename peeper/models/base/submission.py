@@ -20,12 +20,12 @@ class SubmissionData:
         return "id", str(self.problem_id)
 
     @classmethod
-    def from_json(cls, row: dict):
+    def from_json(cls, json_data: dict):
         return cls(
-            UserData.from_json(row["user"]),
-            row["score"],
-            row["verdict"],
-            row.get("problem_id", ""),
-            row["problem_name"],
-            row["at"],
+            UserData.from_json(json_data["user"]),
+            json_data["score"],
+            json_data["verdict"],
+            json_data.get("problem_id", ""),
+            json_data["problem_name"],
+            json_data["at"],
         )

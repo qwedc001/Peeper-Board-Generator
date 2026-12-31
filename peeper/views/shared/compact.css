@@ -1,0 +1,108 @@
+/* 紧凑主题的用户名和统计明细 */
+.username {
+    column-gap: 8px;
+}
+
+.username .suffix {
+    margin-left: auto;
+    font-size: 22px;
+    font-weight: 500;
+}
+
+.detail-row {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 1fr);
+    font-weight: 500;
+    font-size: 26px;
+    color: var(--detail-ink, var(--ink));
+}
+
+.detail-row b {
+    font-weight: 700;
+    color: var(--detail-label, var(--accent));
+}
+
+.detail-row p {
+    min-height: 46px;
+}
+
+/* 提示与页脚 */
+footer {
+    padding: 32px 0 var(--footer-bottom);
+    font-weight: 500;
+    color: var(--ink);
+}
+
+.board-note {
+    min-height: 52px;
+    font-size: 27px;
+    color: var(--muted);
+}
+
+.tip {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 56px;
+}
+
+.tip strong {
+    font-weight: 900;
+    font-size: 32px;
+    white-space: nowrap;
+    color: var(--accent);
+}
+
+.tip span {
+    position: relative;
+    top: calc(var(--tip-offset, 5px) - 8px);
+    padding-top: var(--tip-offset, 5px);
+    font-size: 28px;
+    line-height: 46px;
+}
+
+.credits {
+    display: flex;
+    justify-content: space-between;
+    align-items: end;
+    gap: 24px;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+.credits p {
+    min-height: 34px;
+    line-height: 34px;
+}
+
+.credits .brand {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    height: 66px;
+    line-height: inherit;
+    font-size: 36px;
+    font-weight: 900;
+    color: var(--ink);
+}
+
+.credits .brand b {
+    font-weight: inherit;
+    white-space: nowrap;
+}
+
+.credits .brand span {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.credits > span {
+    flex: none;
+    width: max-content;
+    height: 34px;
+    line-height: 34px;
+    font-size: 16px;
+    font-weight: 900;
+    white-space: nowrap;
+    color: color-mix(in srgb, var(--muted) 53%, transparent);
+}

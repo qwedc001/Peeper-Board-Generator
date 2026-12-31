@@ -16,8 +16,8 @@ class DailyJson:
     estimated: bool = False
 
     @classmethod
-    def from_json(cls, row: dict):
+    def from_json(cls, json_data: dict):
         return cls(
-            submissions=[SubmissionData.from_json(item) for item in row["submissions"]],
-            rankings=[RankingData.from_json(item) for item in row["rankings"]],
+            submissions=[SubmissionData.from_json(item) for item in json_data["submissions"]],
+            rankings=[RankingData.from_json(item) for item in json_data["rankings"]],
         )

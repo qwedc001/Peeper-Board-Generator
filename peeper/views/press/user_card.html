@@ -1,0 +1,71 @@
+{% extends "shared/base.html" %}
+{% set font_family = "SourceHanSerifCN" %}
+{% set canvas_width = 1288 %}
+{% from "shared/components/common.html" import logo as mark %}
+{% from "press/components.html" import masthead, tally %}
+
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "press/style.css" %}
+  {% include "press/user_card.css" %}
+{% endblock %}
+
+{% block content %}
+<article>
+  <header>
+    {{ masthead(text) }}
+    <div class="source-line">
+      {% if logo %}<img src="{{ logo }}" alt="">{% else %}{{ mark(none) }}{% endif %}
+      <span>{{ source }}</span>
+      {% if card.platform_name != source %}<b>{{ card.platform_name }}</b>{% endif %}
+    </div>
+  </header>
+
+  <section class="profile rule">
+    <div class="portrait">
+      {% if avatar %}
+        <img src="{{ avatar }}" alt="">
+      {% else %}
+        <b>{{ "?" if card.missing | default(false) else (card.handle | trim)[:1] or "?" }}</b>
+      {% endif %}
+      <svg width="72" height="72" aria-hidden="true">
+        <path fill="var(--accent)" d="M0 9L63 72H0Z"/>
+        <path stroke="var(--paper)" stroke-width="5" d="M0 0L72 72"/>
+      </svg>
+    </div>
+    <div class="identity">
+      <h2>{{ text.ellipsize(card.handle, 754, 80, middle=false) }}</h2>
+      {% if timeline %}<p>{{ timeline | join(" · ") }}</p>{% endif %}
+      {% if social %}<p>{{ social | join(" · ") }}</p>{% endif %}
+    </div>
+  </section>
+
+  {% if card.rating or card.rank %}
+    <dl class="badges">
+      {% for label, value in [("Rating", card.rating), ("排名", card.rank)] if value %}
+        <div>
+          <dt>{{ label }}</dt>
+          <dd style="font-size:{{ text.fit_size(value, 362, 78, 22) }}px">{{ value }}</dd>
+        </div>
+      {% endfor %}
+    </dl>
+  {% endif %}
+
+  {% for row in metrics | batch(4) %}
+    {{ tally(text, row, 54, 1080 / (row | length) - 20) }}
+  {% endfor %}
+
+  {% for part in card.sections if part.lines %}
+    <section class="story">
+      <h2>
+        <svg width="101" height="55" aria-hidden="true">
+          <path fill="var(--accent)" d="M0 0H101L77 55H0Z"/>
+        </svg>
+        <b>{{ "%02d" | format(loop.index) }}</b>{{ part.title }}
+      </h2>
+      {% for line in part.lines if line | trim %}<p>{{ line }}</p>{% endfor %}
+    </section>
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

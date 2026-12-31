@@ -15,11 +15,114 @@ from PIL import Image
 from peeper import render_daily, render_user_card
 from peeper.config import Config
 from peeper.models import UserCardInfo
-from peeper.rendering import assets
-from test.rendering import long_board
+from peeper.rendering import assets, worker
+from test.rendering import inspect_render, long_board
 
 
 class TestAssets(TestCase):
+    def test_vector_avatar_and_logo_are_distinct_pngs_in_every_theme(self):
+        cfg = Config(self.enterContext(TemporaryDirectory()), {"board_name": "OJ"})
+        info = UserCardInfo("Hydro", "李华", avatar_url="avatar", logo_url="logo")
+
+        def fetch(url, deadline):
+            color = "blue" if url == "avatar" else "red"
+            svg = (
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 512">'
+                f'<rect width="1024" height="512" fill="{color}"/></svg>'
+            )
+            source = BytesIO(svg.encode())
+            source.seek(0, 2)  # 模拟 curl 写入后的文件位置
+            return source
+
+        with patch.object(assets, "_fetch_image", fetch):
+            for url, expected in (("avatar", (0, 0, 255, 255)), ("logo", (255, 0, 0, 255))):
+                uri = assets.download_image(url)
+                self.assertTrue(uri.startswith("data:image/png;base64,"))
+                with Image.open(BytesIO(b64decode(uri.split(",")[1]))) as image:
+                    self.assertEqual(image.size, (512, 256))
+                    self.assertEqual(image.getpixel((256, 128)), expected)
+            for theme in ("misc", "press", "night", "garden"):
+                with self.subTest(theme=theme), inspect_render() as pages:
+                    image = render_user_card(info, cfg, theme=theme)
+                    self.assertIn("data:image/png;base64,", pages[0].html)
+                    self.assertNotIn("image/svg+xml", pages[0].html)
+                    with Image.open(BytesIO(image.data)) as card:
+                        card.verify()
+
+    def test_svg_text_is_visible_and_independent_of_the_previous_theme(self):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="70" height="70">'
+            '<text y="55" fill="red" font-size="50">甲</text></svg>'
+        ).encode()
+        worker.close_renderer()
+        first = assets._thumbnail(BytesIO(svg))
+        with Image.open(BytesIO(b64decode(first.split(",")[1]))) as image:
+            self.assertIsNotNone(image.getbbox())
+        for family in ("Na1coSans", "SourceHanSerifCN"):
+            worker.run(lambda engine, family=family: engine.select_font(family))
+            self.assertEqual(assets._thumbnail(BytesIO(svg)), first)
+
+    def test_empty_svg_uses_the_missing_image_fallback(self):
+        source = BytesIO(b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"></svg>')
+        with (
+            patch.object(assets, "_fetch_image", return_value=source),
+            self.assertLogs(assets.__name__, level="WARNING"),
+        ):
+            self.assertIsNone(assets.download_image("https://example.invalid/blank"))
+
+    def test_svg_absolute_units_and_single_sided_dimensions_preserve_aspect(self):
+        for dimensions, expected in (
+            ('width="32"', (32, 16)),
+            ('height="32px"', (64, 32)),
+            ('width="100%" height="32px"', (64, 32)),
+            ('width="48pt" height="24pt"', (64, 32)),
+            ('width="25.4mm" height="0.5in"', (96, 48)),
+        ):
+            svg = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" {dimensions} viewBox="0 0 512 256">'
+                '<rect width="512" height="256" fill="red"/></svg>'
+            ).encode()
+            with self.subTest(dimensions=dimensions), assets._svg_thumbnail(svg) as image:
+                self.assertEqual(image.size, expected)
+                self.assertEqual(image.getbbox(), (0, 0, *expected))
+
+    def test_svg_rejects_invalid_dimensions_and_external_resources_before_render(self):
+        for markup in (
+            '<svg viewBox="0 0 3000 3000"/>',
+            '<svg width="NaN" height="20"/>',
+            '<svg width="1in" viewBox="0 0 0 24"/>',
+            '<svg height="1in" viewBox="0 0 99999 1"/>',
+            '<svg width="10" height="10"><image href="https://example.invalid/a"/></svg>',
+            '<svg width="10" height="10"><use href="https://example.invalid/b"/></svg>',
+            '<svg width="10" height="10"><style>@import "https://example.invalid/c";</style></svg>',
+            '<svg width="10" height="10"><rect fill="url(https://example.invalid/d)"/></svg>',
+            '<!DOCTYPE svg><svg width="10" height="10"/>',
+            '<svg width="10" height="10"><rect>',
+        ):
+            with (
+                self.subTest(markup=markup),
+                patch.object(assets, "_fetch_image", return_value=BytesIO(markup.encode())),
+                patch.object(assets.worker, "run") as draw,
+                self.assertLogs(assets.__name__, level="WARNING"),
+            ):
+                self.assertIsNone(assets.download_image("https://example.invalid/avatar"))
+                draw.assert_not_called()
+
+    def test_legacy_ppm_image(self):
+        source = BytesIO(b"P6\n1 1\n255\n\x10\x30\x50")
+        with patch.object(assets, "_fetch_image", return_value=source):
+            uri = assets.download_image("https://example.invalid/logo")
+        with Image.open(BytesIO(b64decode(uri.split(",")[1]))) as image:
+            self.assertEqual(image.getpixel((0, 0)), (16, 48, 80, 255))
+
+    def test_legacy_qoi_preserves_alpha(self):
+        source = BytesIO()
+        Image.new("RGBA", (3, 2), (3, 77, 86, 199)).save(source, format="QOI")
+        with patch.object(assets, "_fetch_image", return_value=source):
+            uri = assets.download_image("https://example.invalid/avatar")
+        with Image.open(BytesIO(b64decode(uri.split(",")[1]))) as image:
+            self.assertEqual(image.getpixel((1, 1)), (3, 77, 86, 199))
+
     def test_card_image_url_is_escaped_once_before_curl(self):
         request = MagicMock()
         request.getinfo.return_value = 200

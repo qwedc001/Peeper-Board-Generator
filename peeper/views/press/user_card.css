@@ -1,0 +1,198 @@
+/* 刊头与来源 */
+.edition {
+    top: 34px;
+    width: 340px;
+    font-size: 68px;
+}
+
+.edition p {
+    margin-top: -13px;
+}
+
+.edition span {
+    position: absolute;
+    top: 87px;
+    left: 65px;
+    font-size: 36px;
+}
+
+.edition svg {
+    position: absolute;
+    top: 91px;
+    right: 0;
+}
+
+.source-line {
+    display: flex;
+    padding-top: 9px;
+    min-height: 72px;
+    font-weight: 900;
+    font-size: 35px;
+}
+
+.source-line img, .source-line .logo {
+    --stroke: 7px;
+    width: 46px;
+    height: 46px;
+    margin: 1px 16px 0 0;
+    color: black;
+    object-fit: cover;
+}
+
+.source-line span {
+    flex: 1;
+}
+
+.source-line b {
+    max-width: 330px;
+    margin-left: 30px;
+    text-align: right;
+}
+
+/* 头像、昵称与简介 */
+.profile {
+    display: flex;
+    align-items: center;
+    gap: 52px;
+    padding: 54px 0 40px;
+}
+
+.portrait {
+    position: relative;
+    flex: none;
+    width: 274px;
+    height: 274px;
+    background: var(--ink);
+}
+
+.portrait img {
+    display: block;
+    width: 266px;
+    height: 266px;
+    margin: 4px;
+    border: 8px solid var(--paper);
+    object-fit: cover;
+}
+
+.portrait b {
+    display: block;
+    width: 194px;
+    height: 194px;
+    margin: 33px 40px;
+    font-size: 126px;
+    line-height: 214px;
+    text-align: center;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--paper);
+}
+
+.portrait svg {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+}
+
+.identity {
+    flex: 1;
+    min-width: 0;
+}
+
+.identity h2 {
+    height: 109px;
+    font-size: 80px;
+    white-space: nowrap;
+    margin-bottom: 8px;
+}
+
+.identity p {
+    line-height: 49px;
+    white-space: pre-wrap;
+    color: var(--muted);
+}
+
+/* 分数与排名 */
+.badges {
+    display: flex;
+    align-items: center;
+    padding: 21px 0 18px;
+    border-top: 5px solid var(--ink);
+    font-weight: 900;
+}
+
+.badges div {
+    display: flex;
+    flex: 1;
+    gap: 24px;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+}
+
+.badges div + div {
+    border-left: 2px solid var(--rule);
+}
+
+.badges dt {
+    font-size: 32px;
+}
+
+.badges dd {
+    line-height: 1.2;
+    color: var(--accent);
+}
+
+/* 统计栏 */
+.tally {
+    border-top: 3px solid var(--rule);
+}
+
+.tally > div {
+    min-height: 157px;
+    padding-top: 13px;
+}
+
+.tally > div + div::before {
+    top: 28px;
+    height: 100px;
+}
+
+.tally dd {
+    min-height: 77px;
+}
+
+/* 分节标题与正文 */
+.story {
+    margin-bottom: 27px;
+    border-top: 5px solid var(--ink);
+}
+
+.story h2 {
+    position: relative;
+    min-height: 91px;
+    padding: 17px 0 0 116px;
+    font-size: 40px;
+}
+
+.story svg {
+    position: absolute;
+    top: 17px;
+    left: 0;
+}
+
+.story b {
+    position: absolute;
+    top: 19px;
+    left: 4px;
+    width: 68px;
+    font-size: 37px;
+    text-align: center;
+    color: var(--paper);
+}
+
+.story p {
+    position: relative;
+    top: -2px;
+    line-height: 54px;
+    white-space: pre-wrap;
+}

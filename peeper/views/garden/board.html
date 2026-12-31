@@ -1,0 +1,67 @@
+{% extends "shared/base.html" %}
+{% set font_family = "ResourceHanRoundedCN" %}
+{% set font_kerning = "none" %}
+{% from "shared/components/common.html" import username %}
+{% from "garden/botanical.html" import bouquet, heading, petals, leaf %}
+{% set span = 1000 + 264 * (board.columns - 1) %}
+{# 正文两侧各留 60px 纸边和 32px 透明边。 #}
+{% set canvas_width = span + 184 %}
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "garden/style.css" %}
+  {% include "garden/board.css" %}
+{% endblock %}
+
+{% block content %}
+<article class="board" style="width:{{ span + 120 }}px">
+  <header>
+    {{ bouquet() }}
+    <p>{{ text.ellipsize(source, span - 440, 32, middle=false) }}</p>
+    {# 原稿的 600px 标题按整像素取整，保留临界字号。 #}
+    <h1 style="font-size:{{ text.fit_size(board.title, 600.5, 86, 40) }}px">{{ board.title }}</h1>
+    <time>{{ board.target.strftime("%Y.%m.%d") }}</time>
+  </header>
+  {% if board.mode != "rank" %}
+    {% include "garden/summary.html" %}
+  {% endif %}
+  {% for title, table in board.tables %}
+    {% set size = 33 if table.columns > 1 else 36 %}
+    {% set width = (span - (table.columns - 1) * 48) // table.columns %}
+    <section class="ranking">
+      {{ heading(title) }}
+      <div class="columns" style="--column:{{ width }}px; --size:{{ size }}px; --name-top:{{ 0 if table.columns > 1 else -4 }}px">
+        {% for rows in table.chunks %}
+          <ol>
+            {% for row in rows %}
+              {% if row.count is defined %}
+                <li class="omitted">… 省略 {{ row.count }} 人 …</li>
+              {% else %}
+                {% set leader = not row.unrated and row.rank == 1 %}
+                {% set progress = [0, row.value] | max / [1, table.maximum] | max %}
+                {% set score_size = text.fit_size(row.value, 110, 36, 12) %}
+                <li{% if leader %} class="leader"{% endif %}>
+                  {% if leader %}
+                    <svg width="64" height="76" aria-hidden="true">
+                      <g transform="translate(32 38)">{{ petals(0.28, "#EEC4A3") }}</g>
+                    </svg>
+                  {% endif %}
+                  <i style="width:{{ (width - 76) * progress }}px"></i>
+                  {% set rank = "*" if row.unrated else row.rank %}
+                  <b style="font-size:{{ text.fit_size(rank, 64, 29, 12) }}px">{{ rank }}</b>
+                  {# 姓名左侧留 85px 给名次，右侧留出间隔、分数和内边距共 129px。 #}
+                  {{ username(text, row.user, width - 214, size, 900 if leader else 500, suffix_size=22) }}
+                  <strong style="font-size:{{ score_size }}px">{{ row.value }}</strong>
+                </li>
+              {% endif %}
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty">暂无记录</p>
+        {% endfor %}
+      </div>
+      {% if table.omitted %}<p class="remaining">另有 {{ table.omitted }} 条记录未展示</p>{% endif %}
+    </section>
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}
