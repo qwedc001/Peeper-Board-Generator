@@ -173,11 +173,7 @@ dl div:only-child dd {
 }
 
 dl:has(.featured) div:not(:only-child) {
-    padding-block: 24px 15px;
-}
-
-dl:has(.featured) div:not(:only-child) dt {
-    margin-bottom: 6px;
+    padding-block: 30px 15px;
 }
 
 /* 详情与提交时间线 */

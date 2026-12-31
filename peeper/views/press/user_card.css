@@ -102,6 +102,7 @@
     height: 109px;
     font-size: 80px;
     white-space: nowrap;
+    margin-bottom: 8px;
 }
 
 .identity p {
@@ -143,7 +144,7 @@
 
 /* 统计栏 */
 .tally {
-    border-top: 3px solid var(--ink);
+    border-top: 3px solid var(--rule);
 }
 
 .tally > div {

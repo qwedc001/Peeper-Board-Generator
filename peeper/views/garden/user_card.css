@@ -65,7 +65,7 @@ header {
     width: 592px;
     min-height: 380px;
     margin-left: 60px;
-    padding: 52px 0 42px;
+    padding: 86px 0 42px;
 }
 
 .site {
@@ -95,10 +95,9 @@ h1 {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 46px 0 12px;
-    padding: 35px 48px 32px;
-    border-radius: 40px;
-    background: #E1EAD0;
+    margin-inline: -60px;
+    padding: 52px 60px 48px;
+    background: #D5E4BD;
 }
 
 .rating span {
@@ -115,8 +114,8 @@ h1 {
 }
 
 .rating b {
-    margin-top: 32px;
-    padding: 9px 29px 13px;
+    margin-top: 20px;
+    padding: 7px 28px 11px;
     border-radius: 80px;
     background: var(--sage);
     font-weight: 900;
@@ -126,21 +125,24 @@ h1 {
 /* 统计栏 */
 dl {
     position: relative;
-    min-height: 147px;
-    padding-bottom: 29px;
+    margin-inline: -60px;
+    padding: 4px 60px 46px;
+    background: var(--wash);
+    margin-bottom: 16px;
 }
 
 dl + dl::before {
     content: "";
     position: absolute;
-    top: 13px;
-    width: 100%;
+    top: 0;
+    left: 60px;
+    right: 60px;
     height: 2px;
     background: var(--rule);
 }
 
 dl div {
-    padding: 32px 10px 0;
+    padding: 26px 10px 0;
 }
 
 dl div + div::before {

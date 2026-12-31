@@ -37,28 +37,32 @@
       {% endif %}
     </div>
   </header>
-  {% if card.rating or card.rank %}
-    {% set pair = card.rating and card.rank %}
-    {% set primary = card.rating or card.rank %}
-    {% set space = 496 if pair else 896 %}
+  {% if card.rating %}
+    {# 评分与徽标共用 1000px，预留 72px 间距和徽标两侧各 28px 的内边距。 #}
+    {% set rank_size = text.fit_size(card.rank, 608, 40, 28) if card.rank else 40 %}
+    {% set rank = text.ellipsize(card.rank | string, 608, rank_size) if card.rank else "" %}
+    {% set space = 1000 - 72 - 56 - text.width(rank, rank_size) if rank else 1000 %}
+    {% set rating_size = text.fit_size(card.rating, space, 128, 40) %}
     <section class="rating">
       <div>
-        <span>{{ "Ranking Points" if card.rating else "排名" }}</span>
-        <strong style="font-size:{{ text.fit_size(primary, space, 128, 40) }}px">{{ primary }}</strong>
+        <span>Ranking Points</span>
+        <strong style="font-size:{{ rating_size }}px">{{ text.ellipsize(card.rating | string, space, rating_size) }}</strong>
       </div>
-      {% if pair %}
-        <b style="font-size:{{ text.fit_size(card.rank, 312, 50, 24) }}px">{{ card.rank }}</b>
-      {% endif %}
+      {% if rank %}<b style="font-size:{{ rank_size }}px">{{ rank }}</b>{% endif %}
     </section>
+  {% elif card.rank %}
+    {% set metrics = [dict(label="排名", value=card.rank)] + metrics | list %}
   {% endif %}
   {% if metrics %}
-    {% for row in metrics | slice((metrics | length / 4) | round(0, "ceil") | int) %}
+    {% set columns = 5 if card.rank and not card.rating else 4 %}
+    {% for row in metrics | slice((metrics | length / columns) | round(0, "ceil") | int) %}
       {% set width = 1000 // (row | length) - 20 %}
       <dl>
         {% for item in row %}
+          {% set size = text.fit_size(item.value, width, 54, 16) %}
           <div>
             <dt>{{ text.ellipsize(item.label, width, 28, 500, middle=false) }}</dt>
-            <dd style="font-size:{{ text.fit_size(item.value, width, 54, 16) }}px">{{ item.value }}</dd>
+            <dd style="font-size:{{ size }}px">{{ text.ellipsize(item.value | string, width, size) }}</dd>
           </div>
         {% endfor %}
       </dl>

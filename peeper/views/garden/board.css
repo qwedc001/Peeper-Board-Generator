@@ -11,6 +11,7 @@ h1 {
 time {
     top: 291px;
     color: var(--gold);
+    font-size: 28px;
 }
 
 /* 提交统计 */
