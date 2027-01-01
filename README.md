@@ -1,12 +1,23 @@
-# Peeper Board Generator
+<h1 align="center">Peeper-Board-Generator</h1>
+<div align="center">
+  <strong>高度模块化的免费开源 OJ 榜单生成器</strong><br>
+</div><br>
 
-把 Hydro 的提交记录和排名生成 PNG 榜单或用户名片。可以直接使用命令行，也可以在机器人里调用同步或异步 Python API。
+<div align="center">
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/blob/master/pyproject.toml"><img alt="Supported Python Version" src="https://img.shields.io/badge/Python-3.11+-teal?style=flat-square"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/commits"><img alt="GitHub Last Commit" src="https://img.shields.io/github/last-commit/qwedc001/Peeper-Board-Generator?style=flat-square"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/qwedc001/Peeper-Board-Generator?style=flat-square&label=Peeper-Board-Generator"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/graphs/contributors"><img alt="GitHub contributors" src="https://img.shields.io/github/contributors/qwedc001/Peeper-Board-Generator?style=flat-square"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/commits"><img alt="GitHub commit activity" src="https://img.shields.io/github/commit-activity/y/qwedc001/Peeper-Board-Generator?style=flat-square"></a>
+</div>
+
+为方便鼓励学生与量化学生训练成效而生的榜单生成工具。自定义自由度高，支持直接通过 python 进行类似命令行类调用或者使用 Python API 作为模块化插件给机器人等使用。
 
 [主题](#榜单主题) · [样图](#样图) · [Python API 与架构](docs/architecture.md) · [主题开发](docs/themes.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
 
 ## 快速开始
 
-需要 Python 3.11+、uv 和 Git。四套主题均用 Jinja2 填充 HTML/CSS 模板，在 Python 进程内通过 Takumi 生成 PNG。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+需要 Python 3.11+、uv 和 Git。在仓库根目录安装依赖并复制 [配置示例](config_example.json)。
 
 ```bash
 git submodule update --init --recursive
@@ -14,11 +25,9 @@ uv sync --frozen
 cp -n config_example.json config.json
 ```
 
-无需安装浏览器。Misc 和夜航使用 `peeper/fonts/na1co-sans` 子模块，赛点晨报和苔庭的[字体](peeper/fonts/README.md)随仓库提供。
+填写站点或 Hydro 域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
 
-已有 `config.json` 时跳过复制。填写 Hydro 站点或域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
-
-**首次生成可能在 Hydro 上执行 `problemStat` 和 `rp` 刷新任务。** 请使用有相应权限的账号。只想在本地试跑时，执行 `uv run --frozen python -m test.audit`，无需配置或真实凭据。
+**对于 Hydro 榜单，每次生成可能在 Hydro 上执行 `problemStat` 和 `rp` 刷新任务。** 请使用有超管权限的账号。只想在本地试跑时，执行 `uv run --frozen python -m test.audit`，无需配置或真实凭据。
 
 ```bash
 uv run python main.py --now --id demo --output today.png
@@ -30,7 +39,7 @@ uv run python main.py --now --id demo --output today.png
 
 四套主题都支持今日榜、昨日与历史榜、累计排名和用户名片。命令行和 Python API 默认使用 `misc`。在单个榜单的配置中设置 `"theme": "garden"` 即可切换为苔庭。命令行的 `--theme` 或 Python 接口的 `theme` 参数仅覆盖本次出图。
 
-下面四张图使用同一份「今日榜」样例，模拟 9 名选手一天内的 40 次提交。站名用 `YOUR Online Judge` 占位，选手资料、题名和提交记录均为虚构。打开 [Studio](docs/themes.md#主题编辑器)，切换主题即可复现。选择「WA 榜」可查看同一天的 10 次错误答案。
+下面四张图使用同一份「今日榜」样例，模拟 9 名选手一天内的 40 次提交。打开 [Studio](docs/themes.md#主题编辑器)，切换主题即可复现。选择「WA 榜」可查看同一天的 10 次错误答案。
 
 ![同一份今日榜，从左到右为 Misc、赛点晨报、夜航和苔庭](docs/images/themes.png)
 
@@ -59,7 +68,7 @@ uv run python main.py --now --id demo --output today.png
 
 ### 机器人与多配置
 
-常驻机器人建议调用 [`peeper.aio`](docs/architecture.md#选择调用方式)。同一进程内的请求共用一个渲染线程，按需切换字体。低内存服务器还应限制上游请求数，多个 CLI 进程各自占用独立的渲染内存。
+常驻机器人建议调用 [`peeper.aio`](docs/architecture.md#选择调用方式)。同一进程内的请求共用一个渲染线程，按需切换字体。
 
 ```bash
 uv run python main.py --config configs/group.json --id demo --now --request-dir jobs/message-123
@@ -92,13 +101,13 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 | 2024-10 | [v1.2.1](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.1) 重构榜单布局，支持多栏展示 |
 | 2026-09 | [v1.2.5](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.5) 支持查询往期榜单和选择排名快照 |
 | 2026-10 至 11 | 增加[用户名片](https://github.com/qwedc001/Peeper-Board-Generator/pull/77)和[过题数排行](https://github.com/qwedc001/Peeper-Board-Generator/pull/81) |
-| 2026-12 | [PR #84](https://github.com/qwedc001/Peeper-Board-Generator/pull/84) 引入同步与异步 API、跨进程刷新互斥、请求与缓存隔离、离线审计，尚未单独发版 |
+| 2026-12 | [PR #84](https://github.com/qwedc001/Peeper-Board-Generator/pull/84) 引入同步与异步 API、跨进程刷新互斥、请求与缓存隔离 |
 
-后续计划包括完善 Misc 主题、扩展 Codeforces 和 AtCoder 支持、补充 QQ 机器人接入示例。目前内置平台仅有 Hydro。
+后续计划包括扩展 Codeforces 和 AtCoder 支持、补充 QQ 机器人接入示例。目前内置平台仅有 Hydro。
 
 ## 开发与贡献
 
-改主题时，运行 `uv run --frozen python -m studio`，用浏览器打开终端里的本机地址。直接在 Takumi 生成的 PNG 上点选元素、定位 CSS、调整内外边距。改样式或换数据时，图片和标注一起刷新。详见[主题编辑器](docs/themes.md#主题编辑器)。
+改主题时，运行 `uv run --frozen python -m studio`，用浏览器打开终端里的本机地址。支持直接点选元素、定位 CSS、调整内外边距。改样式或换数据时，图片和标注一起刷新。详见[主题编辑器](docs/themes.md#主题编辑器)。
 
 提交前运行 `uv run --frozen python -m test.audit`。想并排检查版式时，单独运行 `uv run --frozen python -m test.visual_preview`，样图写入 `preview/offline/`。参阅[用户路径审计](docs/user-paths.md)和[离线测试与真实站点验收](docs/offline-audit.md)。
 
