@@ -57,6 +57,16 @@ def exercise(page, root: Path):
 
     ready()
     expect(page.locator("#styles")).to_be_hidden()
+    page.click("#params-tab")
+    page.check("#fix-sky")
+    page.fill("#sky-time", "17:30")
+    ready()
+    markup = frame()[0]["html"]
+    assert 'data-scene="dusk"' in markup and "22:30:00" in markup
+    page.click("#reset-params")
+    ready()
+    assert 'data-scene="night"' in frame()[0]["html"]
+    page.click('[data-tab="css"]')
     select('//div[@class="features"]', "div.features")
     margin = page.input_value("#margin-top")
     # 拖住一次渲染，交错输入时旧响应不能覆盖较新的草稿。

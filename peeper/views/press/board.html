@@ -41,7 +41,7 @@
   <header>
     {{ masthead(text, board) }}
     <div class="byline">
-      <span>{{ text.ellipsize(source, span - 130, 28, 500, middle=false) }}</span>
+      <span>{{ text.ellipsize(source ~ " Rank List", span - 130, 28, 500) }}</span>
       {{ checkers() }}
     </div>
   </header>

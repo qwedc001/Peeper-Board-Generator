@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block content %}
-<article class="card" data-scene="{{ scene(now.hour) }}">
+<article class="card" data-scene="{{ scene((sky_time | default(now)).hour) }}">
   <header>
     {% include "horizon/skyline.svg" %}
     <svg width="350" height="24" aria-hidden="true">

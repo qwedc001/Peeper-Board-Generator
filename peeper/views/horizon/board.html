@@ -10,13 +10,13 @@
 {% endblock %}
 
 {% block content %}
-<article class="board" data-scene="{{ scene(now.hour) }}" style="--span:{{ span }}px">
+<article class="board" data-scene="{{ scene((sky_time | default(now)).hour) }}" style="--span:{{ span }}px">
   <header>
     {% include "horizon/skyline.svg" %}
     <h1 style="font-size:{{ text.fit_size(board.title, 580, 72, 40) }}px">
       {{ mark(logo) }}<span>{{ board.title }}</span>
     </h1>
-    <p>{{ text.ellipsize(board.target.strftime("%Y.%m.%d") ~ " · " ~ source, span - 530, 26, 500, middle=false) }}</p>
+    <p>{{ text.ellipsize(board.target.strftime("%Y.%m.%d") ~ " · " ~ source ~ " Rank List", span - 480, 26, 500) }}</p>
   </header>
   {% if board.mode != "rank" %}
     {% include "horizon/summary.html" %}

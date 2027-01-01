@@ -40,6 +40,7 @@
         <button data-tab="css" aria-pressed="true"><svg><use href="#style-icon"/></svg>样式</button>
         <button data-tab="html"><svg><use href="#code-icon"/></svg>模板</button>
         <button data-tab="data"><svg><use href="#data-icon"/></svg>数据</button>
+        <button data-tab="params" id="params-tab" hidden><svg viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>参数</button>
       </nav>
       <div id="fallback" class="warning" hidden>当前主题缺少这个入口，正在预览 Misc。保存会修改对应的 Misc 或共享文件。</div>
       <div id="file-tools">
@@ -61,6 +62,25 @@
         </div>
       </div>
       <div class="foot" id="file-info"><span id="saved"></span><span id="location"></span></div>
+      <div id="params" hidden>
+        <div class="row">
+          <h2>主题参数</h2>
+          <button id="reset-params" class="plain"><svg><use href="#reset-icon"/></svg>恢复默认</button>
+        </div>
+        <div id="sky-params" class="row">
+          <label><input type="checkbox" id="fix-sky">固定配色时间</label>
+          <input id="sky-time" type="time" aria-label="配色时间" value="22:30" disabled>
+        </div>
+        <div id="gradient-params">
+          <div class="row"><label for="gradient">渐变色组</label><select id="gradient"><option value="">跟随样例</option></select></div>
+          <label class="row"><input id="reverse" type="checkbox">反转渐变</label>
+        </div>
+        <div id="accent-params" class="row">
+          <label for="accent">名片主题色</label>
+          <input id="accent-picker" type="color" aria-label="选取主题色">
+          <input id="accent" type="text" placeholder="#0072FF" spellcheck="false">
+        </div>
+      </div>
       <div id="data" hidden>
         <div class="row">
           <div class="segment">

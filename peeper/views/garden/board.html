@@ -16,7 +16,7 @@
 <article class="board" style="width:{{ span + 120 }}px">
   <header>
     {{ bouquet() }}
-    <p>{{ text.ellipsize(source, span - 440, 32, middle=false) }}</p>
+    <p>{{ text.ellipsize(source ~ " Rank List", span - 440, 32) }}</p>
     {# 原稿的 600px 标题按整像素取整，保留临界字号。 #}
     <h1 style="font-size:{{ text.fit_size(board.title, 600.5, 86, 40) }}px">{{ board.title }}</h1>
     <time>{{ board.target.strftime("%Y.%m.%d") }}</time>

@@ -273,7 +273,7 @@ def _image(value: str) -> str:
     return _thumbnail(BytesIO(b64decode(encoded, validate=True)))
 
 
-def context(data: dict) -> dict:
+def context(data: dict, *, misc: bool = True) -> dict:
     """固定时钟、提示和渐变，让相邻两次预览只反映编辑内容。"""
     if not isinstance(data, dict):
         raise TypeError("请填写一个 JSON 对象")
@@ -294,7 +294,7 @@ def context(data: dict) -> dict:
             sections=[UserCardSection(**item) for item in data.get("sections", [])],
         )
         accent = normalize_accent(data.get("accent_color", ""))
-        if data.get("accent_color") and not accent:
+        if misc and data.get("accent_color") and not accent:
             raise ValueError("主题色请用十六进制，例如 #0072FF")
         return {
             **card_fields(card),
@@ -313,9 +313,12 @@ def context(data: dict) -> dict:
         raise ValueError("未知的榜单类型或评测结果")
     if mode != "now" and verdict != "Accepted":
         raise ValueError("仅今日榜可以按评测结果筛选")
-    number = int(data.get("gradient", 126))
+    number = int(data.get("gradient", 126)) if misc else 126
     if not 1 <= number <= len(gradients()):
         raise ValueError(f"渐变编号应在 1 到 {len(gradients())} 之间")
+    gradient = gradients()[number - 1]
+    if misc and data.get("reverse"):
+        gradient = gradient._replace(colors=gradient.colors[::-1])
     board = BoardViewDataModel(
         _daily(data, target),
         target,
@@ -333,5 +336,5 @@ def context(data: dict) -> dict:
         "now": now,
         "cutoff": board.data.snapshot_at,
         "logo": _image(data.get("logo", "")),
-        "pick_gradient": lambda: gradients()[number - 1],
+        "pick_gradient": lambda: gradient,
     }
