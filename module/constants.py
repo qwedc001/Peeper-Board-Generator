@@ -1,1 +1,1 @@
-VERSION_INFO = "v1.2.5"
+VERSION_INFO = "v1.2.6"
