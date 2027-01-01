@@ -301,7 +301,7 @@ aside {
 /* 代码与行号 */
 #tabs {
     display: flex;
-    gap: 16px;
+    gap: 5px;
 }
 #tabs button {
     border: 0;
@@ -416,6 +416,21 @@ aside {
 }
 
 /* 表单 */
+#params label {
+    display: flex;
+    align-items: center;
+    justify-content: start;
+    gap: 7px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+#params select {
+    width: 66%;
+    min-width: 0;
+}
+#accent {
+    width: 45%;
+}
 #data {
     flex: 1;
 }
@@ -722,7 +737,8 @@ input[type="checkbox"] {
     height: 33px;
     padding: 5px 7px;
 }
-.properties input[type="color"] {
+input[type="color"] {
+    height: 33px;
     padding: 1px 4px;
     cursor: pointer;
 }
@@ -768,9 +784,6 @@ input[type="checkbox"] {
     }
     .bar {
         padding-inline: 8px;
-    }
-    #tabs {
-        gap: 5px;
     }
 }
 @media (max-width: 970px) {

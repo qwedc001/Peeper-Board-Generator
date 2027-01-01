@@ -1,0 +1,59 @@
+{% extends "shared/base.html" %}
+{% set canvas_width = 1336 %}
+{% from "shared/components/common.html" import logo as mark %}
+{% from "horizon/components.html" import heading, portrait, panel, scene %}
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "horizon/style.css" %}
+  {% include "horizon/user_card.css" %}
+{% endblock %}
+
+{% block content %}
+<article class="card" data-scene="{{ scene((sky_time | default(now)).hour) }}">
+  <header>
+    {% include "horizon/skyline.svg" %}
+    <svg width="350" height="24" aria-hidden="true">
+      {% for i in range(24) %}
+        <rect x="{{ i * 15 }}" width="4" height="{{ 12 if i % 4 else 24 }}" fill="{{ 'var(--muted)' if i % 4 else 'var(--accent)' }}"/>
+      {% endfor %}
+    </svg>
+    <h1>选手名片</h1>
+    <div class="source-id">
+      <div class="badge">{% if logo %}<img src="{{ logo }}" alt="">{% else %}{{ mark(none) }}{% endif %}</div>
+      <div>
+        <p>{{ text.ellipsize(source, 368, 28, 500, middle=false) }}</p>
+        {% if source != card.platform_name %}<p>{{ text.ellipsize(card.platform_name, 368, 27, 500, middle=false) }}</p>{% endif %}
+      </div>
+    </div>
+  </header>
+  <div class="identity">
+    {{ portrait(avatar, "?" if card.missing | default(false) else card.handle.strip()[:1] or "?") }}
+    <div class="profile">
+      <h3>{{ text.ellipsize(card.handle, 804, 63, middle=false) }}</h3>
+      {% if timeline %}<p>{{ timeline | join(" · ") }}</p>{% endif %}
+      {% if social %}<p class="accepted">{{ social | join(" · ") }}</p>{% endif %}
+    </div>
+  </div>
+  {% if card.rating or card.rank %}
+    {{ panel(text, [dict(label="Rating", value=card.rating, role="featured"),
+              dict(label="排名", value=card.rank, role="featured")] | selectattr("value") | list) }}
+  {% endif %}
+  {% for group in metrics | batch(4) %}{{ panel(text, group) }}{% endfor %}
+  {% for section in card.sections %}
+    <section>
+      {% if section.title %}{{ heading(section.title) }}{% endif %}
+      {% for line in section.lines %}
+        {% if line | trim %}
+          {% if section.verdicts is none %}
+            <p>{{ line }}</p>
+          {% else %}
+            {% set ac = loop.index0 < section.verdicts | length and section.verdicts[loop.index0] == "Accepted" %}
+            <p class="event{{ ' passed' if ac }}">{{ line }}</p>
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+    </section>
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

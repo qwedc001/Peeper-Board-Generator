@@ -9,6 +9,7 @@ from pathlib import Path
 from jinja2 import TemplateSyntaxError
 
 from peeper.models.base.verdict import ALIAS_MAP
+from peeper.rendering.palette import gradients
 
 from .preview import preview, theme_entries
 from .samples import presets
@@ -104,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
                     "revision": revision,
                     "files": files,
                     "entries": theme_entries(files),
+                    "gradients": [group.name for group in gradients()],
                     "samples": presets(),
                     "verdicts": list(ALIAS_MAP),
                 }

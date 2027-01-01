@@ -1,4 +1,4 @@
-"""可选的编辑器端到端冒烟测试。只修改临时主题副本，运行方式见 docs/offline-audit.md。"""
+"""可选的编辑器端到端冒烟测试。只修改临时主题副本，运行方式见 docs/testing/offline-audit.md。"""
 
 import argparse
 import base64
@@ -51,12 +51,22 @@ def exercise(page, root: Path):
         expect(page.locator("#crumbs button").last).to_have_text(label)
         expect(page.locator("#bounds")).to_be_visible()
 
-    style = root / "night/board.css"
+    style = root / "horizon/board.css"
     original = style.read_text(encoding="utf-8")
     code = page.locator("#code")
 
     ready()
     expect(page.locator("#styles")).to_be_hidden()
+    page.click("#params-tab")
+    page.check("#fix-sky")
+    page.fill("#sky-time", "17:30")
+    ready()
+    markup = frame()[0]["html"]
+    assert 'data-scene="dusk"' in markup and "22:30:00" in markup
+    page.click("#reset-params")
+    ready()
+    assert 'data-scene="night"' in frame()[0]["html"]
+    page.click('[data-tab="css"]')
     select('//div[@class="features"]', "div.features")
     margin = page.input_value("#margin-top")
     # 拖住一次渲染，交错输入时旧响应不能覆盖较新的草稿。
@@ -97,7 +107,7 @@ def exercise(page, root: Path):
     select("//header", "header")
     padding = page.input_value("#padding-top")
     bottom = page.input_value("#margin-bottom")
-    expect(page.locator("#rules button").first).to_contain_text("night/board.css")
+    expect(page.locator("#rules button").first).to_contain_text("horizon/board.css")
     page.fill("#padding-top", "48")
     page.fill("#margin-bottom", "-12")
     ready()
@@ -156,7 +166,7 @@ def exercise(page, root: Path):
     template = code.input_value()
     before = image.get_attribute("src")
     code.fill("{% if %}")
-    expect(page.locator("#error")).to_contain_text("night/board.html")
+    expect(page.locator("#error")).to_contain_text("horizon/board.html")
     expect(image).to_have_attribute("src", before)
     expect(page.locator("#export")).to_be_disabled()
     code.fill(template.replace("{{ board.title }}", "自定义标题"))
@@ -254,7 +264,7 @@ def exercise(page, root: Path):
     assert frame()[1] == png
     # 新增单入口主题时，文件选择器和真实出图同步使用 Misc 回退。
     (root / "minimal").mkdir()
-    (root / "minimal/board.html").write_text('{% extends "night/board.html" %}', encoding="utf-8")
+    (root / "minimal/board.html").write_text('{% extends "horizon/board.html" %}', encoding="utf-8")
     page.select_option("#theme", "minimal")
     ready()
     expect(page.locator("#fallback")).to_be_visible()

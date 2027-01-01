@@ -4,7 +4,7 @@
 
 | 主题 | 字体与来源 | 使用的字重 | 许可 |
 | --- | --- | --- | --- |
-| Misc、夜航 | [Na1co Sans](https://github.com/Floating-Ocean/na1co-sans/tree/6598bdde1e4db1ea4c310cc224832193f035abd0) | Regular、Medium、Bold、Black | [SIL OFL 1.1](https://github.com/Floating-Ocean/na1co-sans/blob/6598bdde1e4db1ea4c310cc224832193f035abd0/OFL.txt) |
+| Misc、朝夕 | [Na1co Sans](https://github.com/Floating-Ocean/na1co-sans/tree/6598bdde1e4db1ea4c310cc224832193f035abd0) | Regular、Medium、Bold、Black | [SIL OFL 1.1](https://github.com/Floating-Ocean/na1co-sans/blob/6598bdde1e4db1ea4c310cc224832193f035abd0/OFL.txt) |
 | 赛点晨报 | [Adobe 思源宋体 2.003R](https://github.com/adobe-fonts/source-han-serif/tree/7889f11bf31170b5d092a083b357c8c8130f89e0/SubsetOTF/CN) | Medium、Heavy | [SIL OFL 1.1](SourceHanSerifCN/OFL.txt) |
 | 苔庭 | [Cyano Hao 资源圆体 0.990](https://github.com/CyanoHao/Resource-Han-Rounded/releases/tag/v0.990) | Medium、Heavy | [SIL OFL 1.1](ResourceHanRoundedCN/OFL.txt) |
 

@@ -4,7 +4,7 @@ import { Inspector } from "./inspector.js";
 import { sampleEditor } from "./data.js";
 
 const files = new Files();
-const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", night: "夜航" };
+const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", horizon: "朝夕" };
 let tab = "css",
     file,
     workspaceQuery = {},
@@ -29,6 +29,25 @@ function entry(ext) {
     return (entries[theme()]?.[html] ?? `${theme()}/${html}`).replace(/\.html$/, "." + ext);
 }
 
+// 只覆盖本次请求，不改样例 JSON 和磁盘文件。
+function previewData() {
+    const values = data();
+    const path = entry("html");
+    if (path.startsWith("horizon/")) {
+        if ($("fix-sky").checked) values.sky_time = $("sky-time").value;
+        else $("sky-time").value = values.time || "22:30";
+    } else if (path === "misc/board.html") {
+        if ($("gradient").value) values.gradient = Number($("gradient").value);
+        values.reverse = $("reverse").checked;
+    } else if (path === "misc/user_card.html") {
+        if ($("accent").value) values.accent_color = $("accent").value;
+        const hex = String(values.accent_color || "0072FF").replace(/^#/, "");
+        const rgb = hex.length <= 4 ? hex.slice(0, 3).replace(/./g, "$&$&") : hex.slice(0, 6);
+        if (/^[a-f\d]{6}$/i.test(rgb)) $("accent-picker").value = "#" + rgb;
+    }
+    return values;
+}
+
 function status(text, state = "") {
     $("status").textContent = text;
     $("status").className = state;
@@ -43,9 +62,9 @@ function fail(error) {
 function refreshState() {
     const dirty = files.originals.has(file);
     const conflict = files.conflict(file);
-    $("save").disabled = saving || tab === "data" || !dirty || conflict;
+    $("save").disabled = saving || $("editor").hidden || !dirty || conflict;
     $("reset").disabled = !dirty;
-    $("conflict").hidden = tab === "data" || !conflict;
+    $("conflict").hidden = $("editor").hidden || !conflict;
     $("saved").textContent = dirty ? "当前文件未保存" : "与磁盘一致";
     if (files.originals.size > Number(dirty))
         $("saved").textContent += ` · 共 ${files.originals.size} 份草稿`;
@@ -56,14 +75,20 @@ function refreshState() {
 }
 
 function openTab(next, name) {
-    tab = next;
-    const editing = tab !== "data";
+    const path = entry("html");
+    const folder = path.split("/")[0];
+    $("params-tab").hidden = folder !== "horizon" && folder !== "misc";
+    $("sky-params").hidden = folder !== "horizon";
+    $("gradient-params").hidden = path !== "misc/board.html";
+    $("accent-params").hidden = path !== "misc/user_card.html";
+    tab = next === "params" && $("params-tab").hidden ? "data" : next;
+    const editing = tab === "css" || tab === "html";
     for (const button of document.querySelectorAll("[data-tab]")) {
         pressed(button, button.dataset.tab === tab);
     }
-    $("data").hidden = editing;
+    $("data").hidden = tab !== "data";
+    $("params").hidden = tab !== "params";
     for (const id of ["file-tools", "editor", "file-info"]) $(id).hidden = !editing;
-    const folder = entry("html").split("/")[0];
     $("fallback").hidden = folder === theme();
     if (editing) {
         const names = [...new Set([...Object.keys(files.disk), ...files.originals.keys()])].filter(
@@ -130,11 +155,11 @@ async function render() {
     const version = generation;
     const valid = () => version === generation;
     try {
-        const page = await post("/preview", { theme: theme(), data: data(), drafts: files.drafts });
+        const page = await post("/preview", { theme: theme(), data: previewData(), drafts: files.drafts });
         if (!valid()) return;
         await canvas.display(page, valid);
         if (!valid()) return;
-        if (tab === "data") $("fallback").hidden = entry("html").startsWith(theme() + "/");
+        if (tab === "data") openTab(tab);
         $("export").disabled = false;
         $("error").hidden = true;
         status("实时预览");
@@ -192,6 +217,20 @@ $("code").oninput = (event) => {
     schedule();
 };
 $("theme").onchange = changeScene;
+$("accent-picker").oninput = () => ($("accent").value = $("accent-picker").value);
+$("params").oninput = () => {
+    $("sky-time").disabled = !$("fix-sky").checked;
+    schedule();
+};
+$("reset-params").onclick = () => {
+    if (!$("sky-params").hidden) $("fix-sky").checked = false;
+    if (!$("gradient-params").hidden) {
+        $("gradient").value = "";
+        $("reverse").checked = false;
+    }
+    if (!$("accent-params").hidden) $("accent").value = "";
+    $("params").oninput();
+};
 $("sample").onchange = () => {
     loadSample();
     changeScene();
@@ -232,8 +271,9 @@ async function poll() {
             const available = Object.keys(entries);
             $("theme").replaceChildren(...available.map((name) => new Option(themes[name] || name, name)));
             if (available.includes(currentTheme)) $("theme").value = currentTheme;
-            else if (available.includes("night")) $("theme").value = "night";
+            else if (available.includes("horizon")) $("theme").value = "horizon";
             if (first) {
+                result.gradients.forEach((name, i) => $("gradient").add(new Option(name, i + 1)));
                 loadSample = sampleEditor(result.samples, result.verdicts, () => schedule(), fail);
             }
             openTab(tab, file);

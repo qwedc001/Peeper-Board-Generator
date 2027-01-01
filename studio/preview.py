@@ -1,5 +1,6 @@
 """使用实际主题、字体和出图线程。模板只能引用当前工作区的内存快照。"""
 
+from datetime import time
 from struct import unpack_from
 
 from jinja2 import DictLoader
@@ -39,17 +40,22 @@ def theme_entries(files: dict[str, str]) -> dict[str, dict[str, str]]:
 def preview(files: dict[str, str], theme: str, data: dict, drafts: dict):
     if not isinstance(drafts, dict) or not all(k in files and isinstance(v, str) for k, v in drafts.items()):
         raise ValueError("草稿中有未知文件")
-    values = context(data)
-    entry = "user_card.html" if "card" in values else "board.html"
+    if not isinstance(data, dict):
+        raise TypeError("请填写一个 JSON 对象")
+    entry = "user_card.html" if data.get("mode") == "card" else "board.html"
     entries = theme_entries(files)
     if theme not in entries:
         raise ValueError(f"未知主题 {theme}")
     if entry not in entries[theme]:
         raise ValueError(f"{theme} 没有 {entry} 入口")
+    path = entries[theme][entry]
+    values = context(data, misc=path.startswith("misc/"))
+    if path.startswith("horizon/") and "sky_time" in data:
+        values["sky_time"] = time.fromisoformat(data["sky_time"])
     sources = Sources(files | drafts)
     env = template_environment(sources, SandboxedEnvironment)
     env.globals["pick_accent"] = lambda: "#0072FF"
-    view = env.get_template(entries[theme][entry])
+    view = env.get_template(path)
 
     def draw(engine):
         page = template_page(view, values, engine)

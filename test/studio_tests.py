@@ -28,7 +28,7 @@ class TestStudio(TestCase):
         cls.samples = presets()
 
     def test_theme_smoke(self):
-        for theme in ("misc", "night", "press", "garden"):
+        for theme in ("misc", "horizon", "press", "garden"):
             for name in ("今日榜", "用户名片"):
                 with self.subTest(theme=theme, sample=name):
                     result = preview(self.files, theme, self.samples[name], {})
@@ -82,7 +82,7 @@ class TestStudio(TestCase):
         for theme, name in (
             ("misc", "今日榜"),
             ("garden", "用户名片"),
-            ("night", "三栏排名"),
+            ("horizon", "三栏排名"),
             ("press", "空榜"),
         ):
             with self.subTest(theme=theme):
@@ -98,7 +98,7 @@ class TestStudio(TestCase):
     def test_missing_entry_uses_misc_only_for_a_known_theme(self):
         for entry, sample in (("board", "用户名片"), ("user_card", "今日榜")):
             with self.subTest(entry=entry):
-                files = self.files | {f"new/{entry}.html": self.files[f"night/{entry}.html"]}
+                files = self.files | {f"new/{entry}.html": self.files[f"horizon/{entry}.html"]}
                 data = self.samples[sample]
                 self.assertEqual(preview(files, "new", data, {}), preview(files, "misc", data, {}))
         with self.assertRaisesRegex(ValueError, "未知主题"):

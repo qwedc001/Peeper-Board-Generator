@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="skyline" viewBox="0 0 1200 328" preserveAspectRatio="none" aria-hidden="true">
+  <!-- 日月 -->
+  <circle cx="968" cy="145" r="122" fill="var(--halo)"/>
+  <circle cx="968" cy="145" r="104" fill="var(--band)"/>
+  <circle cx="968" cy="145" r="84" fill="var(--sun)"/>
+  <path fill="var(--band)" d="M880 142h176v2.2h-176Z M880 155h176v3.5h-176Z M880 171h176v5.1h-176Z M880
+      190h176v7h-176Z"/>
+  <!-- 流星 -->
+  <g opacity="var(--meteors)" fill="var(--ink)">
+    <path fill="#456780" d="M599,120 689,92 684,96Z M733,87 823,59 818,63Z M1003,116 1093,88 1088,92Z
+        M1059,68 1149,40 1144,44Z M694,165 784,137 779,141Z"/>
+    <circle cx="684" cy="94" r="3"/>
+    <circle cx="818" cy="61" r="3"/>
+    <circle cx="1088" cy="90" r="3"/>
+    <circle cx="1144" cy="42" r="3"/>
+    <circle cx="779" cy="139" r="3"/>
+  </g>
+  <!-- 城市 -->
+  <path fill="var(--mountain)" d="M600,245 754,172 840,201 935,173 1010,204 1132,145 1200,159 1200,254Z"/>
+  <path fill="var(--ridge)" d="M572,252 717,211 830,226 940,204 1012,216 1200,174 1200,264Z"/>
+  <path fill="var(--tower)" d="M670 232h30v22h-30Z M698 217h30v37h-30Z M726 231h30v23h-30Z M754 168h30v86h-30Z M782
+      199h30v55h-30Z M810 188h30v66h-30Z M838 229h30v25h-30Z M866 209h30v45h-30Z M894 213h30v41h-30Z M922
+      232h30v22h-30Z M950 240h30v14h-30Z M978 233h30v21h-30Z M1006 225h30v29h-30Z M1034 194h30v60h-30Z M1062
+      212h30v42h-30Z M1090 171h30v83h-30Z M1118 122h30v132h-30Z M1146 166h30v88h-30Z M1174 209h30v45h-30Z"/>
+  <path fill="var(--rail)" d="M766 144h3v25h-3Z M1102 147h3v25h-3Z M1130 98h3v25h-3Z M1158 142h3v25h-3Z"/>
+  <path fill="var(--windows)" d="M685 242h7v4h-7Z M703 227h7v4h-7Z M713 237h7v4h-7Z M741 241h7v4h-7Z M759 178h7v4h-7Z M769
+      188h7v4h-7Z M759 198h7v4h-7Z M759 218h7v4h-7Z M769 228h7v4h-7Z M797 209h7v4h-7Z M787 219h7v4h-7Z M787
+      239h7v4h-7Z M815 198h7v4h-7Z M815 218h7v4h-7Z M825 228h7v4h-7Z M815 238h7v4h-7Z M871 219h7v4h-7Z M881
+      229h7v4h-7Z M871 239h7v4h-7Z M909 223h7v4h-7Z M899 233h7v4h-7Z M927 242h7v4h-7Z M1021 235h7v4h-7Z M1049
+      214h7v4h-7Z M1039 224h7v4h-7Z M1049 234h7v4h-7Z M1077 222h7v4h-7Z M1067 232h7v4h-7Z M1095 181h7v4h-7Z M1105
+      191h7v4h-7Z M1095 201h7v4h-7Z M1105 211h7v4h-7Z M1095 221h7v4h-7Z M1133 132h7v4h-7Z M1123 142h7v4h-7Z M1133
+      152h7v4h-7Z M1123 162h7v4h-7Z M1123 182h7v4h-7Z M1133 192h7v4h-7Z M1123 202h7v4h-7Z M1133 212h7v4h-7Z M1123
+      222h7v4h-7Z M1133 232h7v4h-7Z M1151 176h7v4h-7Z M1161 186h7v4h-7Z M1151 196h7v4h-7Z M1151 216h7v4h-7Z M1161
+      226h7v4h-7Z M1151 236h7v4h-7Z M1189 219h7v4h-7Z M1179 229h7v4h-7Z"/>
+  <circle cx="767" cy="144" r="3" fill="#FFBB55"/>
+  <path fill="#FFBB55" d="M769 208h7v4h-7Z M797 229h7v4h-7Z M825 208h7v4h-7Z M853 239h7v4h-7Z M1039 204h7v4h-7Z"/>
+  <circle cx="1103" cy="147" r="3" fill="#FFBB55"/>
+  <path fill="#FFBB55" d="M1105 231h7v4h-7Z"/>
+  <circle cx="1131" cy="98" r="3" fill="#FFBB55"/>
+  <path fill="#FFBB55" d="M1133 172h7v4h-7Z"/>
+  <circle cx="1159" cy="142" r="3" fill="#FFBB55"/>
+  <path fill="#FFBB55" d="M1161 206h7v4h-7Z M1189 239h7v4h-7Z"/>
+  <!-- 公路 -->
+  <path fill="var(--frame)" d="M564 254h636v66h-636Z"/>
+  <path fill="var(--road)" d="M940,243 968,243 1200,315 634,315Z"/>
+  <path fill="var(--rail)" d="M933.22222222,243 935.22222222,243 616,315 580,315Z"/>
+  <path fill="var(--verge)" d="M936.27777778,243 938.27777778,243 653,315 635,315Z"/>
+  <path fill="#EAF2FF" d="M948.5,243 950.5,243 867,315 855,315Z M959.88888889,243 961.88888889,243 1070,315
+      1060,315Z"/>
+  <path fill="var(--verge)" d="M966.22222222,243 968.22222222,243 1197,315 1174,315Z"/>
+  <path fill="#FFBB55" d="M889.6 257h9.5v4h-9.5Z M1003 257h9.5v4h-9.5Z M806.8 275h14v4h-14Z M1066 275h14v4h-14Z
+      M678 303h21v4h-21Z M1164 303h21v4h-21Z"/>
+</svg>

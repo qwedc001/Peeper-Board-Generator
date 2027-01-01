@@ -134,6 +134,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
         }
 
         field(root, data, "source", "站点名称", "text", "YOUR Online Judge");
+        field(root, data, "time", "出图时间", "time", "22:30");
         imageField("logo", "站点标志");
         if (card) {
             field(root, data, "platform_name", "平台");
@@ -141,7 +142,6 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
             imageField("avatar", "头像");
             field(root, data, "rating", "分数");
             field(root, data, "rank", "排名");
-            field(root, data, "accent_color", "Misc 主题色", "text", "#0072FF");
             field(root, data, "timeline", "时间信息 · 每行一项", "lines", []);
             field(root, data, "social", "联系方式 · 每行一项", "lines", []);
             group(
@@ -165,7 +165,6 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
         } else {
             field(root, data, "date", "榜单日期", "date");
             field(root, data, "tip", "页脚提示");
-            field(root, data, "gradient", "Misc 渐变编号", "number", 126);
             if (data.mode === "rank") field(root, data, "limit", "显示名次上限", "number", 10);
             if (!data.mode || data.mode === "now") field(root, data, "verdict", "统计结果", verdicts, "AC");
             field(

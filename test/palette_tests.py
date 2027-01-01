@@ -1,4 +1,4 @@
-"""Misc 配色数据、实际渐变方向、名片选色与主题提示。"""
+"""主题配色、渐变方向、名片选色与主题提示。"""
 
 import hashlib
 from collections import Counter
@@ -24,7 +24,21 @@ class PaletteTests(TestCase):
         root = Path(self.enterContext(TemporaryDirectory()))
         (root / "data").mkdir()
         copyfile(Path(__file__).resolve().parents[1] / "data/tips.json", root / "data/tips.json")
-        self.config = Config(str(root), {"board_name": "OJ", "theme": "night"})
+        self.config = Config(str(root), {"board_name": "OJ", "theme": "horizon"})
+
+    def test_horizon_scene_follows_render_time_on_boards_and_cards(self):
+        board = BoardViewDataModel(DailyJson([], []), date(2025, 12, 31))
+        card = UserCardInfo("OJ", "甲")
+        clock = self.enterContext(patch.object(renderer, "datetime"))
+        for start, end, scene in (
+            (0, 5, "night"), (5, 7, "dawn"), (7, 17, "day"), (17, 19, "dusk"), (19, 24, "night"),
+        ):
+            for hour, minute in ((start, 0), (end - 1, 59)):
+                clock.now.return_value = datetime(2026, 1, 1, hour, minute)
+                for entry, model in (("board", board), ("user_card", card)):
+                    with self.subTest(entry=entry, hour=hour, minute=minute):
+                        page = renderer.render_html(f"horizon/{entry}.html", self.config, model)
+                        self.assertIn(f'data-scene="{scene}"', page)
 
     def test_original_catalog_and_numbers(self):
         # 旧项目锁定版本中 ui-gradient.json 的 SHA-256，忽略检出时的换行符差异。
@@ -84,7 +98,7 @@ class PaletteTests(TestCase):
             automatic = render_user_card(card, self.config, theme="misc")
             self.assertIn("--color:#2D9EE0", pages[0].html)
             self.assertFalse(card.accent_color)
-            for theme in ("night", "garden", "press"):
+            for theme in ("horizon", "garden", "press"):
                 render_user_card(card, self.config, theme=theme)
             self.assertEqual(rng.randrange.call_count, 1)
             self.assertEqual(rng.choice.call_count, 2)
@@ -113,6 +127,6 @@ class PaletteTests(TestCase):
         model = BoardViewDataModel(DailyJson([], []), date.today())
         with patch("peeper.utils.random") as rng:
             rng.choice.side_effect = lambda tips: tip if tip in tips else tips[0]
-            for theme in ("misc", "night", "garden", "press"):
+            for theme in ("misc", "horizon", "garden", "press"):
                 page = renderer.render_html(f"{theme}/board.html", self.config, model)
                 self.assertEqual(tip in page, theme == "misc")

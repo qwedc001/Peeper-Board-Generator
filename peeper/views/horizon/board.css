@@ -1,0 +1,318 @@
+/* 标题与天际线 */
+.board {
+    --detail-ink: var(--muted);
+    --detail-label: var(--rank);
+}
+
+header {
+    height: 266px;
+    padding-top: 84px;
+    margin-top: -52px;
+    margin-bottom: 32px;
+}
+
+.skyline {
+    width: 696px;
+    height: 190px;
+}
+
+h1 {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+h1 > span:last-child {
+    margin-top: 6px;
+}
+
+h1 .logo {
+    --stroke: 14.2px;
+    width: 110px;
+    height: 110px;
+    margin-left: -21px;
+}
+
+header p {
+    margin-top: 6px;
+    font-size: 26px;
+    color: var(--muted);
+}
+
+/* 提交统计 */
+.summary {
+    padding-bottom: 16px;
+}
+
+.panel {
+    background: var(--panel);
+    border-radius: 20px;
+}
+
+dl {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 40px 0 0 0;
+    min-height: 195px;
+    text-align: center;
+}
+
+/* 分类型提交榜单只保留两项指标。 */
+.summary.verdict dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.summary.verdict + .ranking {
+    margin-top: 48px;
+}
+
+dl div {
+    padding: 1px 15px 0;
+}
+
+dl div + div::before {
+    top: 8px;
+    height: 91px;
+}
+
+dt {
+    height: 39px;
+    font-size: 28px;
+}
+
+dd {
+    padding-top: calc((64px - 1em) / 2);
+}
+
+dl div:nth-child(3) dd {
+    color: var(--accent);
+}
+
+/* 分时折线图与图例 */
+figure {
+    min-height: 286px;
+    margin-top: 12px;
+    padding: 0 22px;
+    color: var(--muted);
+}
+
+figcaption {
+    display: flex;
+    align-items: start;
+    gap: 18px;
+    height: 59px;
+    padding: 0 24px 0 16px;
+}
+
+figcaption b {
+    font-size: 30px;
+    color: var(--ink);
+    margin-top: 2px;
+}
+
+figcaption span {
+    margin-top: 5px;
+    font-size: 26px;
+}
+
+.series {
+    display: flex;
+    gap: 18px;
+    margin: 1px 0 0 auto;
+    font-size: 27px;
+}
+
+.series::before {
+    content: "";
+    width: 36px;
+    height: 4px;
+    margin-top: 17px;
+    background: var(--total);
+}
+
+.series + .series {
+    margin-left: 22px;
+}
+
+.series + .series::before {
+    background: var(--accent);
+}
+
+.chart {
+    margin-top: 24px;
+    display: block;
+}
+
+.ticks {
+    position: relative;
+    margin-top: 6px;
+    font-size: 26px;
+}
+
+.ticks span {
+    position: absolute;
+    width: max-content;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    font-size: 20px;
+}
+
+figure .empty {
+    height: 150px;
+}
+
+/* 无提交时收起图表区域，避免面板底部留出大块空白。 */
+figure.empty-figure {
+    min-height: 0;
+}
+
+figure.empty-figure .empty {
+    margin-top: -16px;
+    padding-top: 0px;
+    height: 90px;
+}
+
+/* 首过与热门题目 */
+.features {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px;
+    min-height: 146px;
+    margin-top: 74px;
+    padding: 1px 0 24px;
+    font-size: 40px;
+    font-weight: 700;
+}
+
+.features p {
+    display: flex;
+    gap: 20px;
+    min-height: 47px;
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--muted);
+}
+
+.features b {
+    color: var(--amber);
+}
+
+.details {
+    margin: 20px 0;
+}
+
+/* 榜单分栏与排名行 */
+.ranking {
+    --accent: var(--rank);
+    padding-bottom: 60px;
+}
+
+h2 {
+    margin-top: 16px;
+    padding-top: 10px;
+    height: 72px;
+    font-size: 44px;
+}
+
+h2 svg {
+    margin-top: 4px;
+}
+
+.columns {
+    display: flex;
+    gap: 40px;
+}
+
+ol {
+    width: var(--column);
+    list-style: none;
+}
+
+li {
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr) 126px;
+    grid-template-rows: auto 4px;
+    align-items: baseline;
+    /* 名次、姓名和分数保持基线对齐，并整体贴到进度条上方。 */
+    align-content: end;
+    min-height: 79px;
+}
+
+li b {
+    margin-top: 17px;
+    line-height: 42px;
+    text-align: center;
+    white-space: nowrap;
+    color: var(--accent);
+}
+
+li .username {
+    margin: 13px 31px 0 3px;
+    font-size: var(--name-size);
+}
+
+li strong {
+    margin-top: calc(12px + (39px - 1em) / 2);
+    font-weight: 900;
+    text-align: right;
+    color: var(--accent);
+}
+
+/* 高亮、打星与进度条 */
+.leader {
+    --accent: var(--leader);
+    --bar-opacity: .75;
+}
+
+.leader .username {
+    font-weight: 700;
+}
+
+.unrated {
+    --accent: var(--muted);
+    --bar-opacity: .25;
+    color: var(--muted);
+}
+
+.bar {
+    grid-column: 1 / -1;
+    height: 4px;
+    background: var(--track);
+    margin-top: 5px;
+    border-radius: 2px;
+}
+
+.bar i {
+    display: block;
+    height: 100%;
+    background: var(--accent);
+    opacity: var(--bar-opacity, .52);
+    border-radius: 2px;
+}
+
+/* 折叠行、空状态与底线 */
+.omitted, .empty, .more {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 10px;
+    color: var(--muted);
+}
+
+.omitted {
+    height: 79px;
+    font-size: 28px;
+}
+
+.columns .empty {
+    height: 79px;
+    width: 100%;
+    border-radius: 10px;
+    background: var(--panel);
+    padding-bottom: 7px;
+}
+
+.more {
+    justify-content: end;
+    height: 54px;
+    font-size: 29px;
+}

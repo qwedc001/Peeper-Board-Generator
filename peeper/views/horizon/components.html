@@ -1,0 +1,42 @@
+{% macro scene(hour) -%}
+  {{ "night" if hour < 5 or hour >= 19 else "dawn" if hour < 7 else "day" if hour < 17 else "dusk" }}
+{%- endmacro %}
+
+{% macro heading(title) %}
+  <h2>
+    <svg width="42" height="37" aria-hidden="true">
+      <path d="M0 37L11 0H23L12 37Z M19 37L30 0H42L31 37Z"/>
+    </svg>
+    <span>{{ title }}</span>
+  </h2>
+{% endmacro %}
+
+{% macro portrait(avatar, initial) %}
+  <div class="portrait">
+    <svg width="250" height="250" aria-hidden="true">
+      <circle cx="124" cy="125" r="125" fill="var(--panel)"/>
+      {% for i in range(48) %}
+        {% set major = i % 4 == 0 %}
+        <path d="M244 125h{{ -16 if major else -10 }}" transform="rotate({{ 7.5 * i }} 124 125)"
+              stroke="{{ 'var(--amber)' if 43 <= i <= 45 else 'var(--accent)' if major else 'var(--tick)' }}" stroke-width="4"/>
+      {% endfor %}
+      <circle cx="124" cy="125" r="97" fill="var(--rule)"/>
+    </svg>
+    {% if avatar %}<img src="{{ avatar }}" alt="">
+    {% else %}<b>{{ initial }}</b>{% endif %}
+  </div>
+{% endmacro %}
+
+{% macro panel(text, items) %}
+  {% set count = items | length %}
+  {% set available = 513 if count == 1 else (1080 - (count - 1) * 2) // count - 56 %}
+  <dl style="--columns:{{ count }}">
+    {% for item in items %}
+      {% set size = 78 if item.role == "featured" else 52 %}
+      <div>
+        <dt>{{ item.label }}</dt>
+        <dd class="{{ item.role }}" style="font-size:{{ text.fit_size(item.value, available, size, 22) }}px">{{ item.value }}</dd>
+      </div>
+    {% endfor %}
+  </dl>
+{% endmacro %}

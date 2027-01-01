@@ -105,7 +105,7 @@ class TestAPI(unittest.TestCase):
         self.daily.rankings.clear()
         self.daily.submissions[0].score = None
         with self.assertRaises(PeeperError) as caught:
-            render_daily(self.daily, self.config, target=date.today(), theme="night")
+            render_daily(self.daily, self.config, target=date.today(), theme="horizon")
         self.assertEqual(caught.exception.code, ErrorCode.INTERNAL)
         self.assertIsInstance(caught.exception.__cause__, TypeError)
         self.assertEqual(self.events, [])
@@ -115,7 +115,7 @@ class TestAPI(unittest.TestCase):
             row.verdict = "Accepted"
             row.user = UserData(f"User{i}", str(i), 0)
             row.at = str(row.at)
-        for theme in ("misc", "press", "night", "garden"):
+        for theme in ("misc", "press", "horizon", "garden"):
             for mode in ("now", "full"):
                 with self.subTest(theme=theme, mode=mode):
                     with self.assertRaises(PeeperError) as caught:
@@ -140,7 +140,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(caught.exception.code, ErrorCode.UNKNOWN_THEME)
 
     def test_invalid_display_options_are_rejected_before_fetch(self):
-        for invalid in ([], ["night"], False, ""):
+        for invalid in ([], ["horizon"], False, ""):
             for call in (generate_now, generate_user_card):
                 options = {"uid": "1"} if call is generate_user_card else {}
                 with self.subTest(theme=invalid, call=call):

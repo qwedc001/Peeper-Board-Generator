@@ -1,0 +1,58 @@
+{% extends "shared/base.html" %}
+{% set span = 1080 + (board.columns - 1) * 264 %}
+{% set canvas_width = span + 256 %}
+{% from "shared/components/common.html" import logo as mark, username %}
+{% from "horizon/components.html" import heading, scene %}
+{% block styles %}
+  {% include "shared/compact.css" %}
+  {% include "horizon/style.css" %}
+  {% include "horizon/board.css" %}
+{% endblock %}
+
+{% block content %}
+<article class="board" data-scene="{{ scene((sky_time | default(now)).hour) }}" style="--span:{{ span }}px">
+  <header>
+    {% include "horizon/skyline.svg" %}
+    <h1 style="font-size:{{ text.fit_size(board.title, 580, 72, 40) }}px">
+      {{ mark(logo) }}<span>{{ board.title }}</span>
+    </h1>
+    <p>{{ text.ellipsize(board.target.strftime("%Y.%m.%d") ~ " · " ~ source ~ " Rank List", span - 480, 26, 500) }}</p>
+  </header>
+  {% if board.mode != "rank" %}
+    {% include "horizon/summary.html" %}
+  {% endif %}
+  {% for title, table in board.tables %}
+    {% set size = 38 if table.columns == 1 else 35 %}
+    {% set width = (span - 40 * (table.columns - 1)) // table.columns %}
+    <section class="ranking">
+      {{ heading(title) }}
+      <div class="columns" style="--column:{{ width }}px; --name-size:{{ size }}px">
+        {% for column in table.chunks %}
+          <ol>
+            {% for row in column %}
+              {% if row.count is defined %}
+                <li class="omitted">… 省略 {{ row.count }} 人 …</li>
+              {% else %}
+                {% set leader = row.rank == 1 and not row.unrated %}
+                {% set progress = [row.value, 0] | max / [table.maximum, 1] | max %}
+                <li class="{{ 'leader' if leader else 'unrated' if row.unrated else '' }}">
+                  {% set rank = "*" if row.unrated else "%02d" | format(row.rank) %}
+                  <b style="font-size:{{ text.fit_size(rank, 90, 32, 12, 700) }}px">{{ rank }}</b>
+                  {# 姓名两侧为 90px 名次、126px 分数与 34px 留白。 #}
+                  {{ username(text, row.user, width - 250, size, 700 if leader else 500, 22) }}
+                  <strong style="font-size:{{ text.fit_size(row.value, 126, 32, 12, 700) }}px">{{ row.value }}</strong>
+                  <div class="bar"><i style="width:{{ 100 * progress }}%"></i></div>
+                </li>
+              {% endif %}
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="empty">暂无排名</p>
+        {% endfor %}
+      </div>
+      {% if table.omitted %}<p class="more">另有 {{ table.omitted }} 条未显示</p>{% endif %}
+    </section>
+  {% endfor %}
+  {% include "shared/components/footer.html" %}
+</article>
+{% endblock %}

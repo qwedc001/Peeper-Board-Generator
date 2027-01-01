@@ -22,7 +22,7 @@ from studio.samples import SITE, context, presets
 from test.rendering import long_board, sample_board
 
 OUTPUT = ROOT / "preview" / "offline"
-THEMES = ("misc", "press", "night", "garden")
+THEMES = ("misc", "press", "horizon", "garden")
 
 
 def unrated_board() -> DailyJson:

@@ -58,7 +58,7 @@ class GenerateTest(OfflineHydro):
         daily = long_board(len(names))
         for row, name in zip(daily.rankings, names):
             row.user.name = name
-        for theme in ("misc", "press", "night", "garden"):
+        for theme in ("misc", "press", "horizon", "garden"):
             with self.subTest(theme=theme), inspect_render() as pages:
                 render_daily(daily, self.config, target=date.today(), mode="rank", theme=theme)
                 labels = [run.text for run in pages[0].runs() if "(UID " in run.text]
@@ -173,7 +173,7 @@ class GenerateTest(OfflineHydro):
             self.assertIsNone(native(), "template macros retained the native renderer after close")
 
     def test_template_macros_release_finished_boards_and_cards(self):
-        for theme in ("misc", "press", "night", "garden"):
+        for theme in ("misc", "press", "horizon", "garden"):
             with self.subTest(theme=theme):
                 snapshot = long_board(8)
                 user = snapshot.rankings[0].user
@@ -195,7 +195,7 @@ class GenerateTest(OfflineHydro):
                 SubmissionData(row.user, 100, "Accepted", "1", "数据结构专题" * 10, i)
             )
         with inspect_render() as pages:
-            render_daily(snapshot, self.config, target=date.today(), mode="full", theme="night")
+            render_daily(snapshot, self.config, target=date.today(), mode="full", theme="horizon")
         summary = html.fromstring(pages[0].html).text_content()
         for row in snapshot.rankings:
             self.assertIn(f"(UID {row.user.uid})", summary)
