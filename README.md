@@ -15,8 +15,6 @@
 
 根据 OJ 的提交记录和排名生成榜单和用户图片。支持命令行出图，也可以通过 Python API 接入机器人。
 
-<br>
-
 [快速开始](#快速开始) · [使用指南](docs/README.md) · [用户群](https://qm.qq.com/q/Bt45INhxB0) · [主题预览](docs/showcase/theme-gallery.md)
 
 ## 快速开始
