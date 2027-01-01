@@ -86,7 +86,7 @@ test/                       离线测试和 Hydro 集成测试
 
 ## 从 Python 调用
 
-先按[快速开始](../README.md#快速开始)准备字体和 Python 依赖。以下示例使用本地配置的第一个平台，实际获取今日数据时可能登录 Hydro 并刷新统计。
+先按[快速开始](../../README.md#快速开始)准备字体和 Python 依赖。以下示例使用本地配置的第一个平台，实际获取今日数据时可能登录 Hydro 并刷新统计。
 
 ```python
 from datetime import date
@@ -123,7 +123,7 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 ### 验证与后续工作
 
 - `uv run --frozen python -m unittest test.api_tests` 单独验证公开 API、模拟平台、主题回退、资源释放和 Hydro 缓存，不访问真实站点。
-- 默认运行 `uv run --frozen python -m test.audit`，即使存在本地配置也只使用合成数据。见[离线审计与回归检查](offline-audit.md)。
+- 默认运行 `uv run --frozen python -m test.audit`，即使存在本地配置也只使用合成数据。见[离线审计与回归检查](../testing/offline-audit.md)。
 - 另在临时目录用单日快照生成历史 PNG，检查版本输出、未知榜单 ID 和缺少历史文件时的退出码。
 - 后续用真实 Hydro 环境复核登录、分页和用户名片。Hydro 返回结构化的 `UserProfileData`，今日统计和最近提交分别使用当日记录和跨日记录。
 - 当前支持从源码目录调用。主题和字体随源码提供，提示和可选的 `logo.png` 从工作目录下的 `data` 读取。独立安装包的资源分发尚未验证。

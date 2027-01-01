@@ -1,113 +1,97 @@
-# Peeper Board Generator
+<h1 align="center">Peeper-Board-Generator</h1>
+<div align="center">
+  <strong>高度模块化的免费开源 OJ 榜单生成器</strong><br>
+</div><br>
 
-把 Hydro 的提交记录和排名生成 PNG 榜单或用户名片。可以直接使用命令行，也可以在机器人里调用同步或异步 Python API。
+<div align="center">
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/blob/master/pyproject.toml"><img alt="Supported Python Version" src="https://img.shields.io/badge/Python-3.11+-teal?style=flat-square"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/commits"><img alt="GitHub Last Commit" src="https://img.shields.io/github/last-commit/qwedc001/Peeper-Board-Generator?style=flat-square"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/releases/latest"><img alt="GitHub Release" src="https://img.shields.io/github/v/release/qwedc001/Peeper-Board-Generator?style=flat-square&label=Peeper-Board-Generator"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/graphs/contributors"><img alt="GitHub contributors" src="https://img.shields.io/github/contributors/qwedc001/Peeper-Board-Generator?style=flat-square"></a>
+  <a href="https://github.com/qwedc001/Peeper-Board-Generator/commits"><img alt="GitHub commit activity" src="https://img.shields.io/github/commit-activity/y/qwedc001/Peeper-Board-Generator?style=flat-square"></a>
+</div>
 
-[主题](#榜单主题) · [样图](#样图) · [Python API 与架构](docs/architecture.md) · [主题开发](docs/themes.md) · [离线测试](docs/offline-audit.md) · [里程碑](#里程碑) · [用户群](https://qm.qq.com/q/Bt45INhxB0)
+<br>
+
+根据 OJ 的提交记录和排名生成榜单和用户图片。支持命令行出图，也可以通过 Python API 接入机器人。
+
+<br>
+
+[快速开始](#快速开始) · [使用指南](docs/README.md) · [用户群](https://qm.qq.com/q/Bt45INhxB0) · [主题预览](docs/showcase/theme-gallery.md)
 
 ## 快速开始
 
-需要 Python 3.11+、uv 和 Git。四套主题均用 Jinja2 填充 HTML/CSS 模板，在 Python 进程内通过 Takumi 生成 PNG。在仓库根目录安装依赖并复制 [Hydro 配置示例](config_example.json)。
+**1. 安装**（需要 Python 3.11+、uv 和 Git）
 
 ```bash
-git submodule update --init --recursive
+git clone --recursive https://github.com/qwedc001/Peeper-Board-Generator.git
+cd Peeper-Board-Generator
 uv sync --frozen
 cp -n config_example.json config.json
 ```
 
-无需安装浏览器。Misc 和朝夕使用 `peeper/fonts/na1co-sans` 子模块，赛点晨报和苔庭的[字体](peeper/fonts/README.md)随仓库提供。
+**2. 配置 Hydro**
 
-已有 `config.json` 时跳过复制。填写 Hydro 站点或域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
+打开配置文件 `config.json`，填写站点或域的 `url`、`credentials` 下的 `uname` 和 `password`、并把 `board_name` 改成站名。
 
-**首次生成可能在 Hydro 上执行 `problemStat` 和 `rp` 刷新任务。** 请使用有相应权限的账号。只想在本地试跑时，执行 `uv run --frozen python -m test.audit`，无需配置或真实凭据。
+出图前可能需要在 Hydro 上执行 `problemStat` 和 `rp` 刷新脚本，请使用超级管理员账号。
+
+**3. 生成今日榜单**
 
 ```bash
 uv run python main.py --now --id demo --output today.png
 ```
 
-成功后打开当前目录的 `today.png`。一个配置文件可包含多个榜单，每个榜单的 `id` 必须唯一且不能包含路径分隔符。省略 `--id` 会按顺序生成全部榜单。
+配置文件可包含多个榜单，并使用 `id` 进行唯一标识。上述命令指定生成 `id` 为 `demo` 的榜单，省略 `--id` 会按顺序生成全部榜单。
 
-## 榜单主题
-
-四套主题都支持今日榜、昨日与历史榜、累计排名和用户名片。命令行和 Python API 默认使用 `misc`。在单个榜单的配置中设置 `"theme": "garden"` 即可切换为苔庭。命令行的 `--theme` 或 Python 接口的 `theme` 参数仅覆盖本次出图。
-
-下面四张图使用同一份「今日榜」样例，模拟 9 名选手一天内的 40 次提交。站名用 `YOUR Online Judge` 占位，选手资料、题名和提交记录均为虚构。打开 [Studio](docs/themes.md#主题编辑器)，切换主题即可复现。选择「WA 榜」可查看同一天的 10 次错误答案。
-
-![同一份今日榜，从左到右为 Misc、赛点晨报、朝夕和苔庭](docs/images/themes.png)
-
-| 主题 | 版式 | 今日榜原图 |
-| --- | --- | --- |
-| Misc `misc` | 每次出图随机选用 [396 组渐变](docs/themes.md#misc-配色与提示)之一，左下角标注编号和名称。Studio 样例固定使用第 126 组 | [Misc](docs/images/example_now_misc.png) |
-| 赛点晨报 `press` | 思源宋体、冲刺剪影与黑红双线，长度相近的两张短榜可以并排显示 | [赛点晨报](docs/images/example_now_press.png) |
-| 朝夕 `horizon` | 城市赛道随出图时间换色，双线图对照每小时的提交量和通过量 | [夜航配色](docs/images/example_now_horizon.png) |
-| 苔庭 `garden` | 植物版画，用幼苗高度表示提交量，深色茎段表示通过量 | [苔庭](docs/images/example_now.png) |
-
-朝夕按出图机器的本地时间切换配色：05:00 黎明、07:00 白天、17:00 黄昏、19:00 夜航。在 Studio 的「数据」里调整「出图时间」即可预览，默认 22:30。
+命令执行成功后，图片将保存至 `today.png`。
 
 ## 常用命令
 
-在 `uv run python main.py` 后追加以下参数。省略 `--theme` 时沿用站点配置。样图使用离线数据，实际结果取决于站点记录。完整选项见 `--help`。
+在 `uv run python main.py` 后追加以下参数。完整选项见 `--help`。
 
-| 目标 | 参数 | 样图 |
-| --- | --- | --- |
-| 今日榜单 | `--now` 或 `--now --theme garden` | [四套主题](#榜单主题) |
-| 今日 Wrong Answer 榜单 | `--now --verdict WA --theme horizon` | [朝夕 WA 榜](docs/images/example_verdict_wa.png) |
-| 昨日榜单，按需刷新 | `--full --theme misc` | [Misc 自动分栏](docs/images/example_full_multi.png) |
-| 昨日榜单，关闭自动分栏 | `--full --theme press --no-separate_cols` | [晨报单栏](docs/images/example_full.png) |
-| 历史榜单，只读本地缓存 | `--full 2026-09-01` | |
-| 累计过题数前 36 名，保留并列 | `--rank 36` | [三栏排名](docs/images/columns.png) |
-| 按 UID 或用户名查询名片 | `--query_uid 1001` 或 `--query_name 李华` | [四套名片](docs/images/cards.png) |
+| 目标               | 参数                                     | 默认样图                                   |
+|------------------|----------------------------------------|----------------------------------------|
+| 今日榜              | `--now`                                | [今日榜](docs/images/misc/now.png)        |
+| 今日 WA 榜          | `--now --verdict WA`                   | [WA 榜](docs/images/misc/wa.png)        |
+| 昨日全榜             | `--full`                               | [自动分栏](docs/images/misc/full.png)      |
+| 昨日全榜，关闭分栏        | `--full --no-separate_cols`            | [单栏](docs/images/misc/full-single.png) |
+| 历史榜，只读本地缓存       | `--full 2026-09-01`                    | -                                      |
+| 累计过题数前 36 名，保留并列 | `--rank 36`                            | [三栏排名](docs/images/misc/rank.png)      |
+| 用户名片             | `--query_uid 1001` 或 `--query_name 李华` | [名片](docs/images/misc/card.png)        |
 
-默认配置的榜单写到 `data/<id>-output.png`，名片写到 `data/<id>-user.png`。指定图片路径时同时传入 `--id` 和 `--output`，文件名须以 `.png` 结尾（不区分大小写）。
+默认图片保存在 `data/`。详见 [配置与输出](docs/README.md#配置与输出)。
 
-### 机器人与多配置
+## 榜单主题
 
-常驻机器人建议调用 [`peeper.aio`](docs/architecture.md#选择调用方式)。同一进程内的请求共用一个渲染线程，按需切换字体。低内存服务器还应限制上游请求数，多个 CLI 进程各自占用独立的渲染内存。
+在 `config.json` 中修改 `theme`，或用 `--theme` 临时切换。点击主题名查看完整样图。
 
-```bash
-uv run python main.py --config configs/group.json --id demo --now --request-dir jobs/message-123
-```
+[Misc](docs/showcase/theme-gallery.md#misc) `misc`（默认） · [赛点晨报](docs/showcase/theme-gallery.md#赛点晨报) `press` · [朝夕](docs/showcase/theme-gallery.md#朝夕) `horizon` · [苔庭](docs/showcase/theme-gallery.md#苔庭) `garden`
 
-- 每次请求传入一个尚不存在的目录，成功后读取 `jobs/message-123/demo-output.png`，发送完成后清理该目录。`--request-dir` 与 `--output` 互斥。
-- **仅在本次进程退出码为 0 时取图。** 共用默认输出的 CLI 发生并发冲突会直接失败。批量失败时可能已有部分图片写出，显式指定的输出文件也可能保留旧内容。
-- 默认 `config.json` 沿用 `data/`。其他配置按文件路径、平台和站点 URL 隔离到 `data/.boards/<摘要>/`。迁移历史缓存前请核对来源，详见[请求与缓存隔离](docs/architecture.md#请求与缓存隔离)。
-
-## 样图
-
-在 Studio 中选择「用户名片」查看李华（UID 1001）的最近 5 次提交。名片统计使用他在今日榜中的全部 8 次提交，其中 5 次通过，AC 率显示为 `62.50`。命令行可用 `--query_uid 1001 --theme horizon` 临时指定朝夕。
-
-![李华在 Misc、赛点晨报、朝夕和苔庭中的名片](docs/images/cards.png)
-
-<details>
-<summary>展开查看四套主题的累计过题排名</summary>
-
-![四套主题的三栏题数排名](docs/images/columns.png)
-
-</details>
-
-[投稿底部提示语](https://github.com/qwedc001/Peeper-Board-Generator/issues/41)
+![同一份今日榜，从左到右为 Misc、赛点晨报、朝夕和苔庭](docs/images/overview/themes.png)
 
 ## 里程碑
 
-| 时间 | 进展 |
-| --- | --- |
-| 2024-07 | [v1.0](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.0) 发布，支持生成 Hydro 榜单 |
-| 2024-10 | [v1.2.1](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.1) 重构榜单布局，支持多栏展示 |
-| 2026-09 | [v1.2.5](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.5) 支持查询往期榜单和选择排名快照 |
-| 2026-10 至 11 | 增加[用户名片](https://github.com/qwedc001/Peeper-Board-Generator/pull/77)和[过题数排行](https://github.com/qwedc001/Peeper-Board-Generator/pull/81) |
-| 2026-12 | [PR #84](https://github.com/qwedc001/Peeper-Board-Generator/pull/84) 引入同步与异步 API、跨进程刷新互斥、请求与缓存隔离、离线审计，尚未单独发版 |
+| 时间      | 进展                                                                                                      |
+|---------|---------------------------------------------------------------------------------------------------------|
+| 2024-07 | [v1.0.0](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.0) 发布，支持生成 Hydro 榜单         |
+| 2024-10 | [v1.2.1](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.1) 重构榜单布局，支持多栏展示          |
+| 2026-09 | [v1.2.5](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.5) 支持查询往期榜单和选择排名快照        |
+| 2026-11 | [v1.2.6](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v1.2.6) 增加用户名片和过题数排行           |
+| 2027-01 | [v2.0.0](https://github.com/qwedc001/Peeper-Board-Generator/releases/tag/v2.0.0) 重构项目结构、优化调用方式、引入全新视觉效果 |
 
-后续计划包括完善 Misc 主题、扩展 Codeforces 和 AtCoder 支持、补充 QQ 机器人接入示例。目前内置平台仅有 Hydro。
+后续计划包括扩展 Codeforces 和 AtCoder 支持、补充 QQ 机器人接入示例。目前内置平台仅有 Hydro。
 
 ## 开发与贡献
 
-改主题时，运行 `uv run --frozen python -m studio`，用浏览器打开终端里的本机地址。直接在 Takumi 生成的 PNG 上点选元素、定位 CSS、调整内外边距。改样式或换数据时，图片和标注一起刷新。详见[主题编辑器](docs/themes.md#主题编辑器)。
-
-提交前运行 `uv run --frozen python -m test.audit`。想并排检查版式时，单独运行 `uv run --frozen python -m test.visual_preview`，样图写入 `preview/offline/`。参阅[用户路径审计](docs/user-paths.md)和[离线测试与真实站点验收](docs/offline-audit.md)。
+[机器人与 Python API](docs/README.md#机器人接入) · [主题开发](docs/development/themes.md) · [离线测试](docs/testing/offline-audit.md) · [投稿底部提示语](https://github.com/qwedc001/Peeper-Board-Generator/issues/41)
 
 开发者为 FJNU 的 [Floating-Ocean](https://github.com/Floating-Ocean) 和 QLU 的 [qwedc001](https://github.com/qwedc001)。感谢 QLU 的 [Euphria](https://github.com/Euphria) 参与贡献。
 
-## 许可证
+## 许可
 
-Copyright © 2023–2027 Floating-Ocean 和 qwedc001。
+Copyright © 2023–2027 Floating-Ocean & qwedc001.
 
-Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）。[Na1co Sans、思源宋体和资源圆体](peeper/fonts/README.md)沿用各自的 SIL Open Font License 1.1。
+Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）许可，请遵守相关条款。
+
+[Na1co Sans、思源宋体和资源圆体](peeper/fonts/README.md) 分别按其各自的 SIL Open Font License 1.1 许可使用。

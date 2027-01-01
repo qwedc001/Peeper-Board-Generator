@@ -11,7 +11,7 @@
 
 ## 主题编辑器
 
-按[快速开始](../README.md#快速开始)准备好字体子模块和 Python 依赖，在仓库根目录运行下面的命令。编辑器不需要 Hydro 账号、配置文件或 Node.js。
+按[快速开始](../../README.md#快速开始)准备好字体子模块和 Python 依赖，在仓库根目录运行下面的命令。编辑器不需要 Hydro 账号、配置文件或 Node.js。
 
 ```sh
 uv run --frozen python -m studio
@@ -21,7 +21,7 @@ uv run --frozen python -m studio
 
 画布显示 Takumi 生成的 PNG。选「检查元素」，移动鼠标看边界，点击定位 CSS。选「查看原图」会暂时隐藏标注，缩放、滚动位置和选中的元素都会保留。两种视图都能实时改样式和数据。
 
-![在朝夕的 PNG 上选中首过和热门题目，左侧定位到 .features，右侧展示四边间距](images/studio.png)
+![在朝夕的 PNG 上选中首过和热门题目，左侧定位到 .features，右侧展示四边间距](../images/overview/studio.png)
 
 ### 试着调小图表下方的空隙
 
@@ -43,25 +43,25 @@ uv run --frozen python -m studio
 
 ## 改哪份样式
 
-以朝夕为例，想调整排名行里的姓名间距，先在 [horizon/board.html](../peeper/views/horizon/board.html) 找到 `username`，再到 [horizon/board.css](../peeper/views/horizon/board.css) 的“榜单分栏与排名行”找 `li .username`。这里的左右外边距会占用姓名宽度，改完也要核对模板传给 `username` 的可用宽度。
+以朝夕为例，想调整排名行里的姓名间距，先在 [horizon/board.html](../../peeper/views/horizon/board.html) 找到 `username`，再到 [horizon/board.css](../../peeper/views/horizon/board.css) 的“榜单分栏与排名行”找 `li .username`。这里的左右外边距会占用姓名宽度，改完也要核对模板传给 `username` 的可用宽度。
 
 | 想改什么 | 从哪里开始 |
 | --- | --- |
 | 只改一套主题的榜单、分时图或排名 | 主题目录下的 `board.css`，按画面从上到下找分区注释 |
 | 只改一套主题的名片、头像或评分 | 同目录的 `user_card.css` |
 | 一起改这套主题的底色、版心和标题 | 同目录的 `style.css`，先看 `article` 上的变量 |
-| 改晨报、朝夕、苔庭共用的统计明细或页脚 | [shared/compact.css](../peeper/views/shared/compact.css) |
-| 改所有主题的画布留白、标志或重名后缀 | [shared/base.css](../peeper/views/shared/base.css) |
+| 改晨报、朝夕、苔庭共用的统计明细或页脚 | [shared/compact.css](../../peeper/views/shared/compact.css) |
+| 改所有主题的画布留白、标志或重名后缀 | [shared/base.css](../../peeper/views/shared/base.css) |
 
 样式按 `shared/base.css` → 可选的 `shared/compact.css` → 主题的 `style.css` → 当前视图的 CSS 加载。各文件用普通 CSS，依赖数据的值由 HTML 模板传入自定义属性。例如 `--columns` 来自本次榜单的列数。调整画布宽度时，同时核对入口模板的 `canvas_width` 和两边的留白。
 
 ## Misc 配色与提示
 
-Misc 沿用 [uiGradients 色库](../peeper/rendering/ui-gradient.json)的原始顺序和名称，包含 352 组双色和 44 组三色。每张榜单只调用一次 `pick_gradient()`，随机抽取一组，再以相同概率选择正序或反序。双色沿对角线做线性渐变，三色用沿对角线旋转的椭圆径向渐变，中间色位于画布中心。标题使用起始色的深色版本。左下角始终显示原编号和名称，例如 `#126 Facebook Messenger`。色库随项目分发，详见[来源和许可](../peeper/rendering/GRADIENTS-LICENSE.txt)。
+Misc 沿用 [uiGradients 色库](../../peeper/rendering/ui-gradient.json)的原始顺序和名称，包含 352 组双色和 44 组三色。每张榜单只调用一次 `pick_gradient()`，随机抽取一组，再以相同概率选择正序或反序。双色沿对角线做线性渐变，三色用沿对角线旋转的椭圆径向渐变，中间色位于画布中心。标题使用起始色的深色版本。左下角始终显示原编号和名称，例如 `#126 Facebook Messenger`。色库随项目分发，详见[来源和许可](../../peeper/rendering/GRADIENTS-LICENSE.txt)。
 
 名片默认用 `pick_accent()` 从同一色库选取亮度低于 0.8、饱和度至少 0.15 的颜色。连续 12 组均无合适颜色时使用 `#2F80ED`。通过 Python 传入 `UserCardInfo("Hydro", "李华", accent_color="#0072FF")` 可以指定主题色，支持带或不带 `#` 的 3、4、6、8 位十六进制色值。RGBA 的透明度用于标题、分数、排名文字和渐变终点。头像边框、评分底板、排名徽章和详情竖条保留各自的固定透明度。
 
-[提示文件](../data/tips.json)中带有 `"theme": "misc"` 的分组仅供 Misc 榜单抽取。提示按实际使用的模板筛选，未指定主题的分组对所有主题可见。
+[提示文件](../../data/tips.json)中带有 `"theme": "misc"` 的分组仅供 Misc 榜单抽取。提示按实际使用的模板筛选，未指定主题的分组对所有主题可见。
 
 ## 最小榜单
 
@@ -105,9 +105,9 @@ image.write_file("demo.png")
 
 ## 分工与版式
 
-- 原始字段和缓存结构放在 [models/base](../peeper/models/base/)。展示模型用 `property` 或 `cached_property` 组合数据。通用算法放在 [statistics](../peeper/statistics/)。主题只处理展示。
-- [BoardViewDataModel](../peeper/models/view/board.py) 提供标题、统计、排名和分栏。`rank` 模式下 `daily_ranking` 为空，非 AC 榜没有 `cumulative_ranking`。可直接遍历 `board.tables` 中的标题与表格对，从 `table.chunks` 读取各栏，先判断 `row.count is defined` 识别折叠行。
-- `board.metrics`、`board.feature`、`board.details`、`board.short_note` 分别提供摘要指标、卷王或最速通过、明细与简短注记。[共享明细](../peeper/views/shared/components/details.html)按正文宽度 `span` 分行，保留同名用户的 UID 和题数。
+- 原始字段和缓存结构放在 [models/base](../../peeper/models/base/)。展示模型用 `property` 或 `cached_property` 组合数据。通用算法放在 [statistics](../../peeper/statistics/)。主题只处理展示。
+- [BoardViewDataModel](../../peeper/models/view/board.py) 提供标题、统计、排名和分栏。`rank` 模式下 `daily_ranking` 为空，非 AC 榜没有 `cumulative_ranking`。可直接遍历 `board.tables` 中的标题与表格对，从 `table.chunks` 读取各栏，先判断 `row.count is defined` 识别折叠行。
+- `board.metrics`、`board.feature`、`board.details`、`board.short_note` 分别提供摘要指标、卷王或最速通过、明细与简短注记。[共享明细](../../peeper/views/shared/components/details.html)按正文宽度 `span` 分行，保留同名用户的 UID 和题数。
 - 分类榜直接遍历 `board.verdict_metrics`。没有提交时只显示总数，有提交但没有该类结果时占比显示 `0.00`。
 - 名片的 `timeline` 和 `social` 已去掉首尾空白和空项，主题自行决定顺序与换行。原始记录保留在 `card` 中。自动统计的 AC 率以 0 到 100 的数值显示，保留两位小数，不加百分号。`UserCardInfo` 中手填的指标保持原样。
 - 使用 `{% include "demo/style.css" %}` 在 `styles` 块引入样式。Takumi 支持的 HTML 和 CSS 有限，建议用 Flex、Grid 和内联 SVG。使用 `var(--diagonal)` 时，引擎按测量后的内容长宽计算对角线渐变角度。模板由进程内引擎直接排版，不执行 JavaScript。
@@ -115,7 +115,7 @@ image.write_file("demo.png")
 
 ## 文字适配
 
-在入口模板的顶层选用[本地字体](../peeper/fonts/README.md)，榜单与名片可各自指定。默认使用 `Na1coSans`（400、500、700、900）。不继承 `shared/base.html` 的独立入口也遵循这个默认值。可在模板顶层设置 `font_family`，或用 `typography(...)` 显式选择测量和出图用的字体。赛点晨报使用 `SourceHanSerifCN`，苔庭使用 `ResourceHanRoundedCN`，二者均提供 500 和 900。苔庭的设置如下。
+在入口模板的顶层选用[本地字体](../../peeper/fonts/README.md)，榜单与名片可各自指定。默认使用 `Na1coSans`（400、500、700、900）。不继承 `shared/base.html` 的独立入口也遵循这个默认值。可在模板顶层设置 `font_family`，或用 `typography(...)` 显式选择测量和出图用的字体。赛点晨报使用 `SourceHanSerifCN`，苔庭使用 `ResourceHanRoundedCN`，二者均提供 500 和 900。苔庭的设置如下。
 
 ```html
 {% extends "shared/base.html" %}
@@ -139,4 +139,4 @@ image.write_file("demo.png")
 {{ username(text, row.user, 640, 36, 700) }}
 ```
 
-完整示例见 [Misc 榜单](../peeper/views/misc/board.html)、[排名组件](../peeper/views/misc/ranking.html) 和 [名片](../peeper/views/misc/user_card.html)。修改后请用实际 PNG 检查长文本、空数据、同名用户和分栏，并运行[离线测试](offline-audit.md)。
+完整示例见 [Misc 榜单](../../peeper/views/misc/board.html)、[排名组件](../../peeper/views/misc/ranking.html) 和 [名片](../../peeper/views/misc/user_card.html)。修改后请用实际 PNG 检查长文本、空数据、同名用户和分栏，并运行[离线测试](../testing/offline-audit.md)。

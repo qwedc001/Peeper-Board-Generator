@@ -1,4 +1,4 @@
-"""可选的编辑器端到端冒烟测试。只修改临时主题副本，运行方式见 docs/offline-audit.md。"""
+"""可选的编辑器端到端冒烟测试。只修改临时主题副本，运行方式见 docs/testing/offline-audit.md。"""
 
 import argparse
 import base64

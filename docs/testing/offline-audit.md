@@ -4,7 +4,7 @@
 
 ## 运行方式
 
-在仓库根目录运行 `uv run --frozen python -m test.audit`。先按[快速开始](../README.md#快速开始)准备字体子模块和锁定的 Python 依赖。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
+在仓库根目录运行 `uv run --frozen python -m test.audit`。先按[快速开始](../../README.md#快速开始)准备字体子模块和锁定的 Python 依赖。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
 
 ```sh
 uv run --frozen python -m unittest -v test.boundary_tests test.refresh_tests
@@ -22,7 +22,7 @@ uv run --frozen python -m unittest -v test.studio_tests test.discovery_tests
 
 ### 人工预览
 
-在 IDE 中单独运行 [VisualPreviewTests.test_render_theme_previews](../test/visual_preview.py)，或执行 `uv run --frozen python -m test.visual_preview`。四个主题各生成昨日全榜、累计排名、打星与并列、用户名片共 16 张 PNG，写入 `preview/offline/`。默认测试不生成这些文件。
+在 IDE 中单独运行 [VisualPreviewTests.test_render_theme_previews](../../test/visual_preview.py)，或执行 `uv run --frozen python -m test.visual_preview`。四个主题各生成昨日全榜、累计排名、打星与并列、用户名片共 16 张 PNG，写入 `preview/offline/`。默认测试不生成这些文件。
 
 真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
 
