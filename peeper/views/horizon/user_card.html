@@ -1,20 +1,20 @@
 {% extends "shared/base.html" %}
 {% set canvas_width = 1336 %}
 {% from "shared/components/common.html" import logo as mark %}
-{% from "night/components.html" import heading, portrait, panel %}
+{% from "horizon/components.html" import heading, portrait, panel, scene %}
 {% block styles %}
   {% include "shared/compact.css" %}
-  {% include "night/style.css" %}
-  {% include "night/user_card.css" %}
+  {% include "horizon/style.css" %}
+  {% include "horizon/user_card.css" %}
 {% endblock %}
 
 {% block content %}
-<article class="card">
+<article class="card" data-scene="{{ scene(now.hour) }}">
   <header>
-    {% include "night/skyline.svg" %}
+    {% include "horizon/skyline.svg" %}
     <svg width="350" height="24" aria-hidden="true">
       {% for i in range(24) %}
-        <rect x="{{ i * 15 }}" width="4" height="{{ 12 if i % 4 else 24 }}" fill="{{ '#a3bad0' if i % 4 else '#52e5b7' }}"/>
+        <rect x="{{ i * 15 }}" width="4" height="{{ 12 if i % 4 else 24 }}" fill="{{ 'var(--muted)' if i % 4 else 'var(--accent)' }}"/>
       {% endfor %}
     </svg>
     <h1>选手名片</h1>

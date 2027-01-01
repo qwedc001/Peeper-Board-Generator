@@ -4,7 +4,7 @@ import { Inspector } from "./inspector.js";
 import { sampleEditor } from "./data.js";
 
 const files = new Files();
-const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", night: "夜航" };
+const themes = { misc: "Misc", press: "赛点晨报", garden: "苔庭", horizon: "朝夕" };
 let tab = "css",
     file,
     workspaceQuery = {},
@@ -232,7 +232,7 @@ async function poll() {
             const available = Object.keys(entries);
             $("theme").replaceChildren(...available.map((name) => new Option(themes[name] || name, name)));
             if (available.includes(currentTheme)) $("theme").value = currentTheme;
-            else if (available.includes("night")) $("theme").value = "night";
+            else if (available.includes("horizon")) $("theme").value = "horizon";
             if (first) {
                 loadSample = sampleEditor(result.samples, result.verdicts, () => schedule(), fail);
             }

@@ -1,6 +1,7 @@
 /* 标题与天际线 */
 .board {
     --detail-ink: var(--muted);
+    --detail-label: var(--rank);
 }
 
 header {
@@ -125,7 +126,7 @@ figcaption span {
     width: 36px;
     height: 4px;
     margin-top: 17px;
-    background: #7ea6da;
+    background: var(--total);
 }
 
 .series + .series {
@@ -201,6 +202,7 @@ figure.empty-figure .empty {
 
 /* 榜单分栏与排名行 */
 .ranking {
+    --accent: var(--rank);
     padding-bottom: 60px;
 }
 
@@ -226,7 +228,6 @@ ol {
 }
 
 li {
-    --bar: #30786e;
     display: grid;
     grid-template-columns: 90px minmax(0, 1fr) 126px;
     grid-template-rows: auto 4px;
@@ -258,8 +259,8 @@ li strong {
 
 /* 高亮、打星与进度条 */
 .leader {
-    --accent: var(--amber);
-    --bar: #bd8748;
+    --accent: var(--leader);
+    --bar-opacity: .75;
 }
 
 .leader .username {
@@ -268,14 +269,14 @@ li strong {
 
 .unrated {
     --accent: var(--muted);
-    --bar: #ffffff40;
+    --bar-opacity: .25;
     color: var(--muted);
 }
 
 .bar {
     grid-column: 1 / -1;
     height: 4px;
-    background: #1b2c42;
+    background: var(--track);
     margin-top: 5px;
     border-radius: 2px;
 }
@@ -283,7 +284,8 @@ li strong {
 .bar i {
     display: block;
     height: 100%;
-    background: var(--bar);
+    background: var(--accent);
+    opacity: var(--bar-opacity, .52);
     border-radius: 2px;
 }
 

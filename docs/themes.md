@@ -21,11 +21,11 @@ uv run --frozen python -m studio
 
 画布显示 Takumi 生成的 PNG。选「检查元素」，移动鼠标看边界，点击定位 CSS。选「查看原图」会暂时隐藏标注，缩放、滚动位置和选中的元素都会保留。两种视图都能实时改样式和数据。
 
-![在夜航的 PNG 上选中首过和热门题目，左侧定位到 .features，右侧展示四边间距](images/studio.png)
+![在朝夕的 PNG 上选中首过和热门题目，左侧定位到 .features，右侧展示四边间距](images/studio.png)
 
 ### 试着调小图表下方的空隙
 
-1. 选「夜航」和「今日榜」，点图表下的「今日最速通过」，再沿右上角的层级选择 `div.features`。也可以按 Esc 逐级向上。左侧会跳到 `night/board.css` 里的 `.features`。
+1. 选「朝夕」和「今日榜」，点图表下的「今日最速通过」，再沿右上角的层级选择 `div.features`。也可以按 Esc 逐级向上。左侧会跳到 `horizon/board.css` 里的 `.features`。
 2. 蓝框标出元素的边界，橙色是外边距，斜纹表示负外边距，绿色是内边距。把 **Margin 上方的 74 改成 40**，图表和两条摘要之间的空隙会缩小 34 px。右侧坐标、长度用 CSS 像素显示，画布右下角是 PNG 的实际尺寸。
 3. 右侧的数值会写入选中规则的草稿。先看该规则匹配几个元素，再决定是否共用这次改动。也可以在左边修改 CSS 或 Jinja 模板。点「撤销调整」回退面板操作，点文件名右边的还原按钮可丢弃当前文件的草稿。
 4. 点「导出 PNG」直接下载当前图片，边界框和间距色块不会出现在文件里。渲染期间或模板报错时保留上一张图，等新图生成后才能导出。
@@ -43,14 +43,14 @@ uv run --frozen python -m studio
 
 ## 改哪份样式
 
-以夜航为例，想调整排名行里的姓名间距，先在 [night/board.html](../peeper/views/night/board.html) 找到 `username`，再到 [night/board.css](../peeper/views/night/board.css) 的“榜单分栏与排名行”找 `li .username`。这里的左右外边距会占用姓名宽度，改完也要核对模板传给 `username` 的可用宽度。
+以朝夕为例，想调整排名行里的姓名间距，先在 [horizon/board.html](../peeper/views/horizon/board.html) 找到 `username`，再到 [horizon/board.css](../peeper/views/horizon/board.css) 的“榜单分栏与排名行”找 `li .username`。这里的左右外边距会占用姓名宽度，改完也要核对模板传给 `username` 的可用宽度。
 
 | 想改什么 | 从哪里开始 |
 | --- | --- |
 | 只改一套主题的榜单、分时图或排名 | 主题目录下的 `board.css`，按画面从上到下找分区注释 |
 | 只改一套主题的名片、头像或评分 | 同目录的 `user_card.css` |
 | 一起改这套主题的底色、版心和标题 | 同目录的 `style.css`，先看 `article` 上的变量 |
-| 改晨报、夜航、苔庭共用的统计明细或页脚 | [shared/compact.css](../peeper/views/shared/compact.css) |
+| 改晨报、朝夕、苔庭共用的统计明细或页脚 | [shared/compact.css](../peeper/views/shared/compact.css) |
 | 改所有主题的画布留白、标志或重名后缀 | [shared/base.css](../peeper/views/shared/base.css) |
 
 样式按 `shared/base.css` → 可选的 `shared/compact.css` → 主题的 `style.css` → 当前视图的 CSS 加载。各文件用普通 CSS，依赖数据的值由 HTML 模板传入自定义属性。例如 `--columns` 来自本次榜单的列数。调整画布宽度时，同时核对入口模板的 `canvas_width` 和两边的留白。

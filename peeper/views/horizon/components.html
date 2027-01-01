@@ -1,3 +1,7 @@
+{% macro scene(hour) -%}
+  {{ "night" if hour < 5 or hour >= 19 else "dawn" if hour < 7 else "day" if hour < 17 else "dusk" }}
+{%- endmacro %}
+
 {% macro heading(title) %}
   <h2>
     <svg width="42" height="37" aria-hidden="true">
@@ -10,13 +14,13 @@
 {% macro portrait(avatar, initial) %}
   <div class="portrait">
     <svg width="250" height="250" aria-hidden="true">
-      <circle cx="124" cy="125" r="125" fill="#111f32"/>
+      <circle cx="124" cy="125" r="125" fill="var(--panel)"/>
       {% for i in range(48) %}
         {% set major = i % 4 == 0 %}
         <path d="M244 125h{{ -16 if major else -10 }}" transform="rotate({{ 7.5 * i }} 124 125)"
-              stroke="{{ '#ffbb55' if 43 <= i <= 45 else '#52e5b7' if major else '#40677f' }}" stroke-width="4"/>
+              stroke="{{ 'var(--amber)' if 43 <= i <= 45 else 'var(--accent)' if major else 'var(--tick)' }}" stroke-width="4"/>
       {% endfor %}
-      <circle cx="124" cy="125" r="97" fill="#253950"/>
+      <circle cx="124" cy="125" r="97" fill="var(--rule)"/>
     </svg>
     {% if avatar %}<img src="{{ avatar }}" alt="">
     {% else %}<b>{{ initial }}</b>{% endif %}

@@ -41,7 +41,7 @@ class TestAssets(TestCase):
                 with Image.open(BytesIO(b64decode(uri.split(",")[1]))) as image:
                     self.assertEqual(image.size, (512, 256))
                     self.assertEqual(image.getpixel((256, 128)), expected)
-            for theme in ("misc", "press", "night", "garden"):
+            for theme in ("misc", "press", "horizon", "garden"):
                 with self.subTest(theme=theme), inspect_render() as pages:
                     image = render_user_card(info, cfg, theme=theme)
                     self.assertIn("data:image/png;base64,", pages[0].html)

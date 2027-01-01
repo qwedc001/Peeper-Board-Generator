@@ -134,6 +134,7 @@ export function sampleEditor(samples, verdicts, onChange, fail) {
         }
 
         field(root, data, "source", "站点名称", "text", "YOUR Online Judge");
+        field(root, data, "time", "出图时间", "time", "22:30");
         imageField("logo", "站点标志");
         if (card) {
             field(root, data, "platform_name", "平台");

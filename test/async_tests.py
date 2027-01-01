@@ -81,7 +81,7 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_theme_switches_match_fresh_renderers(self):
         cfg = config()
         card = UserCardInfo("OJ", "李华 · AV", accent_color="#238c70", rating="1500", rank="3")
-        themes = ("misc", "garden", "night", "press")
+        themes = ("misc", "garden", "horizon", "press")
         with patch("peeper.rendering.renderer.datetime") as clock:
             clock.now.return_value = datetime(2026, 1, 1)
             expected = {}

@@ -3,12 +3,9 @@
 {% set step = width / 23 %}
 {% set scale = 112 / peak.total %}
 <svg class="chart" width="{{ width + 32 }}" height="128" aria-label="全天逐小时提交量与通过量">
-  <path d="M16 8.5h{{ width }}M16 64.5h{{ width }}M16 120.5h{{ width }}" stroke="#a3bad047"/>
-  {% for field, color in [("total", "#7ea6da"), ("accepted", "#52e5b7")] %}
+  <path d="M16 8.5h{{ width }}M16 64.5h{{ width }}M16 120.5h{{ width }}" stroke="var(--muted)" stroke-opacity=".28"/>
+  {% for field, color in [("total", "var(--total)"), ("accepted", "var(--accent)")] %}
     {% set values = board.hourly | map(attribute=field) | list %}
-    {# 并列时与摘要一致，标记较晚的时段。两条曲线的峰值可以在不同时段。 #}
-    {% set marker = peak if field == "total" else board.hourly | reverse | max(attribute="accepted") %}
-    {% set highest = marker[field] %}
     {% set curve %}
       M16 {{ 120 - scale * values[0] }}
       {% for n in values[1:] %}
@@ -16,7 +13,7 @@
         c{{ step / 3 }} 0 {{ 2 * step / 3 }} {{ dy }} {{ step }} {{ dy }}
       {% endfor %}
     {% endset %}
-    {% if highest %}
+    {% if values | max %}
       <defs>
         <linearGradient id="{{ field }}" x1="0" y1="0" x2="0" y2="1">
           <stop stop-color="{{ color }}" stop-opacity=".32"/>
@@ -24,7 +21,6 @@
         </linearGradient>
       </defs>
       <path d="{{ curve }}V120H16Z" fill="url(#{{ field }})"/>
-      <circle cx="{{ 16 + step * marker.hour }}" cy="{{ 120 - scale * highest }}" r="6" fill="{{ color }}"/>
     {% endif %}
     <path d="{{ curve }}" stroke="{{ color }}" fill="none" stroke-width="5"/>
   {% endfor %}

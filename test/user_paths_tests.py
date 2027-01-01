@@ -133,7 +133,7 @@ class CommandPaths(OfflineHydro):
 
     def test_cli_theme_override(self):
         with patch("peeper.generate_now", wraps=generate_now) as generate:
-            for theme in ("misc", "press", "night", "garden"):
+            for theme in ("misc", "press", "horizon", "garden"):
                 with self.subTest(theme=theme):
                     self.assertEqual(self.invoke("--now", "--theme", theme), 0)
                     self.assertEqual(generate.call_args.kwargs["theme"], theme)
@@ -204,7 +204,7 @@ class PlatformPaths(OfflineHydro):
             patch.object(handler, "_user_info", side_effect=lambda uid, data: uid) as fetch,
         ):
             with inspect_render() as pages:
-                render_daily(daily, self.config, target=date.today(), theme="night", mode="rank", limit=30)
+                render_daily(daily, self.config, target=date.today(), theme="horizon", mode="rank", limit=30)
             doc = html.fromstring(pages[0].html)
             label = doc.xpath('//span[@class="username" and @data-uid="1"]')[0].text_content().strip()
             self.assertEqual(label, "春季算…练队员")
@@ -286,7 +286,7 @@ class PlatformPaths(OfflineHydro):
             patch.object(handler, "get_daily", return_value=daily),
             patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
         ):
-            for theme in ("night", "garden", "press"):
+            for theme in ("horizon", "garden", "press"):
                 with self.subTest(theme=theme), inspect_render() as pages:
                     render_daily(daily, self.config, target=date.today(), mode="rank", theme=theme, limit=30)
                     labels = [r.text for r in pages[0].runs()]
@@ -307,7 +307,7 @@ class PlatformPaths(OfflineHydro):
             patch.object(handler, "get_daily", return_value=daily),
             patch.object(handler, "_user_info", side_effect=lambda uid, data: uid),
         ):
-            for theme in ("misc", "press", "night", "garden"):
+            for theme in ("misc", "press", "horizon", "garden"):
                 with self.subTest(theme=theme), inspect_render() as pages:
                     render_daily(daily, self.config, target=date.today(), theme=theme, mode="rank", limit=30)
                     doc = html.fromstring(pages[0].html)

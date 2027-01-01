@@ -51,7 +51,7 @@ def exercise(page, root: Path):
         expect(page.locator("#crumbs button").last).to_have_text(label)
         expect(page.locator("#bounds")).to_be_visible()
 
-    style = root / "night/board.css"
+    style = root / "horizon/board.css"
     original = style.read_text(encoding="utf-8")
     code = page.locator("#code")
 
@@ -97,7 +97,7 @@ def exercise(page, root: Path):
     select("//header", "header")
     padding = page.input_value("#padding-top")
     bottom = page.input_value("#margin-bottom")
-    expect(page.locator("#rules button").first).to_contain_text("night/board.css")
+    expect(page.locator("#rules button").first).to_contain_text("horizon/board.css")
     page.fill("#padding-top", "48")
     page.fill("#margin-bottom", "-12")
     ready()
@@ -156,7 +156,7 @@ def exercise(page, root: Path):
     template = code.input_value()
     before = image.get_attribute("src")
     code.fill("{% if %}")
-    expect(page.locator("#error")).to_contain_text("night/board.html")
+    expect(page.locator("#error")).to_contain_text("horizon/board.html")
     expect(image).to_have_attribute("src", before)
     expect(page.locator("#export")).to_be_disabled()
     code.fill(template.replace("{{ board.title }}", "自定义标题"))
@@ -254,7 +254,7 @@ def exercise(page, root: Path):
     assert frame()[1] == png
     # 新增单入口主题时，文件选择器和真实出图同步使用 Misc 回退。
     (root / "minimal").mkdir()
-    (root / "minimal/board.html").write_text('{% extends "night/board.html" %}', encoding="utf-8")
+    (root / "minimal/board.html").write_text('{% extends "horizon/board.html" %}', encoding="utf-8")
     page.select_option("#theme", "minimal")
     ready()
     expect(page.locator("#fallback")).to_be_visible()

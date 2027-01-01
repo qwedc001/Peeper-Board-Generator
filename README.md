@@ -14,7 +14,7 @@ uv sync --frozen
 cp -n config_example.json config.json
 ```
 
-无需安装浏览器。Misc 和夜航使用 `peeper/fonts/na1co-sans` 子模块，赛点晨报和苔庭的[字体](peeper/fonts/README.md)随仓库提供。
+无需安装浏览器。Misc 和朝夕使用 `peeper/fonts/na1co-sans` 子模块，赛点晨报和苔庭的[字体](peeper/fonts/README.md)随仓库提供。
 
 已有 `config.json` 时跳过复制。填写 Hydro 站点或域的 `url`、账号和密码，把 `board_name` 改成图片上要显示的名称。示例中的 `exclude_reg_date` 会将早于该日期注册的用户标星，请按站点情况调整。
 
@@ -32,14 +32,16 @@ uv run python main.py --now --id demo --output today.png
 
 下面四张图使用同一份「今日榜」样例，模拟 9 名选手一天内的 40 次提交。站名用 `YOUR Online Judge` 占位，选手资料、题名和提交记录均为虚构。打开 [Studio](docs/themes.md#主题编辑器)，切换主题即可复现。选择「WA 榜」可查看同一天的 10 次错误答案。
 
-![同一份今日榜，从左到右为 Misc、赛点晨报、夜航和苔庭](docs/images/themes.png)
+![同一份今日榜，从左到右为 Misc、赛点晨报、朝夕和苔庭](docs/images/themes.png)
 
 | 主题 | 版式 | 今日榜原图 |
 | --- | --- | --- |
 | Misc `misc` | 每次出图随机选用 [396 组渐变](docs/themes.md#misc-配色与提示)之一，左下角标注编号和名称。Studio 样例固定使用第 126 组 | [Misc](docs/images/example_now_misc.png) |
 | 赛点晨报 `press` | 思源宋体、冲刺剪影与黑红双线，长度相近的两张短榜可以并排显示 | [赛点晨报](docs/images/example_now_press.png) |
-| 夜航 `night` | 月夜赛道，双线图对照每小时的提交量和通过量 | [夜航](docs/images/example_now_night.png) |
+| 朝夕 `horizon` | 城市赛道随出图时间换色，双线图对照每小时的提交量和通过量 | [夜航配色](docs/images/example_now_horizon.png) |
 | 苔庭 `garden` | 植物版画，用幼苗高度表示提交量，深色茎段表示通过量 | [苔庭](docs/images/example_now.png) |
+
+朝夕按出图机器的本地时间切换配色：05:00 黎明、07:00 白天、17:00 黄昏、19:00 夜航。在 Studio 的「数据」里调整「出图时间」即可预览，默认 22:30。
 
 ## 常用命令
 
@@ -48,7 +50,7 @@ uv run python main.py --now --id demo --output today.png
 | 目标 | 参数 | 样图 |
 | --- | --- | --- |
 | 今日榜单 | `--now` 或 `--now --theme garden` | [四套主题](#榜单主题) |
-| 今日 Wrong Answer 榜单 | `--now --verdict WA --theme night` | [夜航 WA 榜](docs/images/example_verdict_wa.png) |
+| 今日 Wrong Answer 榜单 | `--now --verdict WA --theme horizon` | [朝夕 WA 榜](docs/images/example_verdict_wa.png) |
 | 昨日榜单，按需刷新 | `--full --theme misc` | [Misc 自动分栏](docs/images/example_full_multi.png) |
 | 昨日榜单，关闭自动分栏 | `--full --theme press --no-separate_cols` | [晨报单栏](docs/images/example_full.png) |
 | 历史榜单，只读本地缓存 | `--full 2026-09-01` | |
@@ -71,9 +73,9 @@ uv run python main.py --config configs/group.json --id demo --now --request-dir 
 
 ## 样图
 
-在 Studio 中选择「用户名片」查看李华（UID 1001）的最近 5 次提交。名片统计使用他在今日榜中的全部 8 次提交，其中 5 次通过，AC 率显示为 `62.50`。命令行可用 `--query_uid 1001 --theme night` 临时指定夜航。
+在 Studio 中选择「用户名片」查看李华（UID 1001）的最近 5 次提交。名片统计使用他在今日榜中的全部 8 次提交，其中 5 次通过，AC 率显示为 `62.50`。命令行可用 `--query_uid 1001 --theme horizon` 临时指定朝夕。
 
-![李华在 Misc、赛点晨报、夜航和苔庭中的名片](docs/images/cards.png)
+![李华在 Misc、赛点晨报、朝夕和苔庭中的名片](docs/images/cards.png)
 
 <details>
 <summary>展开查看四套主题的累计过题排名</summary>

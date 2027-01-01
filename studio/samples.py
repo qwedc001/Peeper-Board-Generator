@@ -279,7 +279,7 @@ def context(data: dict) -> dict:
         raise TypeError("请填写一个 JSON 对象")
     target = date.fromisoformat(data.get("date", DAY))
     today = target + timedelta(days=data.get("mode") == "full")
-    now = datetime.combine(today, time(22, 30))
+    now = datetime.combine(today, time.fromisoformat(data.get("time") or "22:30"))
     source = data.get("source", SITE)
     if data.get("mode") == "card":
         card = UserCardInfo(

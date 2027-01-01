@@ -45,7 +45,7 @@ h1 {
     padding: 5px;
     background: var(--ink);
     border-radius: 14px;
-    color: #000;
+    color: var(--frame);
 }
 
 .badge .logo, .badge img {
