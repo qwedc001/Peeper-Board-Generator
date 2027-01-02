@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError
-from peeper.models import DailyJson, DailySnapshot
+from peeper.models import DailyJson, DailySnapshot, RankingData, UserData
 from peeper.storage import BoardKey, FileStorage, InstanceKey, MemoryStorage
 
 
@@ -17,6 +17,13 @@ class TestStorage(unittest.TestCase):
         self.key = InstanceKey("Hydro", "../x")
         self.day = date(2026, 10, 1)
         self.stamp = datetime(2026, 10, 2, tzinfo=timezone.utc)
+
+    def test_profile_round_trip(self):
+        user = UserData("A", "001", 42, "avatar", "status", "progress", "mail", "qq", "nick", "bio")
+        source = DailySnapshot(self.day, DailyJson([], [RankingData(user, "2", "1", False)]), self.stamp)
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            store.write_snapshot(self.board, source)
+            self.assertEqual(store.read_snapshot(self.board, self.day), source)
 
     def test_contract(self):
         for store in (MemoryStorage(), FileStorage(self.root)):

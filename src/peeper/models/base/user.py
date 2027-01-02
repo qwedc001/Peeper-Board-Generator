@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 
 @dataclass
@@ -20,6 +20,6 @@ class UserData:
 
     @classmethod
     def from_json(cls, json_data: dict):
-        return cls(
-            json_data["name"], json_data["uid"], json_data.get("register_at", 0), json_data.get("avatar", "")
-        )
+        values = {item.name: json_data[item.name] for item in fields(cls) if item.name in json_data}
+        values.setdefault("register_at", 0)
+        return cls(**values)
