@@ -13,19 +13,15 @@ from jinja2.environment import TemplateModule
 from peeper.config import Config
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
 from peeper.errors import ErrorCode, PeeperError
-from peeper.models import UserCardInfo
-from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
+from peeper.models.view import BoardViewDataModel
 from peeper.models.view.board import submission_clock
+from peeper.themes import ROOT, RenderContext, ResolvedView, ViewModel, resolve_template
 from peeper.utils import load_tips, rand_tips
-from peeper.themes import ROOT
-from peeper.themes.misc import palette
 
 from . import worker
 from .assets import download_image, local_logo
 from .engine import Engine
 from .typography import Typography
-
-ViewModel = BoardViewDataModel | UserCardViewDataModel | UserCardInfo
 
 
 def template_environment(loader: BaseLoader, factory: type[Environment] = Environment) -> Environment:
@@ -40,8 +36,6 @@ def template_environment(loader: BaseLoader, factory: type[Environment] = Enviro
     env.globals.update(
         version=VERSION_INFO,
         copyright=IMAGE_COPYRIGHT,
-        pick_gradient=palette.pick_gradient,
-        pick_accent=palette.pick_accent,
     )
     env.filters["clock"] = submission_clock
     return env
@@ -68,6 +62,8 @@ def png_path(path: str | Path) -> Path:
 
 def validate_config(config: Config) -> None:
     """在访问平台前检查显式素材，缺省时不读取任何用户文件。"""
+    if not isinstance(config.get_config().get("remote_images", True), bool):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "remote_images 应为布尔值")
     logo = config.input_path("logo")
     if logo is not None:
         local_logo(logo)
@@ -85,46 +81,25 @@ class RenderedImage:
         png_path(path).write_bytes(self.data)
 
 
-def card_fields(card: UserCardViewDataModel | UserCardInfo) -> dict:
-    """正式出图和 Studio 共用清理后的资料，模板仍可访问原始名片。"""
-
-    def clean(fields: list[str]) -> tuple[str, ...]:
-        return tuple(part for part in map(str.strip, fields) if part)
-
-    return {
-        "card": card,
-        "timeline": clean(card.timeline),
-        "social": clean(card.social),
-        "metrics": tuple(card.iter_metrics()) if isinstance(card, UserCardInfo) else card.metrics,
-    }
-
-
-def _context(config: Config, model: ViewModel, theme: str) -> dict:
+def _context(config: Config, model: ViewModel, theme: str) -> RenderContext:
     """在进入渲染队列前备好素材。模板不接触平台配置和网络。"""
     logo = local_logo(config.input_path("logo"))
     now = datetime.now()
     if isinstance(model, BoardViewDataModel):
-        tip = rand_tips(config, theme=theme)
-        return {
-            "board": model,
-            "logo": logo,
-            "source": config.get_config()["board_name"],
-            "cutoff": model.data.snapshot_at,
-            "now": now,
-            "tip": tip,
-        }
+        return RenderContext(
+            source=config.get_config()["board_name"],
+            now=now,
+            logo=logo,
+            tip=rand_tips(config, theme=theme),
+        )
 
-    accent = model.accent_color if isinstance(model, UserCardInfo) else ""
-    return {
-        **card_fields(model),
-        "source": model.data_source or model.platform_name,
-        "accent": palette.normalize_accent(accent),
-        "avatar": download_image(model.avatar_url),
-        "logo": logo or download_image(model.logo_url),
-        "now": now,
-        "cutoff": None,
-        "tip": "",
-    }
+    remote = config.get_config().get("remote_images", True)
+    return RenderContext(
+        source=model.data_source or model.platform_name,
+        now=now,
+        avatar=download_image(model.avatar_url) if remote else None,
+        logo=logo or (download_image(model.logo_url) if remote else None),
+    )
 
 
 def template_page(view: Template, values: dict, engine: Engine) -> TemplateModule:
@@ -144,20 +119,20 @@ def template_page(view: Template, values: dict, engine: Engine) -> TemplateModul
     return page
 
 
-def _prepare(template: str, config: Config, model: ViewModel):
-    view = _templates.get_template(template)
-    context = _context(config, model, template.partition("/")[0])
+def _prepare(template: ResolvedView | str, config: Config, model: ViewModel):
+    entry = resolve_template(template) if isinstance(template, str) else template
+    bound = entry.bind(model, _context(config, model, entry.name))
+    view = _templates.get_template(bound.template)
+    return lambda engine: template_page(view, bound.values, engine)
 
-    return lambda engine: template_page(view, context, engine)
 
-
-def render_html(template: str, config: Config, model: ViewModel) -> str:
+def render_html(template: ResolvedView | str, config: Config, model: ViewModel) -> str:
     """使用和出图相同的字体测量与模板，返回排版后的 HTML。"""
     fill = _prepare(template, config, model)
     return worker.run(lambda engine: str(fill(engine)))
 
 
-def render(template: str, config: Config, model: ViewModel) -> RenderedImage:
+def render(template: ResolvedView | str, config: Config, model: ViewModel) -> RenderedImage:
     fill = _prepare(template, config, model)
 
     def draw(engine):

@@ -20,8 +20,7 @@ from peeper.models import (
 from peeper.models.base.verdict import ALIAS_MAP
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
 from peeper.rendering.assets import _thumbnail
-from peeper.themes.misc.palette import gradients, normalize_accent
-from peeper.rendering.renderer import card_fields
+from peeper.themes import RenderContext, ViewModel
 
 DAY = "2022-01-01"
 SITE = "YOUR Online Judge"
@@ -273,7 +272,7 @@ def _image(value: str) -> str:
     return _thumbnail(BytesIO(b64decode(encoded, validate=True)))
 
 
-def context(data: dict, *, misc: bool = True) -> dict:
+def sample_input(data: dict) -> tuple[ViewModel, RenderContext]:
     """固定时钟、提示和渐变，让相邻两次预览只反映编辑内容。"""
     if not isinstance(data, dict):
         raise TypeError("请填写一个 JSON 对象")
@@ -281,6 +280,12 @@ def context(data: dict, *, misc: bool = True) -> dict:
     today = target + timedelta(days=data.get("mode") == "full")
     now = datetime.combine(today, time.fromisoformat(data.get("time") or "22:30"))
     source = data.get("source", SITE)
+    options = {
+        "gradient": data.get("gradient", 126),
+        "reverse": data.get("reverse", False),
+        "accent_color": data.get("accent_color") or "#0072FF",
+        "sky_time": data.get("sky_time"),
+    }
     if data.get("mode") == "card":
         card = UserCardInfo(
             platform_name=data["platform_name"],
@@ -293,19 +298,10 @@ def context(data: dict, *, misc: bool = True) -> dict:
             metrics=[(item["label"], item["value"]) for item in data.get("metrics", [])],
             sections=[UserCardSection(**item) for item in data.get("sections", [])],
         )
-        accent = normalize_accent(data.get("accent_color", ""))
-        if misc and data.get("accent_color") and not accent:
-            raise ValueError("主题色请用十六进制，例如 #0072FF")
-        return {
-            **card_fields(card),
-            "accent": accent,
-            "source": source,
-            "logo": _image(data.get("logo", "")),
-            "avatar": _image(data.get("avatar", "")),
-            "tip": "",
-            "cutoff": None,
-            "now": now,
-        }
+        return card, RenderContext(
+            source=source, now=now, logo=_image(data.get("logo", "")),
+            avatar=_image(data.get("avatar", "")), options=options,
+        )
     mode = data.get("mode", "now")
     verdict = data.get("verdict", "AC")
     verdict = ALIAS_MAP.get(verdict, verdict)
@@ -313,12 +309,6 @@ def context(data: dict, *, misc: bool = True) -> dict:
         raise ValueError("未知的榜单类型或评测结果")
     if mode != "now" and verdict != "Accepted":
         raise ValueError("仅今日榜可以按评测结果筛选")
-    number = int(data.get("gradient", 126)) if misc else 126
-    if not 1 <= number <= len(gradients()):
-        raise ValueError(f"渐变编号应在 1 到 {len(gradients())} 之间")
-    gradient = gradients()[number - 1]
-    if misc and data.get("reverse"):
-        gradient = gradient._replace(colors=gradient.colors[::-1])
     board = BoardViewDataModel(
         _daily(data, target),
         target,
@@ -329,12 +319,7 @@ def context(data: dict, *, misc: bool = True) -> dict:
         separate_columns=data.get("columns", True),
         show_unrated=data.get("show_unrated", True),
     )
-    return {
-        "board": board,
-        "source": source,
-        "tip": data.get("tip", ""),
-        "now": now,
-        "cutoff": board.data.snapshot_at,
-        "logo": _image(data.get("logo", "")),
-        "pick_gradient": lambda: gradient,
-    }
+    return board, RenderContext(
+        source=source, now=now, logo=_image(data.get("logo", "")),
+        tip=data.get("tip", ""), options=options,
+    )

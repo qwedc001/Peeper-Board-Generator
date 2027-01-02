@@ -1,7 +1,7 @@
 {% extends "shared/base.html" %}
 {% set canvas_inset = 32 %}
 {% set canvas_width = 1472 %}
-{% set theme_color = accent or pick_accent() %}
+{% set theme_color = accent %}
 {% set rgb = theme_color[:7] %}
 {% set alpha = theme_color[7:] or "ff" %}
 {% from "shared/components/common.html" import logo as mark %}

@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 from peeper import render_daily, render_user_card
 from peeper.config import Config
 from peeper.models import DailyJson, RankingData, UserData
-from studio.samples import SITE, context, presets
+from studio.samples import SITE, sample_input, presets
 from tests.rendering import long_board, sample_board
 
 OUTPUT = ROOT / "preview" / "offline"
@@ -36,7 +36,7 @@ def unrated_board() -> DailyJson:
 class VisualPreviewTests(unittest.TestCase):
     def test_render_theme_previews(self):
         OUTPUT.mkdir(parents=True, exist_ok=True)
-        card = context(presets()["用户名片"])["card"]
+        card, _ = sample_input(presets()["用户名片"])
         yesterday = date.today() - timedelta(days=1)
         board = sample_board(yesterday)
         with TemporaryDirectory() as work_dir:
