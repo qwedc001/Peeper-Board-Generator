@@ -22,9 +22,10 @@ def gradients() -> tuple[Gradient, ...]:
     )
 
 
-def pick_gradient() -> Gradient:
-    gradient = random.choice(gradients())
-    if random.randrange(2):
+def pick_gradient(rng: random.Random | None = None) -> Gradient:
+    source = random if rng is None else rng
+    gradient = source.choice(gradients())
+    if source.randrange(2):
         return Gradient(gradient.name, gradient.colors[::-1])
     return gradient
 
@@ -36,12 +37,13 @@ def _is_vivid(color: str) -> bool:
     return brightness < 0.8 and peak > 0 and (peak - min(r, g, b)) / peak >= 0.15
 
 
-def pick_accent() -> str:
+def pick_accent(rng: random.Random | None = None) -> str:
     """按组抽取，保留旧版的亮度、饱和度阈值和重试上限。"""
+    source = random if rng is None else rng
     for _ in range(12):
-        vivid = [color for color in pick_gradient().colors if _is_vivid(color)]
+        vivid = [color for color in pick_gradient(rng).colors if _is_vivid(color)]
         if vivid:
-            return random.choice(vivid)
+            return source.choice(vivid)
     return "#2F80ED"
 
 

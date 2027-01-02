@@ -22,7 +22,7 @@ class MiscTheme(BaseTheme):
                 if options.get("reverse"):
                     gradient = gradient._replace(colors=gradient.colors[::-1])
             else:
-                gradient = palette.pick_gradient()
+                gradient = palette.pick_gradient(context.rng)
             return {"palette": gradient}
 
         explicit = model.accent_color if isinstance(model, UserCardInfo) else ""
@@ -30,4 +30,4 @@ class MiscTheme(BaseTheme):
         accent = palette.normalize_accent(color)
         if options.get("accent_color") and not accent:
             raise ValueError("主题色请用十六进制，例如 #0072FF")
-        return {"accent": accent or palette.pick_accent()}
+        return {"accent": accent or palette.pick_accent(context.rng)}
