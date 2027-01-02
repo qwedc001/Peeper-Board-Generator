@@ -101,6 +101,8 @@ def _jobs(args) -> list[tuple[Config, Path]]:
     jobs = []
     seen = set()
     for cfg in configs:
+        if args.refetch_ranking:
+            cfg.set_config("refetch_ranking", True)
         filename = f"{cfg.board_id}-{suffix}.png"
         if Path(filename).name != filename or "\0" in filename:
             raise ValueError("榜单 id 不能用于生成文件名")

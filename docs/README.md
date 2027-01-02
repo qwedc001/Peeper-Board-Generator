@@ -40,6 +40,8 @@ peeper --config configs/group.json --filestore ./history --full 2027-01-02
 
 `--filestore` 只决定快照、刷新记录和锁的位置，图片仍输出到当前目录或显式指定的位置。配置文件改名不会改变榜单身份。相同平台、站点和域、榜单 id 及 `namespace` 复用同一份快照。要把两个群的同名榜单分开，可以分别设置不同的 `namespace`。同一个 Hydro 实例仍共享脚本刷新记录。
 
+如果 Hydro 已在当天另行更新排名，执行 `peeper --filestore ./history --rank --refetch-ranking` 可重新读取排名页。今日 AC 榜也支持这个选项。Python 可在 Hydro 配置中设置 `refetch_ranking=True`，让每次在线取累计排名时重读。已完成的当日管理脚本不会因此再次提交。平台还没更新时，重读也不能保证拿到最新过题数。
+
 带日期的 `--full` 只读历史数据。运行前需要已有该日快照，优先使用日终前后四小时内的排名。超出窗口时会查找次日排名，可能已随补抓的昨日提交一起保存。没有对应数据时命令失败，不会联网补抓。
 
 ## 机器人接入

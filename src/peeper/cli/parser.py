@@ -85,6 +85,7 @@ def build_parser() -> Parser:
         default=str(Path.cwd() / "config.json"),
     )
     parser.add_argument("--filestore", type=directory, metavar="DIR", help="将快照和刷新记录保存到指定目录，默认只用内存")
+    parser.add_argument("--refetch-ranking", action="store_true", help="重读 Hydro 累计排名页，复用当日已完成的管理脚本")
     parser.add_argument("--request-dir", type=directory, help="独占新建目录，隔离本次图片和日志")
     parser.add_argument("--verbose", action="store_true", help="显示更详细的日志")
     return parser
@@ -110,4 +111,6 @@ def parse_args(parser: Parser, argv=None) -> argparse.Namespace:
             parser.error(exc.message)
     if args.verdict and not args.now:
         parser.error("--verdict 仅支持 --now")
+    if args.refetch_ranking and not (args.rank is not None or (args.now and args.verdict in (None, "AC"))):
+        parser.error("--refetch-ranking 仅支持 --rank 或今日 AC 榜")
     return args

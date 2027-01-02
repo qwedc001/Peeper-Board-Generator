@@ -81,6 +81,9 @@ class HydroHandler(BasicHandler):
         self._session = None
         cfg = self.config.get_config()
         self.url = cfg["url"]
+        self.refetch_ranking = cfg.get("refetch_ranking", False)
+        if type(self.refetch_ranking) is not bool:
+            raise PeeperError(ErrorCode.INVALID_ARGUMENT, "refetch_ranking 应为布尔值")
         if "instance_id" in cfg:
             instance = cfg["instance_id"]
             if not isinstance(instance, str) or not instance.strip():
@@ -236,6 +239,9 @@ class HydroHandler(BasicHandler):
             if item and not item.data.estimated and item.refresh_batch == batch
             and item.captured_at.astimezone().date() == day
         ), None)
+        if self.refetch_ranking:
+            # 只重读平台观测，实例脚本是否需要执行仍由 ensure_locked 判断。
+            base = None
         published = base is not None
         if base is None:
             started = datetime.datetime.now().astimezone()
@@ -254,6 +260,8 @@ class HydroHandler(BasicHandler):
         best = base
         if previous and not previous.data.estimated and (
             (previous.refresh_batch == batch and previous.captured_at == base.captured_at)
+            # 同一天多次读取时保留最早的次日回退，不把午后的新增 AC 带回昨日。
+            or (previous.refresh_batch and end <= previous.captured_at <= base.captured_at)
             # 日终前的实测优先于次日补抓，后者可能已包含新一天的 AC。
             or (_near_midnight(previous, end) and previous.captured_at <= base.captured_at)
         ):
