@@ -1,6 +1,9 @@
 import json
+import os
+import time
 from datetime import datetime, timedelta, timezone
-from unittest import TestCase
+from unittest import TestCase, skipUnless
+from unittest.mock import patch
 
 from peeper.models.base.daily import DailyJson, DailySnapshot
 
@@ -19,6 +22,24 @@ class TestDailySnapshot(TestCase):
             refresh_batch="abc",
         )
         self.assertEqual(DailySnapshot.from_json(json.loads(json.dumps(snapshot.to_json()))), snapshot)
+
+    @skipUnless(hasattr(time, "tzset"), "需要运行时切换时区")
+    def test_dst_changes_length_of_local_day(self):
+        self.addCleanup(time.tzset)
+        self.enterContext(patch.dict(os.environ, TZ="America/New_York"))
+        time.tzset()
+        for stamp, hours in [(datetime(2026, 3, 8), 23), (datetime(2026, 11, 1), 25)]:
+            snapshot = DailySnapshot(stamp.date(), DailyJson([], []), stamp.astimezone())
+            self.assertEqual(snapshot.day_end - snapshot.day_start, timedelta(hours=hours))
+            self.assertEqual(DailySnapshot.from_json(snapshot.to_json()), snapshot)
+
+    def test_rejects_missing_naive_or_mismatched_day_boundaries(self):
+        stamp = datetime.now().astimezone()
+        payload = DailySnapshot(stamp.date(), DailyJson([], []), stamp).to_json()
+        for change in ({"day_start": None}, {"day_start": stamp.replace(tzinfo=None).isoformat()},
+                       {"day_end": payload["day_start"]}):
+            with self.subTest(change=change), self.assertRaises((TypeError, ValueError)):
+                DailySnapshot.from_json(payload | change)
 
     def test_rejects_ambiguous_or_invalid_times(self):
         stamp = datetime.now(timezone.utc)

@@ -1,6 +1,9 @@
 """Hydro 的排名观测、提交区间和状态批次必须独立于存储介质。"""
 
+import os
+import time as system_time
 from datetime import date, datetime, time, timedelta
+from unittest import skipUnless
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError, get_daily
@@ -44,6 +47,53 @@ class TestHydroSnapshots(OfflineHydro):
             self.assertIsNone(stored.ranking_cutoff)
             self.assertIsNotNone(stored.refresh_batch)
             self.assertLessEqual(stored.ranking_started_at, stored.captured_at)
+
+    @skipUnless(hasattr(system_time, "tzset"), "需要运行时切换时区")
+    def test_utc_snapshot_cannot_supply_shanghai_baseline_or_submissions(self):
+        self.addCleanup(system_time.tzset)
+        self.enterContext(patch.dict(os.environ))
+        for config in self.configs():
+            os.environ["TZ"] = "Asia/Shanghai"
+            system_time.tzset()
+            today = date.today()
+            yesterday = today - timedelta(days=1)
+            stamp = datetime.combine(today, time(hour=9)).astimezone()
+            for row in self.records[:3]:
+                row["judgeAt"] = datetime.combine(today, time.min).isoformat()
+            for row in self.records[3:]:
+                row["judgeAt"] = datetime.combine(yesterday, time.min).isoformat()
+            os.environ["TZ"] = "UTC"
+            system_time.tzset()
+            for day in (today, yesterday):
+                config.storage.write_snapshot(config.board_key, DailySnapshot(
+                    day, self.raw, stamp, submissions_through=stamp, refresh_batch="same",
+                ))
+            os.environ["TZ"] = "Asia/Shanghai"
+            system_time.tzset()
+            for day in (today, yesterday):
+                with self.assertRaises(PeeperError) as caught:
+                    get_daily(config, day, cache_only=True)
+                self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
+            self.assertEqual(self.paths, [])
+            with patch.object(HydroRefresh, "ensure_locked", return_value="same"):
+                self.assertEqual(get_daily(config, today).rankings[0].accepted, "11")
+            self.assertIn("/ranking", self.paths)
+            for day in (today, yesterday):
+                snapshot = config.storage.read_snapshot(config.board_key, day)
+                self.assertEqual(len(snapshot.data.submissions), 3)
+                self.assertEqual(snapshot.day_start, datetime.combine(day, time.min).astimezone())
+                self.assertEqual(snapshot.day_end, snapshot.day_start + timedelta(days=1))
+
+    def test_next_morning_refresh_is_still_a_fallback(self):
+        stamp = self.midnight + timedelta(minutes=2)
+        for config in self.configs():
+            config.storage.write_snapshot(config.board_key, DailySnapshot(
+                self.yesterday, self.raw, stamp, submissions_through=self.midnight, refresh_batch="morning",
+            ))
+            result = get_daily(config, self.yesterday, cache_only=True)
+            self.assertIsNone(result.snapshot_at)
+            self.assertEqual(result.fallback_at, stamp)
+            self.assertIn("次日", BoardViewDataModel(result, self.yesterday, mode="full").note)
 
     def test_late_observation_is_published_once_for_yesterday(self):
         stamp = self.midnight + timedelta(hours=12)

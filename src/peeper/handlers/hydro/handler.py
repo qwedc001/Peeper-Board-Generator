@@ -16,6 +16,7 @@ from peeper.handlers.hydro.ranking import fetch_rankings, is_unrated_user
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
 from peeper.handlers.hydro.user import fetch_user
 from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionData, UserProfileData
+from peeper.models.base.daily import local_day_bounds
 from peeper.statistics.ranking import best_rankings_by_uid, display_names
 from peeper.utils import get_site_icon_url
 from peeper.utils.lock import timeout_seconds
@@ -25,10 +26,6 @@ from .client import login
 from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
 
 logger = logging.getLogger(__name__)
-
-
-def _midnight(day: datetime.date) -> datetime.datetime:
-    return datetime.datetime.combine(day, datetime.time.min).astimezone()
 
 
 def _near_midnight(snapshot: DailySnapshot, end: datetime.datetime) -> bool:
@@ -117,29 +114,37 @@ class HydroHandler(BasicHandler):
             self._session = None
             self.config.get_config().pop("session", None)
 
+    def _read_snapshot(self, day: datetime.date) -> DailySnapshot | None:
+        snapshot = self.config.storage.read_snapshot(self.config.board_key, day)
+        # 采集时间可能落在下一日，不能据其时区推测提交的业务日。
+        if snapshot is None or snapshot.day != day:
+            return None
+        if (snapshot.day_start, snapshot.day_end) != local_day_bounds(day):
+            return None
+        return snapshot
+
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
         day = datetime.date.today()
         if not cache_only and target in (day, day - datetime.timedelta(days=1)):
             self._refresh(day)
         # 历史回退依赖两份快照。读者不建文件锁，重读确认目标日没有在读取期间被替换。
-        storage, key = self.config.storage, self.config.board_key
         for _ in range(2):
-            snapshot = storage.read_snapshot(key, target)
+            snapshot = self._read_snapshot(target)
             if snapshot is None:
                 break
             if target == day:
                 return self._today(snapshot)
-            end = _midnight(target + datetime.timedelta(days=1))
+            end = snapshot.day_end
             incomplete = snapshot.submissions_through is not None and snapshot.submissions_through < end
-            if _near_midnight(snapshot, end):
-                return self._history(snapshot, snapshot, incomplete)
             # 补抓时若已把次日原始观测与昨日提交一并保存，优先使用同一原子记录。
             # 后续次日文件可能已被它自己的日终数据替换。
             if (not snapshot.data.estimated and snapshot.refresh_batch
                     and snapshot.captured_at.astimezone().date() == end.date()):
                 return self._history(snapshot, snapshot, incomplete, fallback=True)
-            following = storage.read_snapshot(key, target + datetime.timedelta(days=1))
-            if snapshot != storage.read_snapshot(key, target):
+            if _near_midnight(snapshot, end):
+                return self._history(snapshot, snapshot, incomplete)
+            following = self._read_snapshot(target + datetime.timedelta(days=1))
+            if snapshot != self._read_snapshot(target):
                 continue
             if following is None:
                 break
@@ -163,7 +168,7 @@ class HydroHandler(BasicHandler):
         data = snapshot.data
         data.snapshot_at = snapshot.captured_at
         cutoff = snapshot.ranking_cutoff
-        if cutoff is not None and not data.estimated and cutoff >= _midnight(snapshot.day):
+        if cutoff is not None and not data.estimated and cutoff >= snapshot.day_start:
             data.rankings = self.calculate_ranking(data.submissions, data, cutoff.timestamp())
         else:
             # Hydro 只返回观测到的总数。提交时间和任务完成时间都不是统计截止点。
@@ -198,16 +203,16 @@ class HydroHandler(BasicHandler):
         submissions = fetch_submissions(self.config, False)
         self._check_day(day)
         self.config.storage.write_snapshot(self.config.board_key, replace(
-            base, day=day, submissions_through=through,
+            base, day=day, day_start=None, day_end=None, submissions_through=through,
             data=DailyJson(submissions, base.data.rankings),
         ))
 
     def _ensure_yesterday(self, day: datetime.date, batch: str) -> tuple[DailySnapshot, bool]:
         storage, key = self.config.storage, self.config.board_key
         yesterday = day - datetime.timedelta(days=1)
-        end = _midnight(day)
-        previous = storage.read_snapshot(key, yesterday)
-        current = storage.read_snapshot(key, day)
+        end, _ = local_day_bounds(day)
+        previous = self._read_snapshot(yesterday)
+        current = self._read_snapshot(day)
         # 昨日已保存、今日提交抓取失败时，仍可复用同一批次的原始排名。
         base = next((
             item for item in (current, previous)
@@ -238,7 +243,7 @@ class HydroHandler(BasicHandler):
         self._check_day(day)
         if best is not previous or submissions is not previous.data.submissions:
             storage.write_snapshot(key, replace(
-                best, day=yesterday, submissions_through=end,
+                best, day=yesterday, day_start=None, day_end=None, submissions_through=end,
                 data=DailyJson(submissions, best.data.rankings),
             ))
         return base, published or best is base
