@@ -4,7 +4,7 @@
 
 ## 配置与输出
 
-在仓库根目录复制 [配置示例](../examples/config.json) 为 `config.json`。已有配置时不必覆盖。每个榜单对应数组中的一项。
+将[配置示例](../examples/config.json)复制到工作目录并命名为 `config.json`。已有配置时不必覆盖。每个榜单对应数组中的一项。
 
 | 字段 | 用途 |
 | --- | --- |
@@ -17,7 +17,7 @@
 | `logo` | 可选，自定义 Logo 图片路径（相对路径以工作目录为基准）。省略时使用默认图形标志，路径无效时报参数错误 |
 | `tips` | 可选，提示语 JSON 文件路径，格式与内置提示语一致。省略时使用随包分发的提示语，路径或格式无效时报参数错误 |
 
-默认配置生成的榜单保存在 `data/<id>-output.png`，名片保存在 `data/<id>-user.png`。省略 `--id` 会按顺序生成全部榜单。要指定文件名，请同时传入 `--id` 和 `--output`，文件名须以 `.png` 结尾。
+默认在当前目录生成 `<id>-output.png` 或 `<id>-user.png`。省略 `--id` 会按顺序处理全部榜单。只生成一张图片时，可以用 `--output` 指定以 `.png` 结尾的路径。配置中有多个榜单时，使用 `--output` 需要同时用 `--id` 选择一个。
 
 ```bash
 uv run peeper --now --id demo --output today.png
@@ -26,7 +26,19 @@ uv run peeper --query_uid 1001 --id demo --output card.png
 
 `uv run python -m peeper` 与控制台命令 `peeper` 等价，两者显示相同的帮助并使用相同的退出码。帮助、版本和参数错误不会创建日志、锁或数据目录。
 
-用 `--config configs/group.json` 指定其他配置文件。非默认配置按文件路径、平台和站点 URL 隔离到 `data/.boards/<摘要>/`。迁移历史缓存前请查看 [请求与缓存隔离](development/architecture.md#请求与缓存隔离)。
+## 保存和复用榜单
+
+一次命令中的所有榜单共用内存存储，进程结束后丢弃。每次启动新进程都可能重新提交 Hydro 的管理脚本。定时任务建议在站点零点附近取榜，并在后续命令里指定同一份 `--filestore`，这样可以复用排名快照和脚本执行记录。
+
+```bash
+peeper --config configs/group.json --filestore ./history --now
+peeper --config configs/group.json --filestore ./history --now --verdict WA
+peeper --config configs/group.json --filestore ./history --full 2027-01-02
+```
+
+`--filestore` 只决定快照、刷新记录和锁的位置，图片仍输出到当前目录或显式指定的位置。配置文件改名不会改变榜单身份。相同平台、站点和域、榜单 id 及 `namespace` 复用同一份快照。要把两个群的同名榜单分开，可以分别设置不同的 `namespace`。同一个 Hydro 实例仍共享脚本刷新记录。
+
+带日期的 `--full` 只读历史数据。运行前需要已有该日快照，排名不在日终前后四小时内时还需要次日快照。没有对应数据时命令失败，不会联网补抓。
 
 ## 机器人接入
 
@@ -38,7 +50,9 @@ uv run peeper --query_uid 1001 --id demo --output card.png
 uv run peeper --config configs/group.json --id demo --now --request-dir jobs/message-123
 ```
 
-**仅在本次进程退出码为 0 时取图。** 上例成功后读取 `jobs/message-123/demo-output.png`，发送完成后清理该目录。共用默认输出目录的 CLI 进程发生冲突时会直接失败。批量失败时可能已有部分图片写出，指定的输出路径也可能保留旧文件。
+普通命令把日志写到 stderr。指定 `--request-dir` 后会独占创建请求目录，并在其中保存图片、`info.log` 和 `last_traceback.log`。加上 `--performance_statistics` 可在请求目录保存 `performance.log`，未指定请求目录时耗时只输出到 stderr。
+
+**只在进程退出码为 0 时使用本次生成的整批图片。** 上例成功后读取 `jobs/message-123/demo-output.png`。默认文件名和 `--output` 都在出图成功后原子覆盖同名文件。两个进程同时写入时，最后一次成功替换生效。批量任务中某个榜单失败，其他榜单继续生成，命令返回非零。失败的榜单可能保留上次的图片，按日志中的榜单 id 区分各项结果。
 
 ## 开发与测试
 

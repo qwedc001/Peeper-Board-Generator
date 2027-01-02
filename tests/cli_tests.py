@@ -1,15 +1,19 @@
 """Console entry points and the filesystem side effects of an empty invocation."""
 
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import chdir
+from contextlib import chdir, redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
-from peeper.config import Configs
+from peeper.cli import main
+from peeper.rendering.renderer import RenderedImage
+from peeper.storage import FileStorage, MemoryStorage
 
 
 class TestEntryPoints(unittest.TestCase):
@@ -32,6 +36,9 @@ class TestEntryPoints(unittest.TestCase):
             [*module],
             [*module, "--now", "--full"],
             [*module, "--full", "2024-02-30"],
+            [*module, "--now", "--filestore", ""],
+            [*module, "--now", "--request-dir", " "],
+            [*module, "--now", "--config", " "],
         ):
             with self.subTest(argv=argv):
                 result = self.run_command(argv, root)
@@ -74,15 +81,72 @@ class TestEntryPoints(unittest.TestCase):
 
 
 class TestWorkspaceDefaults(unittest.TestCase):
-    def test_configs_default_workspace_is_the_current_directory(self):
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (root / "config.json").write_text(
-            json.dumps([{"handler": "Hydro", "id": "demo", "url": "https://example.org/"}]),
-            encoding="utf-8",
-        )
-        with chdir(root):
-            configs = Configs("config.json")
-            config = configs.get_configs()[0]
-        self.assertEqual(Path(configs.work_dir).resolve(), root.resolve())
-        self.assertIsNone(config.source)
-        self.assertEqual(config.board_dir, root.resolve() / "data")
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(chdir(self.root))
+        self.stderr = self.enterContext(redirect_stderr(io.StringIO()))
+        self.generate = self.enterContext(patch("peeper.generate_now", return_value=RenderedImage(b"ok", 1, 1)))
+        self.configure("demo")
+
+    def configure(self, *ids):
+        boards = [{"id": name, "handler": "Hydro", "url": "https://example.org/"} for name in ids]
+        (self.root / "config.json").write_text(json.dumps(boards), encoding="utf-8")
+
+    def test_default_only_creates_images_and_shares_memory_within_one_batch(self):
+        self.configure("one", "two")
+        for _ in range(2):
+            self.assertEqual(main(["--now"]), 0)
+        stores = [call.args[0].storage for call in self.generate.call_args_list]
+        self.assertIsInstance(stores[0], MemoryStorage)
+        self.assertIs(stores[0], stores[1])
+        self.assertIsNot(stores[0], stores[2])
+        self.assertEqual({p.name for p in self.root.iterdir()}, {"config.json", "one-output.png", "two-output.png"})
+
+    def test_file_storage_does_not_select_output_directory(self):
+        self.assertEqual(main(["--now", "--filestore", "history"]), 0)
+        storage = self.generate.call_args.args[0].storage
+        self.assertIsInstance(storage, FileStorage)
+        self.assertEqual(storage.root, self.root / "history")
+        self.assertTrue((self.root / "demo-output.png").is_file())
+
+    def test_overwrite_single_image_and_preserve_on_failure(self):
+        for name, options in (("demo-output.png", []), ("explicit.png", ["--output", "explicit.png"])):
+            with self.subTest(name=name):
+                path = self.root / name
+                path.write_bytes(b"old")
+                self.generate.side_effect = None
+                self.assertEqual(main(["--now", *options]), 0)
+                self.assertEqual(path.read_bytes(), b"ok")
+                self.generate.side_effect = ValueError("fixture")
+                self.assertEqual(main(["--now", *options]), 1)
+                self.assertEqual(path.read_bytes(), b"ok")
+                path.unlink()
+                self.assertEqual(list(self.root.iterdir()), [self.root / "config.json"])
+
+    def test_ambiguous_batch_output_fails_before_generation(self):
+        self.configure("one", "two")
+        self.assertEqual(main(["--now", "--output", "same.png"]), 1)
+        self.generate.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [self.root / "config.json"])
+
+    def test_colliding_output_names_are_rejected_before_generation(self):
+        self.configure("Demo", "demo")
+        with patch("peeper.cli.runner.sys.platform", "darwin"):
+            self.assertEqual(main(["--now"]), 1)
+        self.generate.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [self.root / "config.json"])
+
+    def test_request_logs_are_scoped_and_batch_continues_after_failure(self):
+        self.configure("first", "second")
+        self.generate.side_effect = [ValueError("fixture"), RenderedImage(b"ok", 1, 1)]
+        self.assertEqual(main(["--now", "--request-dir", "job", "--performance_statistics"]), 1)
+        folder = self.root / "job"
+        self.assertIn("[first]", (folder / "last_traceback.log").read_text(encoding="utf-8"))
+        self.assertIn("[second]", (folder / "performance.log").read_text(encoding="utf-8"))
+        self.assertFalse((folder / "first-output.png").exists())
+        self.assertEqual((folder / "second-output.png").read_bytes(), b"ok")
+        info = (folder / "info.log").read_bytes()
+        self.generate.side_effect = None
+        self.assertEqual(main(["--now", "--request-dir", "other"]), 0)
+        self.assertEqual((folder / "info.log").read_bytes(), info)
+        self.assertEqual({p.name for p in self.root.iterdir()}, {"config.json", "job", "other"})
