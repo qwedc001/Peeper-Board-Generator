@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime
 
 from dateutil.parser import isoparse
@@ -12,13 +13,20 @@ from peeper.utils import fetch_url
 from .client import auth_headers
 
 
+def parse_uid(uid: str) -> int:
+    """平台响应与快照使用相同格式。int 本身还会接受加号、空白和下划线。"""
+    if not re.fullmatch(r"-?[0-9]+", uid):
+        raise ValueError("Hydro UID 无效")
+    return int(uid)
+
+
 def is_unrated_user(uid: str, register_at: int, exclude_uid: list[int],
                     exclude_reg_date_timestamp: float) -> bool:
     """根据 uid 排除规则和注册时间排除规则判断用户是否计入榜单。
 
     register_at 为 0 时表示注册时间未知（例如历史数据），只应用 uid 规则。
     """
-    if int(uid) in exclude_uid:
+    if parse_uid(uid) in exclude_uid:
         return True
     return register_at > 0 and exclude_reg_date_timestamp > register_at
 

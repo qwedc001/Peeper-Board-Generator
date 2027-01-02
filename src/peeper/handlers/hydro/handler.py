@@ -12,7 +12,7 @@ import requests
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.handlers.base import BasicHandler
-from peeper.handlers.hydro.ranking import exclusion_rules, fetch_rankings, is_unrated_user
+from peeper.handlers.hydro.ranking import exclusion_rules, fetch_rankings, is_unrated_user, parse_uid
 from peeper.handlers.hydro.submission import (
     PartialSubmissions,
     fetch_recent_submissions,
@@ -145,9 +145,7 @@ class HydroHandler(BasicHandler):
         # 通用快照允许任意字符串 UID，Hydro 的排除规则要求它能表示整数。
         with wrap_errors(ErrorCode.CACHE_IO, "Hydro 快照中的用户、名次或提交时间无效"):
             for row in chain(snapshot.data.rankings, snapshot.data.submissions):
-                if not re.fullmatch(r"-?[0-9]+", row.user.uid):
-                    raise ValueError("UID 无效")
-                int(row.user.uid)
+                parse_uid(row.user.uid)
             for ranking in snapshot.data.rankings:
                 if not ranking.rank.isdecimal() or int(ranking.rank) < 1:
                     raise ValueError("名次无效")

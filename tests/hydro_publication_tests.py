@@ -82,6 +82,29 @@ class TestRankingPublication(OfflineHydro):
                     self.assertIsNone(store.read_snapshot(cfg.board_key, day))
             self.assertEqual(len(get_daily(cfg, today).submissions), 3)
 
+    def test_matching_but_invalid_uid_cannot_poison_the_next_read(self):
+        today = date.today()
+        original = self.respond
+        for uid in ("+2", "2_0"):
+            def invalid(session, request):
+                page = original(session, request)
+                if request.url.endswith("/ranking?page=1"):
+                    if isinstance(page, str):
+                        return page.replace('/user/2"', f'/user/{uid}"')
+                    page["udocs"][0]["_id"] = uid
+                return page
+
+            for store in (MemoryStorage(), FileStorage(self.root / uid)):
+                self.scripts.clear()
+                cfg = self.config.copy(storage=store)
+                with patch.object(self, "respond", invalid), self.assertRaises(PeeperError) as caught:
+                    get_daily(cfg, today)
+                self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
+                for day in (today, today - timedelta(days=1)):
+                    self.assertIsNone(store.read_snapshot(cfg.board_key, day))
+                self.assertEqual(get_daily(cfg, today).rankings[0].uid, "2")
+                self.assertEqual(self.scripts, ["problemStat", "rp"])
+
     def test_matching_empty_page_is_valid(self):
         valid = self.respond
 

@@ -1,11 +1,10 @@
 import logging
-import re
 from math import isfinite
 
 from dateutil.parser import isoparse
 
 from peeper.config import Config
-from peeper.errors import ErrorCode, PeeperError
+from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.handlers.hydro.verdict import STATUS_VERDICT
 from peeper.models import SubmissionData, UserData
 from peeper.utils import (
@@ -15,6 +14,7 @@ from peeper.utils import (
 )
 
 from .client import auth_headers
+from .ranking import parse_uid
 
 
 def _check_need_skip(submission: dict) -> bool:
@@ -89,8 +89,8 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             if submission_timestamp > time_end:
                 continue
             uid = str(submission['uid'])
-            if not re.fullmatch(r"-?[0-9]+", uid):
-                raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页的用户编号无效")
+            with wrap_errors(ErrorCode.SOURCE, f"提交记录第 {page} 页的用户编号无效"):
+                parse_uid(uid)
             name = user_json[uid]['uname']
             # 保持与排行榜用户名显示一样的逻辑
             if 'displayName' in user_json[uid] and user_json[uid]['displayName']:
