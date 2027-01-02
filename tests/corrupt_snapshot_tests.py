@@ -1,0 +1,68 @@
+"""损坏的历史记录不能作为空榜复用，也不能在下一次在线查询中被覆盖。"""
+
+import json
+from datetime import date, timedelta
+
+from peeper import ErrorCode, PeeperError, get_daily
+from peeper.storage import FileStorage
+from tests.offline_hydro import OfflineHydro
+
+
+class TestCorruptSnapshot(OfflineHydro):
+    def setUp(self):
+        super().setUp()
+        self.store = FileStorage(self.root / "store")
+        self.config = self.config.copy(storage=self.store)
+        self.day = date.today()
+        get_daily(self.config, self.day)
+        self.paths.clear()
+
+    def test_bad_containers_stop_before_refresh_and_preserve_both_files(self):
+        paths = [self.store.snapshot_path(self.config.board_key, self.day - timedelta(days=d)) for d in (0, 1)]
+        for path in paths:
+            original = path.read_bytes()
+            for name in ("submissions", "rankings"):
+                payload = json.loads(original)
+                payload["value"]["data"][name] = {}
+                path.write_text(json.dumps(payload))
+                before = [item.read_bytes() for item in paths]
+                for only in (True, False):
+                    with self.subTest(path=path, name=name, only=only), self.assertRaises(PeeperError) as error:
+                        get_daily(self.config, date.fromisoformat(path.stem), cache_only=only)
+                    self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)
+                    self.assertEqual([item.read_bytes() for item in paths], before)
+                    self.assertEqual(self.paths, [])
+            path.write_bytes(original)
+
+    def test_invalid_rows_flags_and_version(self):
+        path = self.store.snapshot_path(self.config.board_key, self.day)
+        original = path.read_bytes()
+        for keys, bad in (
+            (("version",), True),
+            (("value", "data", "rankings", 0, "accepted"), "—"),
+            (("value", "data", "rankings", 0, "unrated"), 0),
+            (("value", "data", "rankings", 0, "user", "uid"), None),
+            (("value", "data", "submissions", 0, "score"), True),
+            (("value", "data", "submissions", 0, "at"), float("nan")),
+            (("value", "data", "submissions", 0, "problem_id"), []),
+            (("value", "data", "incomplete"), "false"),
+        ):
+            payload = json.loads(original)
+            obj = payload
+            for key in keys[:-1]:
+                obj = obj[key]
+            obj[keys[-1]] = bad
+            path.write_text(json.dumps(payload))
+            with self.subTest(keys=keys), self.assertRaises(PeeperError) as error:
+                self.store.read_snapshot(self.config.board_key, self.day)
+            self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)
+
+    def test_invalid_write_preserves_good_snapshot(self):
+        key = self.config.board_key
+        before = self.store.read_snapshot(key, self.day)
+        bad = self.store.read_snapshot(key, self.day)
+        bad.data.rankings[0].accepted = "-1"
+        with self.assertRaises(PeeperError) as error:
+            self.store.write_snapshot(key, bad)
+        self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)
+        self.assertEqual(self.store.read_snapshot(key, self.day), before)

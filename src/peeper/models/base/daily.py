@@ -1,5 +1,6 @@
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
+from math import isfinite
 
 from .ranking import RankingData
 from .submission import SubmissionData
@@ -19,6 +20,9 @@ class DailyJson:
 
     @classmethod
     def from_json(cls, json_data: dict):
+        for key in ("submissions", "rankings"):
+            if not isinstance(json_data[key], list):
+                raise ValueError(f"{key} 应为数组")
         return cls(
             submissions=[SubmissionData.from_json(item) for item in json_data["submissions"]],
             rankings=[RankingData.from_json(item) for item in json_data["rankings"]],
@@ -39,6 +43,35 @@ def _flag(data: dict, key: str) -> bool:
 
 def _timestamp(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value is not None else None
+
+
+def _validate_snapshot_data(data: dict) -> None:
+    """存储格式仅接受完整记录，避免宽松的旧数据导入把损坏的快照转换成有效值。"""
+    for key in ("estimated", "incomplete", "stale"):
+        if type(data[key]) is not bool:
+            raise ValueError(f"{key} 应为布尔值")
+    for key in ("submissions", "rankings"):
+        if not isinstance(data[key], list):
+            raise ValueError(f"{key} 应为数组")
+        for row in data[key]:
+            user = row["user"]
+            if (not isinstance(user["uid"], str) or not user["uid"].strip()
+                    or not isinstance(user["name"], str) or type(user["register_at"]) is not int):
+                raise ValueError("快照中的用户信息无效")
+            if key == "rankings":
+                count = row["accepted"]
+                if (not isinstance(count, str) or not count.isascii() or not count.isdecimal()
+                        or not isinstance(row["rank"], str) or type(row["unrated"]) is not bool):
+                    raise ValueError("快照中的排名无效")
+                int(count)  # 同时检查解释器允许的整数长度
+            else:
+                if (not isinstance(row["verdict"], str) or not isinstance(row["problem_name"], str)
+                        or type(row["problem_id"]) not in (int, str, type(None))):
+                    raise ValueError("快照中的提交信息无效")
+                for field_name in ("at", "score"):
+                    value = row[field_name]
+                    if type(value) not in (int, float) or not isfinite(value):
+                        raise ValueError(f"{field_name} 应为有限数值")
 
 
 def local_day_bounds(day: date) -> tuple[datetime, datetime]:
@@ -92,6 +125,7 @@ class DailySnapshot:
 
     def to_json(self) -> dict:
         data = asdict(self.data)
+        _validate_snapshot_data(data)
         for key in ("snapshot_at", "fallback_at"):
             if data[key] is not None:
                 data[key] = data[key].isoformat()
@@ -109,6 +143,7 @@ class DailySnapshot:
 
     @classmethod
     def from_json(cls, payload: dict):
+        _validate_snapshot_data(payload["data"])
         return cls(
             date.fromisoformat(payload["day"]),
             DailyJson.from_json(payload["data"]),

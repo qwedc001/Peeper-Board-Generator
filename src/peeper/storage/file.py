@@ -24,7 +24,7 @@ def _read(path: Path) -> dict | None:
             record = json.load(stream)
     except FileNotFoundError:
         return None
-    if record["version"] != 1 or not isinstance(record["value"], dict):
+    if type(record["version"]) is not int or record["version"] != 1 or not isinstance(record["value"], dict):
         raise ValueError("未知的数据文件格式")
     return record["value"]
 

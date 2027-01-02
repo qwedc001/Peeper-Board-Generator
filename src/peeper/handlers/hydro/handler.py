@@ -192,14 +192,17 @@ class HydroHandler(BasicHandler):
 
     def _refresh(self, day: datetime.date):
         storage, key = self.config.storage, self.config.board_key
-        self._begin_refresh()
         # 先锁本榜两日数据，再锁 Hydro 实例。直到排名发布都不能让另一个域发起刷新。
         with storage.lock(key, timeout=self.config.get_config().get("lock_timeout", 660)):
             self._check_day(day)
+            # 在登录和远端刷新前检查将要替换的两份快照。损坏时保留原文件。
+            previous = self._read_snapshot(day - datetime.timedelta(days=1))
+            current = self._read_snapshot(day)
+            self._begin_refresh()
             with self.instance_lock():
                 batch = HydroRefresh(self).ensure_locked()
                 self._check_day(day)
-                base, published = self._ensure_yesterday(day, batch)
+                base, published = self._ensure_yesterday(day, batch, previous, current)
                 if not published:
                     # 昨日保留了更好的日终观测，本次新排名要等写入今日快照才可见。
                     self._publish_today(day, base)
@@ -215,12 +218,12 @@ class HydroHandler(BasicHandler):
             data=DailyJson(submissions, base.data.rankings),
         ))
 
-    def _ensure_yesterday(self, day: datetime.date, batch: str) -> tuple[DailySnapshot, bool]:
+    def _ensure_yesterday(
+        self, day: datetime.date, batch: str, previous: DailySnapshot | None, current: DailySnapshot | None,
+    ) -> tuple[DailySnapshot, bool]:
         storage, key = self.config.storage, self.config.board_key
         yesterday = day - datetime.timedelta(days=1)
         end, _ = local_day_bounds(day)
-        previous = self._read_snapshot(yesterday)
-        current = self._read_snapshot(day)
         # 昨日已保存、今日提交抓取失败时，仍可复用同一批次的原始排名。
         base = next((
             item for item in (current, previous)
