@@ -30,6 +30,20 @@ def _check_need_skip(submission: dict) -> bool:
     return False
 
 
+class PartialSubmissions(list[SubmissionData]):
+    """达到分页边界时保留已读的记录，不能据此宣称已覆盖整个时间窗口。"""
+
+
+def submission_limits(config: Config) -> tuple[int, int]:
+    cfg = config.get_config()
+    lookback = cfg.get("submission_lookback_pages", 3)
+    limit = cfg.get("submission_page_limit", 200)
+    for name, value in (("submission_lookback_pages", lookback), ("submission_page_limit", limit)):
+        if type(value) is not int or value <= 0:
+            raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"{name} 应为正整数")
+    return lookback, limit
+
+
 def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData]:
     time_str = "昨日" if is_yesterday else "今日"
     logging.info(f"开始获取{time_str}提交记录")
@@ -39,20 +53,23 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
     else:
         time_start, time_end = get_today_timestamp()
     seen_ids = set()
-    page = 1
+    lookback, limit = submission_limits(config)
+    old_pages = 0
     submission_headers = auth_headers(config)
-    while True:
+    for page in range(1, limit + 1):
         url = config.get_config()["url"] + f'record?all=1&page={page}'
         response_json = fetch_url(url, method='get', headers=submission_headers).json()
         record_json = response_json['rdocs']
         user_json = response_json['udict']
         problem_json = response_json['pdict']
-        if not record_json:  # fix: 修复没有前一天数据时导致的死循环
-            break
+        if not isinstance(record_json, list):
+            raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页格式错误")
+        if not record_json:
+            return result
         page_ids = {str(row["_id"]) for row in record_json if row.get("_id") is not None}
         if page_ids and page_ids <= seen_ids and all(row.get("_id") is not None for row in record_json):
             raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页未返回新记录")
-        # 同页重判可能打乱判题时间，只有整页可用时间都早于窗口才停止。
+        # Hydro 按记录 ID 分页。迟判或重判可能在更深页，不能按 judgeAt 推断后续页。
         saw_old = saw_newer = False
         for submission in record_json:
             if submission.get("_id") is not None:
@@ -84,10 +101,11 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             problem_name = problem_json[problem_id]['title']
             at = submission_timestamp
             result.append(SubmissionData(user, score, verdict, problem_id, problem_name, at))
-        if saw_old and not saw_newer:
+        old_pages = old_pages + 1 if saw_old and not saw_newer else 0
+        if old_pages >= lookback:
             break
-        page += 1
-    return result
+    logging.warning("%s提交记录已读 %d 页，未到列表末尾，可能遗漏迟判或重判", time_str, page)
+    return PartialSubmissions(result)
 
 
 def fetch_recent_submissions(config: Config, uid: str, limit: int = 5) -> list[SubmissionData]:
