@@ -229,6 +229,20 @@ class TestRefresh(unittest.TestCase):
             http.assert_not_called()
             self.assertEqual(store.read_state(owner.instance_key), state)
 
+    def test_impossible_completion_day_cannot_trigger_repeated_posts(self):
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            for delta in (-1, 1):
+                owner = HydroHandler(config(self.root, instance_id=str(delta)).copy(storage=store))
+                stamp = (datetime.now().astimezone() + timedelta(days=delta)).isoformat()
+                responses = [reply(rid="accepted"), reply(rdoc={"status": 1, "judgeAt": stamp})]
+                with patch(HTTP, side_effect=responses) as http:
+                    for _ in range(2):
+                        with self.assertRaises(PeeperError) as caught:
+                            owner.reload_all()
+                        self.assertEqual(caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN)
+                self.assertEqual(http.call_count, 2)
+                self.assertEqual(store.read_state(owner.instance_key)["problemStat"]["status"], "undated")
+
     def test_recovered_success_with_uncertain_date_never_reposts_that_day(self):
         yesterday = (datetime.now() - timedelta(days=1)).timestamp()
         for store in (MemoryStorage(), FileStorage(self.root)):

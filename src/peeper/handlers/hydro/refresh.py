@@ -81,16 +81,20 @@ def _validate_state(state):
 
 def _completion_time(record, entry, observed_at: float) -> float | None:
     # A resumed task may have completed before midnight. Never date it by the GET.
+    started = entry.get("started_at")
     stamp = record.get("judgeAt")
     if isinstance(stamp, str):
         try:
             finished = datetime.fromisoformat(stamp)
             if finished.tzinfo is not None:
+                # 只按业务日判断，允许服务器与本地时钟在同一天内存在小幅偏差。
+                day = date.fromtimestamp(finished.timestamp())
+                if day > date.fromtimestamp(observed_at) or (started is not None and day < date.fromtimestamp(started)):
+                    return None
                 return finished.timestamp()
         except (ValueError, OverflowError, OSError):
             pass
     # 只有发起和观测成功都在同一业务日，才能在缺少 judgeAt 时确定完成日。
-    started = entry.get("started_at")
     if started is not None and date.fromtimestamp(started) == date.fromtimestamp(observed_at):
         return started
     return None
