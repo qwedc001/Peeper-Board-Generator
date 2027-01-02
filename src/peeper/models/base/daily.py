@@ -1,5 +1,5 @@
 from dataclasses import asdict, dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 from .ranking import RankingData
 from .submission import SubmissionData
@@ -41,6 +41,14 @@ def _timestamp(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value is not None else None
 
 
+def local_day_bounds(day: date) -> tuple[datetime, datetime]:
+    # 夏令时切换时，一天可能只有 23 小时或长达 25 小时，两个日界需独立解析。
+    return (
+        datetime.combine(day, time.min).astimezone(),
+        datetime.combine(day + timedelta(days=1), time.min).astimezone(),
+    )
+
+
 @dataclass(frozen=True)
 class DailySnapshot:
     """day 是提交所属日。排名读取完成时间与平台实际统计截止点是不同的时间。"""
@@ -48,6 +56,8 @@ class DailySnapshot:
     day: date
     data: DailyJson
     captured_at: datetime
+    day_start: datetime | None = field(default=None, kw_only=True)
+    day_end: datetime | None = field(default=None, kw_only=True)
     ranking_started_at: datetime | None = field(default=None, kw_only=True)
     submissions_through: datetime | None = field(default=None, kw_only=True)
     ranking_cutoff: datetime | None = field(default=None, kw_only=True)
@@ -58,9 +68,21 @@ class DailySnapshot:
             raise TypeError("快照日期或数据无效")
         if not isinstance(self.captured_at, datetime):
             raise TypeError("快照缺少采集时间")
-        for stamp in (self.captured_at, self.ranking_started_at, self.submissions_through, self.ranking_cutoff):
+        if self.day_start is None and self.day_end is None:
+            start, end = local_day_bounds(self.day)
+            object.__setattr__(self, "day_start", start)
+            object.__setattr__(self, "day_end", end)
+        if self.day_start is None or self.day_end is None:
+            raise ValueError("快照需同时记录业务日起止")
+        for stamp in (
+            self.day_start, self.day_end, self.captured_at, self.ranking_started_at,
+            self.submissions_through, self.ranking_cutoff,
+        ):
             if stamp is not None and stamp.utcoffset() is None:
                 raise ValueError("快照时间需要时区")
+        if (self.day_start.date() != self.day or self.day_end.date() != self.day + timedelta(days=1)
+                or self.day_start >= self.day_end):
+            raise ValueError("快照日界与业务日不符")
         if self.ranking_started_at and self.ranking_started_at > self.captured_at:
             raise ValueError("排名采集时间顺序无效")
         if self.ranking_cutoff and self.ranking_cutoff > self.captured_at:
@@ -75,6 +97,8 @@ class DailySnapshot:
                 data[key] = data[key].isoformat()
         return {
             "day": self.day.isoformat(),
+            "day_start": self.day_start.isoformat(),
+            "day_end": self.day_end.isoformat(),
             "data": data,
             "captured_at": self.captured_at.isoformat(),
             "ranking_started_at": self.ranking_started_at.isoformat() if self.ranking_started_at else None,
@@ -89,6 +113,8 @@ class DailySnapshot:
             date.fromisoformat(payload["day"]),
             DailyJson.from_json(payload["data"]),
             datetime.fromisoformat(payload["captured_at"]),
+            day_start=datetime.fromisoformat(payload["day_start"]),
+            day_end=datetime.fromisoformat(payload["day_end"]),
             ranking_started_at=_timestamp(payload["ranking_started_at"]),
             submissions_through=_timestamp(payload["submissions_through"]),
             ranking_cutoff=_timestamp(payload["ranking_cutoff"]),
