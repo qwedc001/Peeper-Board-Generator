@@ -135,7 +135,8 @@ class HydroHandler(BasicHandler):
                 return self._history(snapshot, snapshot, incomplete)
             # 补抓时若已把次日原始观测与昨日提交一并保存，优先使用同一原子记录。
             # 后续次日文件可能已被它自己的日终数据替换。
-            if snapshot.refresh_batch and snapshot.captured_at.astimezone().date() == end.date():
+            if (not snapshot.data.estimated and snapshot.refresh_batch
+                    and snapshot.captured_at.astimezone().date() == end.date()):
                 return self._history(snapshot, snapshot, incomplete, fallback=True)
             following = storage.read_snapshot(key, target + datetime.timedelta(days=1))
             if snapshot != storage.read_snapshot(key, target):
@@ -185,16 +186,23 @@ class HydroHandler(BasicHandler):
             with self.instance_lock():
                 batch = HydroRefresh(self).ensure_locked()
                 self._check_day(day)
-                base = self._ensure_yesterday(day, batch)
-            through = datetime.datetime.now().astimezone()
-            submissions = fetch_submissions(self.config, False)
-            self._check_day(day)
-            storage.write_snapshot(key, replace(
-                base, day=day, submissions_through=through,
-                data=DailyJson(submissions, base.data.rankings),
-            ))
+                base, published = self._ensure_yesterday(day, batch)
+                if not published:
+                    # 昨日保留了更好的日终观测，本次新排名要等写入今日快照才可见。
+                    self._publish_today(day, base)
+                    return
+            self._publish_today(day, base)
 
-    def _ensure_yesterday(self, day: datetime.date, batch: str) -> DailySnapshot:
+    def _publish_today(self, day: datetime.date, base: DailySnapshot):
+        through = datetime.datetime.now().astimezone()
+        submissions = fetch_submissions(self.config, False)
+        self._check_day(day)
+        self.config.storage.write_snapshot(self.config.board_key, replace(
+            base, day=day, submissions_through=through,
+            data=DailyJson(submissions, base.data.rankings),
+        ))
+
+    def _ensure_yesterday(self, day: datetime.date, batch: str) -> tuple[DailySnapshot, bool]:
         storage, key = self.config.storage, self.config.board_key
         yesterday = day - datetime.timedelta(days=1)
         end = _midnight(day)
@@ -206,9 +214,11 @@ class HydroHandler(BasicHandler):
             if item and not item.data.estimated and item.refresh_batch == batch
             and item.captured_at.astimezone().date() == day
         ), None)
+        published = base is not None
         if base is None:
             started = datetime.datetime.now().astimezone()
             ranking = fetch_rankings(self.config)
+            self._check_day(day)
             base = DailySnapshot(
                 day, DailyJson([], ranking), datetime.datetime.now().astimezone(),
                 ranking_started_at=started, refresh_batch=batch,
@@ -220,8 +230,9 @@ class HydroHandler(BasicHandler):
         else:
             submissions = fetch_submissions(self.config, True)
         best = base
-        if previous and _near_midnight(previous, end) and (
-            abs(previous.captured_at - end) <= abs(base.captured_at - end)
+        if previous and not previous.data.estimated and (
+            (previous.refresh_batch == batch and previous.captured_at == base.captured_at)
+            or (_near_midnight(previous, end) and abs(previous.captured_at - end) <= abs(base.captured_at - end))
         ):
             best = previous
         self._check_day(day)
@@ -230,7 +241,7 @@ class HydroHandler(BasicHandler):
                 best, day=yesterday, submissions_through=end,
                 data=DailyJson(submissions, best.data.rankings),
             ))
-        return base
+        return base, published or best is base
 
     def login(self, credentials: dict) -> requests.Session:
         return login(self.url, credentials)

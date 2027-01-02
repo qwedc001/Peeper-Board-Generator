@@ -1,8 +1,10 @@
 """Hydro 的排名观测、提交区间和状态批次必须独立于存储介质。"""
 
 from datetime import date, datetime, time, timedelta
+from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError, get_daily
+from peeper.handlers.hydro.handler import HydroHandler, HydroRefresh
 from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionData, UserData
 from peeper.models.view import BoardViewDataModel
 from peeper.rendering.renderer import render_html
@@ -42,6 +44,41 @@ class TestHydroSnapshots(OfflineHydro):
             self.assertIsNone(stored.ranking_cutoff)
             self.assertIsNotNone(stored.refresh_batch)
             self.assertLessEqual(stored.ranking_started_at, stored.captured_at)
+
+    def test_late_observation_is_published_once_for_yesterday(self):
+        stamp = self.midnight + timedelta(hours=12)
+        for config in self.configs():
+            for day in (self.yesterday, self.today):
+                config.storage.write_snapshot(config.board_key, DailySnapshot(
+                    day, self.raw, stamp, submissions_through=self.midnight, refresh_batch="same",
+                ))
+            with (
+                patch.object(HydroRefresh, "ensure_locked", return_value="same"),
+                patch.object(config.storage, "write_snapshot", wraps=config.storage.write_snapshot) as write,
+            ):
+                get_daily(config, self.today)
+            write.assert_called_once()
+            self.assertEqual(write.call_args.args[1].day, self.today)
+            self.assertNotIn("/ranking", self.paths)
+
+    def test_instance_locked_when_new_ranking_only_published_today(self):
+        for config in self.configs():
+            config.storage.write_snapshot(config.board_key, DailySnapshot(
+                self.yesterday, self.raw, self.midnight, submissions_through=self.midnight,
+            ))
+            publish = config.storage.write_snapshot
+
+            def verify_locked(board, snapshot):
+                self.assertEqual(snapshot.day, self.today)
+                with self.assertRaises(PeeperError) as caught:
+                    with config.storage.lock(HydroHandler(config).instance_key, timeout=0):
+                        self.fail("instance released before publication")
+                self.assertEqual(caught.exception.code, ErrorCode.LOCK_TIMEOUT)
+                publish(board, snapshot)
+
+            with patch.object(config.storage, "write_snapshot", side_effect=verify_locked) as write:
+                get_daily(config, self.today)
+            write.assert_called_once()
 
     def test_all_themes_show_observation_warning(self):
         data = get_daily(self.config, self.today)
