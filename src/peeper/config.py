@@ -35,11 +35,17 @@ class Config:
                  asset_root: str | Path | None = None):
         self.jsonCfg = json_cfg.copy()
         self.jsonCfg.setdefault("show_unrated", True)
+        self._configured_storage = storage
         self._storage = storage
         self._init_lock = Lock()
         self.asset_root = Path(asset_root).resolve() if asset_root is not None else Path.cwd()
         if self.jsonCfg.get("url"):
             self.jsonCfg["url"] = self.jsonCfg["url"].rstrip("/") + "/"
+
+    def for_request(self, storage: BaseStorage | None = None) -> Config:
+        """函数调用只继承显式注入的存储，避免裸配置变成长期缓存。"""
+        return Config(self.jsonCfg, storage=self._configured_storage if storage is None else storage,
+                      asset_root=self.asset_root)
 
     def copy(self, *, storage: BaseStorage | None = None) -> Config:
         return Config(self.jsonCfg, storage=self.storage if storage is None else storage, asset_root=self.asset_root)

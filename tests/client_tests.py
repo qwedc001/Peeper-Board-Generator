@@ -26,6 +26,10 @@ class ClientTests(TestCase):
 
         with patch.dict(HANDLERS, Test=Handler):
             day = date.today()
+            get_daily(config, day)
+            get_daily(config, day)
+            self.assertIsNot(seen[0], seen[1])
+            seen.clear()
             first.get_daily(day)
             submit(first.get_daily, day).result(timeout=3)
             second.get_daily(day)

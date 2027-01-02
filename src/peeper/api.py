@@ -30,7 +30,7 @@ def get_daily(config: Config, target: date, *, cache_only: bool = False, storage
     _validate_target(target)
     if type(cache_only) is not bool:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "cache_only 应为布尔值")
-    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config) as handler:
+    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request()) as handler:
         return handler.get_daily(target, cache_only=cache_only)
 
 
@@ -147,7 +147,7 @@ def generate_user_card(
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "请指定 UID 或用户名中的一项")
     view = get_view(_theme(config, theme), "user")
     validate_config(config)
-    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config) as handler:
+    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request()) as handler:
         info = handler.get_user(uid=uid, name=name)
     if info is None:
         info = UserCardInfo(

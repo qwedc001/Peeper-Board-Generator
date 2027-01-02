@@ -148,7 +148,7 @@ class TestAPI(unittest.TestCase):
                 date(2025, 1, 1), self.daily, datetime(2025, 1, 2).astimezone(),
             ))
             with patch.object(HydroHandler, "begin_session", side_effect=AssertionError):
-                result = get_daily(config, date(2025, 1, 1), cache_only=True)
+                result = get_daily(config, date(2025, 1, 1), cache_only=True, storage=config.storage)
             self.assertIsNotNone(result.snapshot_at)
             self.assertEqual(result.rankings[0].uid, "1")
 
