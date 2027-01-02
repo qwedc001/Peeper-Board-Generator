@@ -3,7 +3,7 @@
 from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 
-from peeper import get_daily
+from peeper import ErrorCode, PeeperError, get_daily
 from peeper.handlers.hydro.handler import HydroRefresh
 from peeper.models import DailyJson, DailySnapshot, RankingData, UserData
 from peeper.storage import FileStorage, MemoryStorage
@@ -65,3 +65,23 @@ class TestHistory(OfflineHydro):
             recovered = get_daily(cfg, self.yesterday)
             self.assertFalse(recovered.incomplete)
             self.assertEqual(len(recovered.submissions), 3)
+
+    def test_next_day_estimate_cannot_supply_a_historical_ranking(self):
+        for cfg in self.configs():
+            store, key = cfg.storage, cfg.board_key
+            store.write_snapshot(key, DailySnapshot(
+                self.yesterday, DailyJson([], self.rankings(100)), self.midnight - timedelta(hours=9),
+                submissions_through=self.midnight,
+            ))
+            after = self.midnight + timedelta(hours=1)
+            store.write_snapshot(key, DailySnapshot(
+                self.today, DailyJson([], self.rankings(123), estimated=True), after,
+            ))
+            with self.assertRaises(PeeperError) as caught:
+                get_daily(cfg, self.yesterday, cache_only=True)
+            self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
+            store.write_snapshot(key, DailySnapshot(self.today, DailyJson([], self.rankings(110)), after))
+            result = get_daily(cfg, self.yesterday, cache_only=True)
+            self.assertEqual(result.fallback_at, after)
+            self.assertEqual(result.rankings[0].accepted, "110")
+            self.assertEqual(self.paths, [])

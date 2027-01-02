@@ -154,7 +154,7 @@ class HydroHandler(BasicHandler):
             following = self._read_snapshot(target + datetime.timedelta(days=1))
             if snapshot != self._read_snapshot(target):
                 continue
-            if following is None:
+            if following is None or following.data.estimated:
                 break
             # 次日的提交日不一定是它的排名采集日。例如次日的快照也可能是补抓。
             if following.captured_at.astimezone().date() != following.day:
