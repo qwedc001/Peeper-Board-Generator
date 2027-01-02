@@ -35,6 +35,7 @@ pip install peeper-board-generator
 
 - 定时任务请固定 `--filestore` 的路径。图片默认写到当前目录，机器人要从原路径取图时请指定 `--output`。出图成功后才覆盖同名文件，请先检查退出码再发图。
 - Python 中的 `Config(work_dir, options)` 改为 `Config(options, asset_root=work_dir)`。需要跨进程保留榜单时，传入 `peeper.storage.FileStorage`。
+- Pydantic 模型改用关键字参数，例如 `DailyJson(submissions=[], rankings=[])`。配置在构造时校验，使用 `config.render` 和 `config.options` 读取。旧配置中的在线测试字段 `test` 请移除。
 
 ## Migration Guide
 

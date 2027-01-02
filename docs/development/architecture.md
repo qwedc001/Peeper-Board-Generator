@@ -53,7 +53,7 @@ src/peeper/
 ├── errors.py               错误码和异常封装
 ├── api.py                  获取数据、渲染及组合调用
 ├── registry.py             平台与主题注册表
-├── config.py               配置和显式素材路径
+├── config.py               加载扁平配置、绑定存储和素材路径
 ├── constants.py            版本常量
 ├── client.py               Peeper 客户端
 ├── storage/                BaseStorage、MemoryStorage、FileStorage
@@ -65,9 +65,9 @@ src/peeper/
 │   └── fonts/              Na1co Sans 子模块、思源宋体、资源圆体和字体许可
 ├── handlers/
 │   ├── base.py             BasicHandler
-│   └── hydro/              handler、client、ranking、submission、user、refresh、errors、verdict
+│   └── hydro/              config、handler、client、ranking、submission、user、refresh、errors、verdict
 ├── models/
-│   ├── base/               用户、提交、排名、日快照、原始资料和评测状态
+│   ├── base/               通用配置、用户、提交、排名、日快照、原始资料和评测状态
 │   └── view/               榜单与名片展示属性、并列折叠和分栏
 ├── statistics/             纯函数，按 UID 和题目聚合、排名、统计
 ├── rendering/
@@ -95,25 +95,42 @@ studio/                     仅源码仓库提供的主题编辑器
 - 每次出图用基础数据构造一个展示模型。简单字段通过 `property` 读取，重复使用的统计用 `cached_property` 在本次出图内复用。模型不做网络或文件操作。模板通过 `board` 或 `card` 读取展示数据，负责样式与版式。
 - 保留 `--full` 刷新昨日数据和 `--full YYYY-MM-DD` 仅读取历史数据的区别。
 
+## 配置模型
+
+基础数据和展示模型统一使用 Pydantic v2。常用模型可直接从 `peeper` 导入。构造模型时使用关键字参数，模型复制使用 `model_copy()`，序列化使用 `model_dump()` 或 `model_dump_json()`。持久化快照请交给 Storage，继续沿用榜单 v2 的封装和日界规则。
+
+配置只在构造时解析一次。`Config` 把渲染参数放在 `config.render`，平台参数放在 `config.options`，不保留输入字典。也可以直接组合两个模型。
+
+```python
+from peeper import Config, Peeper, RenderConfig
+from peeper.handlers.hydro import HydroConfig
+
+site = HydroConfig(handler="Hydro", id="demo", url="https://hydro.example.org/")
+style = RenderConfig(board_name="Demo", remote_images=False)
+client = Peeper(Config(site, render=style))
+```
+
+纯渲染直接用 `Peeper(style)`，无需注册平台或创建存储。画榜单需要 `board_name`，画名片可以直接使用资料中的站名。带平台的客户端在构造时绑定存储，首次并发取榜也共享同一份缓存和刷新锁。读取历史快照无需登录。Hydro 在登录前检查注册日期能否转换为本地时间戳，自己创建的会话随 Handler 关闭。
+
+新增平台时，在平台目录定义继承 `HandlerConfig` 的模型，用 `Literal` 固定平台名。将模型赋给 Handler 的 `config_model` 并注册到 `HANDLERS`。扁平输入按 `RenderConfig` 的字段名拆分，其余字段全部交给平台模型。平台的字段名应避开渲染字段。Handler 从 `self.options` 读取已校验的字段。
+
 ## 从 Python 调用
 
 已有数据时可以直接出图。下面的调用不需要登录、存储目录或网络。完整例子见 [render.py](../../examples/render.py)。
 
 ```python
 from datetime import date
-from peeper import Peeper
-from peeper.models import DailyJson
+from peeper import DailyJson, Peeper
 
 client = Peeper({"board_name": "Demo", "remote_images": False})
-image = client.render_daily(DailyJson([], []), target=date.today())
+image = client.render_daily(DailyJson(submissions=[], rankings=[]), target=date.today())
 png = image.data
 ```
 
 需要在线取榜时，可以让同一个客户端服务多次请求。要在重启后保留历史，显式指定目录。
 
 ```python
-from peeper import Configs, Peeper
-from peeper.storage import FileStorage
+from peeper import Configs, FileStorage, Peeper
 
 config = Configs("config.json").get_configs()[0]
 client = Peeper(config, storage=FileStorage("./history"))

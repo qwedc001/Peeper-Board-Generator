@@ -83,4 +83,4 @@ uv run --frozen --with playwright python -m tests.studio_browser --browser webki
 PEEPER_LIVE_CONFIG=/path/to/config.json uv run --frozen python -m unittest tests.live_hydro
 ```
 
-验收使用配置文件中的第一个 Hydro 榜单，在独立临时目录运行。若配置了 `test.user.uid`，还会验证该用户的 QQ 号解析和名片生成。
+验收使用配置文件中的第一个 Hydro 榜单，在独立临时目录运行。全榜、今日榜和名片复用同一个登录会话和内存存储，当天只提交一组刷新任务。若设置了环境变量 `PEEPER_LIVE_UID`，还会验证该用户的 QQ 号解析和名片生成。

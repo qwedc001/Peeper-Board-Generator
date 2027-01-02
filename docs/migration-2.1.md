@@ -61,11 +61,18 @@ uv run peeper --config ./config.json --filestore ./history --now --id demo --out
 
 ## Python 接入
 
+数据模型改用 Pydantic v2。构造时写明参数名，例如 `DailyJson(submissions=[], rankings=[])`。用 `obj.model_dump()` 代替 `dataclasses.asdict(obj)`。读取 v2 榜单时会忽略模型未定义的附加字段，仍会检查必填字段和字符串 UID。旧数据导入仍支持数字 UID。
+
+`Peeper({...})` 和 `config.json` 使用扁平字段。拼错字段名会在构造时失败。直接创建模型会收到 `ValidationError`，扁平配置的字段错误会转成 `PeeperError`。纯渲染只传渲染参数。取数时请提供 `handler`、`id` 和平台所需的字段。原来用于在线测试的 `test` 字段请删除，测试 UID 改用环境变量 `PEEPER_LIVE_UID`。
+
+`get_config()` 和 `set_config()` 已移除。用 `config.render` 和 `config.options` 读取配置。修改时重新构造模型，例如 `RenderConfig(**(config.render.model_dump() | {"remote_images": False}))`。直接修改原字典不会影响已有客户端。Pydantic 的 `model_copy(update=...)` 不校验更新值，请勿用于外部输入。
+
+手动传入已有的 Hydro 会话时，使用 `Config(options, session=session)`，会话由调用方关闭。配置文件里不要填写 `session`。
+
 原来的 `Config(work_dir, options)` 改为 `Config(options, asset_root=work_dir)`。`asset_root` 用来解析 Logo 和提示语路径。需要跨进程复用榜单时，单独传入存储目录。
 
 ```python
-from peeper import Configs, Peeper
-from peeper.storage import FileStorage
+from peeper import Configs, FileStorage, Peeper
 
 config = Configs("config.json").get_configs()[0]
 client = Peeper(config, storage=FileStorage("./history"))

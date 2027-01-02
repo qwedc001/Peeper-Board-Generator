@@ -20,6 +20,8 @@
 > [!IMPORTANT]
 > **从 2.0.0 升级到 2.1.0 的用户请先看[迁移指南](docs/migration-2.1.md)。** CLI 和 Python 默认只用内存，不再自动读取 `data/`。定时任务要指定固定的 `--filestore`，否则每次启动都可能重新执行 Hydro 管理脚本。图片默认写到当前目录。
 >
+> Python 模型改用关键字参数，配置在构造时校验。读取配置请使用 `config.render` 和 `config.options`。
+>
 > 旧榜单可以先用 `peeper-migrate ./history --from-data ./data --config ./config.json --dry-run` 检查。确认无误后去掉 `--dry-run` 导入，之后用 `peeper --filestore ./history --now` 出榜。
 
 ## 快速开始

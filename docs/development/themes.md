@@ -61,7 +61,7 @@ uv run --frozen python -m studio
 
 Misc 沿用 [uiGradients 色库](../../src/peeper/themes/misc/ui-gradient.json)的原始顺序和名称，包含 352 组双色和 44 组三色。每张榜单只调用一次 `pick_gradient()`，随机抽取一组，再以相同概率选择正序或反序。双色沿对角线做线性渐变，三色用沿对角线旋转的椭圆径向渐变，中间色位于画布中心。标题使用起始色的深色版本。左下角始终显示原编号和名称，例如 `#126 Facebook Messenger`。色库随项目分发，详见[来源和许可](../../src/peeper/themes/misc/GRADIENTS-LICENSE.txt)。
 
-名片默认用 `pick_accent()` 从同一色库选取亮度低于 0.8、饱和度至少 0.15 的颜色。连续 12 组均无合适颜色时使用 `#2F80ED`。通过 Python 传入 `UserCardInfo("Hydro", "李华", accent_color="#0072FF")` 可以指定主题色，支持带或不带 `#` 的 3、4、6、8 位十六进制色值。RGBA 的透明度用于标题、分数、排名文字和渐变终点。头像边框、评分底板、排名徽章和详情竖条保留各自的固定透明度。
+名片默认用 `pick_accent()` 从同一色库选取亮度低于 0.8、饱和度至少 0.15 的颜色。连续 12 组均无合适颜色时使用 `#2F80ED`。通过 Python 传入 `UserCardInfo(platform_name="Hydro", handle="李华", accent_color="#0072FF")` 可以指定主题色，支持带或不带 `#` 的 3、4、6、8 位十六进制色值。RGBA 的透明度用于标题、分数、排名文字和渐变终点。头像边框、评分底板、排名徽章和详情竖条保留各自的固定透明度。
 
 内置[提示文件](../../src/peeper/assets/tips.json)中带有 `"theme": "misc"` 的分组仅供 Misc 榜单抽取。提示按实际使用的模板筛选，未指定主题的分组对所有主题可见。配置项 `tips` 可指向同样格式的本地提示语文件，`logo` 可指定自定义 Logo；两者都缺省时使用内置提示语和默认图形标志，指定无效路径会报错。名片优先使用显式指定的本地 Logo。配置 `"remote_images": false` 时，名片不会请求远程头像或站点图标。
 
@@ -101,7 +101,7 @@ from peeper.config import Config
 from peeper.models import DailyJson
 
 config = Config({"board_name": "YOUR Online Judge"})
-image = render_daily(DailyJson([], []), config, target=date.today(), theme="demo")
+image = render_daily(DailyJson(submissions=[], rankings=[]), config, target=date.today(), theme="demo")
 image.write_file("demo.png")
 ```
 
