@@ -8,7 +8,7 @@ import threading
 import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -228,6 +228,39 @@ class TestRefresh(unittest.TestCase):
             self.assertEqual(caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN)
             http.assert_not_called()
             self.assertEqual(store.read_state(owner.instance_key), state)
+
+    def test_recovered_success_with_uncertain_date_never_reposts_that_day(self):
+        yesterday = (datetime.now() - timedelta(days=1)).timestamp()
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            owner = HydroHandler(config(self.root).copy(storage=store))
+            for started in (None, yesterday):
+                for judge_at in (None, "malformed", "2026-01-01T00:00:00"):
+                    entry = {"status": "running", "record_id": "old", "source_url": owner.url}
+                    if started is not None:
+                        entry["started_at"] = started
+                    store.write_state(owner.instance_key, {"rp": entry})
+                    with patch(HTTP, return_value=reply(rdoc={"status": 1, "judgeAt": judge_at})) as http:
+                        for _ in range(2):
+                            with self.assertRaises(PeeperError) as caught:
+                                owner.reload_all()
+                            self.assertEqual(caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN)
+                    http.assert_called_once()
+                    self.assertEqual(http.call_args.kwargs["method"], "get")
+                    saved = store.read_state(owner.instance_key)["rp"]
+                    self.assertEqual(saved["status"], "undated")
+                    self.assertEqual(saved["record_id"], "old")
+
+            # 人工核对后可以在当天恢复，次日也可安全自动发起新任务。
+            store.write_state(owner.instance_key, {"rp": dict(saved, status="completed", completed_at=time.time())})
+            with patch(HTTP) as http:
+                owner.reload_all(("rp",))
+            http.assert_not_called()
+            store.write_state(owner.instance_key, {"rp": dict(saved, observed_at=yesterday)})
+            with patch(HTTP, side_effect=[reply(rid="new"), reply(rdoc={"status": 1})]) as http:
+                owner.reload_all(("rp",))
+                owner.reload_all(("rp",))
+            self.assertEqual(http.call_count, 2)
+            self.assertEqual(http.call_args_list[0].kwargs["json"]["id"], "rp")
 
     def test_failed_rp_only_retries_rp(self):
         cfg = config(self.root)
