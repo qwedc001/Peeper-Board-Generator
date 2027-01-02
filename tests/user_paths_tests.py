@@ -13,7 +13,6 @@ from unittest.mock import patch
 from lxml import html
 from PIL import Image
 
-import peeper
 from peeper import aio, generate_now, generate_user_card, get_daily, render_daily
 from peeper.cli import main as cli_main
 from peeper.errors import ErrorCode, PeeperError
@@ -45,7 +44,7 @@ class CommandPaths(OfflineHydro):
         self.configure("demo")
 
     def configure(self, *ids):
-        boards = [dict(self.config.get_config(), id=board) for board in ids]
+        boards = [dict(self.values, id=board) for board in ids]
         (self.root / "config.json").write_text(json.dumps(boards), encoding="utf-8")
 
     def invoke(self, *args):
@@ -96,7 +95,9 @@ class CommandPaths(OfflineHydro):
         day = date(2024, 1, 1)
         store = FileStorage(self.root / "history")
         stamp = datetime(2024, 1, 2).astimezone()
-        store.write_snapshot(self.config.board_key, DailySnapshot(day, [], [], stamp))
+        store.write_snapshot(
+            self.config.board_key, DailySnapshot(day=day, submissions=[], rankings=[], captured_at=stamp)
+        )
         flags = ("--full", day.isoformat(), "--filestore", "history")
         chosen = self.root / "chosen.png"
         self.assertEqual(
@@ -232,7 +233,7 @@ class PlatformPaths(OfflineHydro):
             for mark in ("\u200b", "\u2060", "\u2063", "\u00ad", "\ufeff", "\u200d", "\ufe0f"):
                 with self.subTest(mark=repr(mark)):
                     daily.rankings[1].user.name = "Alice" + mark
-                    model = BoardViewDataModel(daily, date.today(), mode="rank")
+                    model = BoardViewDataModel(data=daily, target=date.today(), mode="rank")
                     self.assertEqual(model.names["1"].uid_suffix, " (UID 1)*")
                     self.assertEqual(handler.get_user(name=model.names["1"].qualified), "1")
                     self.assertEqual(handler.get_user(name="Alice (UID 1)*"), "1")
@@ -240,7 +241,7 @@ class PlatformPaths(OfflineHydro):
                     self.assertEqual(handler.get_user(name="Alice (UID 2)"), "2")
             daily.rankings[1].user.name = "👩🏾‍🚀" * 10
             daily.rankings[2].user.name = daily.rankings[1].user.name
-            model = BoardViewDataModel(daily, date.today(), mode="rank")
+            model = BoardViewDataModel(data=daily, target=date.today(), mode="rank")
             self.assertEqual(model.names["1"].visible, daily.rankings[1].user.name)
             self.assertEqual(handler.get_user(name="👩🏾‍🚀…👩🏾‍🚀 (UID 1)"), "1")
 
@@ -338,7 +339,11 @@ class PlatformPaths(OfflineHydro):
         daily.rankings[3].user.name = f"{name} (1)"
         for i, row in enumerate(daily.rankings):
             for problem in range(30 - i):
-                daily.submissions.append(SubmissionData(row.user, 100, "Accepted", str(problem), "题", i))
+                daily.submissions.append(
+                    SubmissionData(
+                        user=row.user, score=100, verdict="Accepted", problem_id=str(problem), problem_name="题", at=i
+                    )
+                )
 
         def check_suffix(expected):
             with inspect_render() as pages:
@@ -360,16 +365,25 @@ class PlatformPaths(OfflineHydro):
             check_suffix("(UID 1)")
             self.assertEqual(handler.get_user(name=label), "1")
             self.assertIsNone(handler.get_user(name=f"{name} (UID 99)"))
-            daily.rankings.append(RankingData(UserData(label, "30", 0), "0", "31", False))
+            daily.rankings.append(
+                RankingData(user=UserData(name=label, uid="30", register_at=0), accepted="0", rank="31", unrated=False)
+            )
             check_suffix("(UID 1)*")
             self.assertEqual(handler.get_user(name=label), "30")
             self.assertEqual(handler.get_user(name=label + "*"), "1")
 
     def test_rendered_whitespace_is_matched_before_similar_raw_names(self):
-        daily = DailyJson([], [
-            RankingData(UserData("甲   乙 (abc)", "1", 0), "2", "1", False),
-            RankingData(UserData("甲 乙 (abcd)", "2", 0), "1", "2", False),
-        ])
+        daily = DailyJson(
+            submissions=[],
+            rankings=[
+                RankingData(
+                    user=UserData(name="甲   乙 (abc)", uid="1", register_at=0), accepted="2", rank="1", unrated=False
+                ),
+                RankingData(
+                    user=UserData(name="甲 乙 (abcd)", uid="2", register_at=0), accepted="1", rank="2", unrated=False
+                ),
+            ],
+        )
         with (
             HydroHandler(self.config) as handler,
             patch.object(handler, "get_daily", return_value=daily),
@@ -377,21 +391,38 @@ class PlatformPaths(OfflineHydro):
         ):
             self.assertEqual(handler.get_user(name="甲 乙 (abc)"), "1")
             self.assertEqual(handler.get_user(name="甲   乙 (abc)"), "1")
-            daily.rankings.append(RankingData(UserData("甲 乙 (abc)", "2", 0), "0", "3", False))
+            daily.rankings.append(
+                RankingData(
+                    user=UserData(name="甲 乙 (abc)", uid="2", register_at=0), accepted="0", rank="3", unrated=False
+                )
+            )
             with self.assertRaisesRegex(PeeperError, "UID"):
                 handler.get_user(name="甲 乙 (abc)")
 
     def test_board_labels_match_before_fuzzy_lookup_and_respect_old_names(self):
         daily = DailyJson(
-            [SubmissionData(UserData("甲", "1", 0), 100, "Accepted", "A", "A", 1)],
-            [
-                RankingData(UserData("旧名", "1", 0), "3", "1", False),
-                RankingData(UserData("甲", "2", 0), "2", "2", False),
-                RankingData(UserData("甲 (UID 1)", "3", 0), "1", "3", False),
-                RankingData(UserData("重复记录", "2", 0), "0", "4", False),
+            submissions=[
+                SubmissionData(
+                    user=UserData(name="甲", uid="1", register_at=0),
+                    score=100,
+                    verdict="Accepted",
+                    problem_id="A",
+                    problem_name="A",
+                    at=1,
+                )
+            ],
+            rankings=[
+                RankingData(user=UserData(name="旧名", uid="1", register_at=0), accepted="3", rank="1", unrated=False),
+                RankingData(user=UserData(name="甲", uid="2", register_at=0), accepted="2", rank="2", unrated=False),
+                RankingData(
+                    user=UserData(name="甲 (UID 1)", uid="3", register_at=0), accepted="1", rank="3", unrated=False
+                ),
+                RankingData(
+                    user=UserData(name="重复记录", uid="2", register_at=0), accepted="0", rank="4", unrated=False
+                ),
             ],
         )
-        model = BoardViewDataModel(daily, date.today(), mode="rank")
+        model = BoardViewDataModel(data=daily, target=date.today(), mode="rank")
         with (
             HydroHandler(self.config) as handler,
             patch.object(handler, "get_daily", return_value=daily),
@@ -399,7 +430,11 @@ class PlatformPaths(OfflineHydro):
         ):
             for row in model.cumulative_ranking.rows:
                 self.assertEqual(handler.get_user(name=row.user.text), row.user.uid)
-            daily.rankings.append(RankingData(UserData("甲 (UID 1)*", "2", 0), "0", "5", False))
+            daily.rankings.append(
+                RankingData(
+                    user=UserData(name="甲 (UID 1)*", uid="2", register_at=0), accepted="0", rank="5", unrated=False
+                )
+            )
             fetch.reset_mock()
             with self.assertRaisesRegex(PeeperError, "UID"):
                 handler.get_user(name="甲 (UID 1)*")
@@ -407,8 +442,20 @@ class PlatformPaths(OfflineHydro):
 
     def test_ambiguous_name_never_fetches_an_arbitrary_profile(self):
         daily = DailyJson(
-            [SubmissionData(UserData("Alice", "1", 0), 100, "Accepted", "A", "A", 1)],
-            [RankingData(UserData("Alice", uid, 0), "1", "1", False) for uid in ("1", "2")],
+            submissions=[
+                SubmissionData(
+                    user=UserData(name="Alice", uid="1", register_at=0),
+                    score=100,
+                    verdict="Accepted",
+                    problem_id="A",
+                    problem_name="A",
+                    at=1,
+                )
+            ],
+            rankings=[
+                RankingData(user=UserData(name="Alice", uid=uid, register_at=0), accepted="1", rank="1", unrated=False)
+                for uid in ("1", "2")
+            ],
         )
         with (
             patch.object(HydroHandler, "get_daily", return_value=daily),
@@ -427,9 +474,20 @@ class PlatformPaths(OfflineHydro):
 
     def test_repeated_and_historical_names_of_one_user_are_unambiguous(self):
         daily = DailyJson(
-            [SubmissionData(UserData(name, "1", 0), 100, "Accepted", "A", "A", i)
-             for i, name in enumerate(("旧名", "新名", "新名"))],
-            [RankingData(UserData("旧名", 1, 0), "1", "1", False)],
+            submissions=[
+                SubmissionData(
+                    user=UserData(name=name, uid="1", register_at=0),
+                    score=100,
+                    verdict="Accepted",
+                    problem_id="A",
+                    problem_name="A",
+                    at=i,
+                )
+                for i, name in enumerate(("旧名", "新名", "新名"))
+            ],
+            rankings=[
+                RankingData(user=UserData(name="旧名", uid=1, register_at=0), accepted="1", rank="1", unrated=False)
+            ],
         )
         with (
             HydroHandler(self.config) as handler,
@@ -441,8 +499,22 @@ class PlatformPaths(OfflineHydro):
 
     def test_fuzzy_ties_require_a_single_uid_across_all_best_matches(self):
         daily = DailyJson(
-            [SubmissionData(UserData("Alex3", "2", 0), 100, "Accepted", "A", "A", 1)],
-            [RankingData(UserData(f"Alex{uid}", uid, 0), "1", "1", False) for uid in ("1", "2")],
+            submissions=[
+                SubmissionData(
+                    user=UserData(name="Alex3", uid="2", register_at=0),
+                    score=100,
+                    verdict="Accepted",
+                    problem_id="A",
+                    problem_name="A",
+                    at=1,
+                )
+            ],
+            rankings=[
+                RankingData(
+                    user=UserData(name=f"Alex{uid}", uid=uid, register_at=0), accepted="1", rank="1", unrated=False
+                )
+                for uid in ("1", "2")
+            ],
         )
         with (
             HydroHandler(self.config) as handler,
@@ -459,10 +531,10 @@ class PlatformPaths(OfflineHydro):
 
     def test_metric_role_survives_relabeling_and_legacy_pairs(self):
         info = UserCardInfo(
-            "OJ", "Alice",
+            platform_name="OJ", handle="Alice",
             metrics=[
-                UserCardMetric("通过题目", "0"),
-                UserCardMetric("Solved", "10", role="accepted"),
+                UserCardMetric(label="通过题目", value="0"),
+                UserCardMetric(label="Solved", value="10", role="accepted"),
                 ("AC 率", "80"),
             ],
         )
@@ -473,23 +545,39 @@ class PlatformPaths(OfflineHydro):
         self.assertEqual([m.role == "accepted" for m in info.iter_metrics()], [False, True, False])
 
     def test_hydro_provides_structured_card_metrics(self):
-        user = UserData("Alice", "1", 0)
+        user = UserData(name="Alice", uid="1", register_at=0)
         user.progress = "解决了 8 道题目"
-        daily = DailyJson([SubmissionData(user, 100, "Accepted", "A", "A", 1)], [])
+        daily = DailyJson(
+            submissions=[
+                SubmissionData(user=user, score=100, verdict="Accepted", problem_id="A", problem_name="A", at=1)
+            ],
+            rankings=[],
+        )
         with (
             HydroHandler(self.config) as handler,
             patch.object(handler, "get_daily", return_value=daily),
             patch("peeper.handlers.hydro.handler.fetch_user", return_value=user),
             patch("peeper.handlers.hydro.handler.fetch_recent_submissions", return_value=[]),
         ):
-            info = UserCardViewDataModel(handler.get_user(uid="1"))
+            info = UserCardViewDataModel(data=handler.get_user(uid="1"))
         self.assertEqual(dict(info.metrics)["通过题目"], "8")
         self.assertEqual([item.role for item in info.metrics], ["accepted", "normal", "normal", "accepted"])
 
     def test_exact_submission_name_beats_similar_ranked_name(self):
         daily = DailyJson(
-            [SubmissionData(UserData("Alicia", "4", 0), 0, "Wrong Answer", "1", "A", 0)],
-            [RankingData(UserData("Alice", "2", 0), "1", "1", False)],
+            submissions=[
+                SubmissionData(
+                    user=UserData(name="Alicia", uid="4", register_at=0),
+                    score=0,
+                    verdict="Wrong Answer",
+                    problem_id="1",
+                    problem_name="A",
+                    at=0,
+                )
+            ],
+            rankings=[
+                RankingData(user=UserData(name="Alice", uid="2", register_at=0), accepted="1", rank="1", unrated=False)
+            ],
         )
         with (
             HydroHandler(self.config) as handler,
@@ -504,7 +592,7 @@ class PlatformPaths(OfflineHydro):
         self.records[1]["status"] = 7
         with HydroHandler(self.config) as handler:
             handler.begin_session()
-            rows = fetch_recent_submissions(handler.config, "2")
+            rows = fetch_recent_submissions(handler, "2")
         self.assertEqual(len(rows), 4)
         self.assertNotIn("Compile Error", [row.verdict for row in rows])
 
@@ -512,13 +600,16 @@ class PlatformPaths(OfflineHydro):
         self.records.insert(1, self.records.pop())
         with HydroHandler(self.config) as handler:
             handler.begin_session()
-            self.assertEqual(len(fetch_submissions(handler.config, False)), 3)
+            self.assertEqual(len(fetch_submissions(handler, False)), 3)
 
     def test_historical_ties_at_cutoff(self):
         rows = [
-            RankingData(UserData(str(i), str(i), 0), n, "1", False) for i, n in enumerate(["10", "010", "9"])
+            RankingData(user=UserData(name=str(i), uid=str(i), register_at=0), accepted=n, rank="1", unrated=False)
+            for i, n in enumerate(["10", "010", "9"])
         ]
-        model = BoardViewDataModel(DailyJson([], rows), date.today(), mode="rank", limit=1)
+        model = BoardViewDataModel(
+            data=DailyJson(submissions=[], rankings=rows), target=date.today(), mode="rank", limit=1
+        )
         self.assertEqual([r.user.name for r in model.cumulative_ranking.rows], ["0", "1"])
 
     def test_invalid_query_and_cache_policy_fail_before_login(self):
@@ -577,13 +668,20 @@ class PlatformPaths(OfflineHydro):
         for alias, verdict in ALIAS_MAP.items():
             for match in (True, False):
                 other = "Accepted" if alias != "AC" else "Wrong Answer"
-                row = SubmissionData(UserData("Bob", "3", 0), 0, verdict if match else other, "1", "A", 0)
+                row = SubmissionData(
+                    user=UserData(name="Bob", uid="3", register_at=0),
+                    score=0,
+                    verdict=verdict if match else other,
+                    problem_id="1",
+                    problem_name="A",
+                    at=0,
+                )
                 with (
                     self.subTest(alias=alias, match=match),
                     patch("peeper.api.render", wraps=render) as capture,
                 ):
                     image = render_daily(
-                        DailyJson([row], []), self.config, target=date.today(), verdict=alias
+                        DailyJson(submissions=[row], rankings=[]), self.config, target=date.today(), verdict=alias
                     )
                     model = capture.call_args.args[2]
                     self.assertEqual(model.verdict, verdict)
@@ -650,7 +748,7 @@ class PlatformPaths(OfflineHydro):
             ):
                 handler.begin_session()
                 with self.assertRaises(PeeperError) as caught:
-                    fetch_rankings(handler.config)
+                    fetch_rankings(handler)
                 self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
 
     def test_submission_page_overlap_and_no_progress(self):
@@ -666,7 +764,7 @@ class PlatformPaths(OfflineHydro):
 
         with patch.object(self, "respond", page), HydroHandler(self.config) as handler:
             handler.begin_session()
-            self.assertEqual(len(fetch_submissions(handler.config, False)), 3)
+            self.assertEqual(len(fetch_submissions(handler, False)), 3)
             with self.assertRaises(PeeperError) as caught:
-                fetch_submissions(handler.config, False)
+                fetch_submissions(handler, False)
             self.assertEqual(caught.exception.code, ErrorCode.SOURCE)

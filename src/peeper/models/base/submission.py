@@ -1,16 +1,15 @@
-from dataclasses import dataclass
+from peeper.models.base.model import Model
 
 from .user import UserData
 
 
-@dataclass
-class SubmissionData:
+class SubmissionData(Model, allow_inf_nan=False):
     user: UserData
-    score: int
+    score: int | float
     verdict: str
     problem_id: str | int | None
     problem_name: str
-    at: float
+    at: int | float
 
     @property
     def problem_key(self) -> tuple[str, str]:
@@ -22,10 +21,10 @@ class SubmissionData:
     @classmethod
     def from_json(cls, json_data: dict):
         return cls(
-            UserData.from_json(json_data["user"]),
-            json_data["score"],
-            json_data["verdict"],
-            json_data.get("problem_id", ""),
-            json_data["problem_name"],
-            json_data["at"],
+            user=UserData.from_json(json_data["user"]),
+            score=json_data["score"],
+            verdict=json_data["verdict"],
+            problem_id=json_data.get("problem_id", ""),
+            problem_name=json_data["problem_name"],
+            at=json_data["at"],
         )

@@ -5,7 +5,6 @@ from urllib.parse import urljoin
 
 from lxml import etree
 
-from peeper.config import Config
 from peeper.models import UserData
 from peeper.utils import fetch_url
 
@@ -55,11 +54,11 @@ def infer_qq(html, mail) -> str:
     return ""
 
 
-def fetch_user(config: Config, uid: str) -> UserData | None:
+def fetch_user(handler, uid: str) -> UserData | None:
     logging.info("开始获取用户记录")
     # 避免普通用户被某些插件干 403
-    user_headers = auth_headers(config, as_json=False)
-    url = config.get_config()["url"] + f'user/{uid}'
+    user_headers = auth_headers(handler.session, as_json=False)
+    url = handler.url + f'user/{uid}'
     response_text = fetch_url(url, method='get', headers=user_headers, accept_codes=[200, 404])
     if response_text.status_code == 404:
         return None
@@ -68,9 +67,9 @@ def fetch_user(config: Config, uid: str) -> UserData | None:
     user_name = "".join(s.strip() for s in html.xpath('//div[@class="media__body profile-header__main"]/h1/text()'))
     avatar = "".join(html.xpath('//div[@class="media__left"]/img/@src'))
     if avatar:  # 头像可能为协议相对（//host/...）或站点相对（/file/...）地址
-        avatar = urljoin(config.get_config()["url"], avatar)
+        avatar = urljoin(handler.url, avatar)
     # 用户详情页不用于计算榜单 unrated，注册时间暂以 0 占位
-    user = UserData(user_name, uid, 0, avatar)
+    user = UserData(name=user_name, uid=uid, register_at=0, avatar=avatar)
     mail_base64 = "".join(html.xpath('//a[@data-tooltip="复制电子邮件"]/@data-copy'))
     user.mail = base64.b64decode(mail_base64).decode() if mail_base64 else ""
     user.qq = infer_qq(html, user.mail)

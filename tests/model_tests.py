@@ -21,11 +21,18 @@ from tests.rendering import long_board
 
 
 def submission(uid="1", name="甲", pid="A", title="题目", at=10, verdict="Accepted", score=100):
-    return SubmissionData(UserData(name, uid, 0), score, verdict, pid, title, at)
+    return SubmissionData(
+        user=UserData(name=name, uid=uid, register_at=0),
+        score=score,
+        verdict=verdict,
+        problem_id=pid,
+        problem_name=title,
+        at=at,
+    )
 
 
 def board(rows, rankings=(), **options):
-    return BoardViewDataModel(DailyJson(rows, list(rankings)), date.today(), **options)
+    return BoardViewDataModel(data=DailyJson(submissions=rows, rankings=list(rankings)), target=date.today(), **options)
 
 
 class TestIdentity(TestCase):
@@ -41,7 +48,7 @@ class TestIdentity(TestCase):
 
     def calculated(self, prior, rows):
         config = Config(
-            {"url": "https://example.invalid/", "exclude_uid": [], "exclude_reg_date": "2020-01-01"}
+            {"handler": "Hydro", "id": "demo", "url": "https://example.invalid/", "exclude_reg_date": "2020-01-01"}
         )
         return HydroHandler(config).calculate_ranking(rows, prior, 1)
 
@@ -58,10 +65,10 @@ class TestIdentity(TestCase):
         ]
         data = DailyJson.from_json({"submissions": entries, "rankings": []})
         data.submissions.append(submission(pid="P1", title="第三题"))
-        model = BoardViewDataModel(data, date.today())
+        model = BoardViewDataModel(data=data, target=date.today())
         self.assertEqual(model.champion.value, 3)
         self.assertEqual(model.summary.total, 4)
-        self.assertEqual(self.calculated(DailyJson([], []), data.submissions)[0].accepted, "3")
+        self.assertEqual(self.calculated(DailyJson(submissions=[], rankings=[]), data.submissions)[0].accepted, "3")
 
     def test_latest_names_do_not_rewrite_the_first_submission(self):
         rows = [
@@ -100,9 +107,9 @@ class TestIdentity(TestCase):
         first = submission("1", "旧名", at=1)
         rows = [first, submission("2", "甲", "B", at=2), submission("1", "甲", "C", at=3)]
         rankings = [
-            RankingData(UserData("旧名", 1, 0), "11", "1", False),
-            RankingData(UserData("甲", "2", 0), "10", "2", False),
-            RankingData(UserData("甲 (UID 1)", "3", 0), "9", "3", False),
+            RankingData(user=UserData(name="旧名", uid=1, register_at=0), accepted="11", rank="1", unrated=False),
+            RankingData(user=UserData(name="甲", uid="2", register_at=0), accepted="10", rank="2", unrated=False),
+            RankingData(user=UserData(name="甲 (UID 1)", uid="3", register_at=0), accepted="9", rank="3", unrated=False),
         ]
         expected = {"1": "甲 (UID 1)*", "2": "甲 (UID 2)", "3": "甲 (UID 1)"}
         for mode in ("full", "now", "rank"):
@@ -127,10 +134,10 @@ class TestIdentity(TestCase):
 
     def test_duplicates_share_the_best_record_before_cutoff_and_increment(self):
         rankings = [
-            RankingData(UserData("旧名", 1, 0), "9", "3", False),
-            RankingData(UserData("甲", "1", 0), "10", "1", False),
-            RankingData(UserData("重复", 1, 0), "010", "1", True),
-            RankingData(UserData("乙", "2", 0), "8", "4", False),
+            RankingData(user=UserData(name="旧名", uid=1, register_at=0), accepted="9", rank="3", unrated=False),
+            RankingData(user=UserData(name="甲", uid="1", register_at=0), accepted="10", rank="1", unrated=False),
+            RankingData(user=UserData(name="重复", uid=1, register_at=0), accepted="010", rank="1", unrated=True),
+            RankingData(user=UserData(name="乙", uid="2", register_at=0), accepted="8", rank="4", unrated=False),
         ]
         model = board([], rankings, mode="rank", limit=2)
         self.assertEqual(
@@ -145,7 +152,9 @@ class TestViewData(TestCase):
     def test_rate_uses_the_same_scale_on_card_and_board(self):
         for passed, total, expected in [(4, 5, "80.00"), (23, 160, "14.38")]:
             rows = [submission()] * passed + [submission(verdict="Wrong Answer", score=0)] * (total - passed)
-            card = UserCardViewDataModel(UserProfileData(rows[0].user, "Hydro", submissions=tuple(rows)))
+            card = UserCardViewDataModel(
+                data=UserProfileData(user=rows[0].user, platform_name="Hydro", submissions=tuple(rows))
+            )
             self.assertEqual(dict(card.metrics)["AC 率"], expected)
             self.assertEqual(dict(board(rows).metrics)["通过率"], expected)
 
@@ -189,11 +198,11 @@ class TestViewData(TestCase):
 
     def test_card_daily_metrics_exclude_recent_history(self):
         recent = submission(title="往日提交", at=1)
-        user = UserData("甲", "1", 0, status="UID: 1, 注册于 2020", description="一行\n\n二行")
+        user = UserData(name="甲", uid="1", register_at=0, status="UID: 1, 注册于 2020", description="一行\n\n二行")
         profile = UserProfileData(
-            user, "Hydro", rating=Decimal("1234.50"), rank=25, solved=0, recent_submissions=(recent,)
+            user=user, platform_name="Hydro", rating=Decimal("1234.50"), rank=25, solved=0, recent_submissions=(recent,)
         )
-        card = UserCardViewDataModel(profile)
+        card = UserCardViewDataModel(data=profile)
         self.assertEqual((card.rating, card.rank), ("1234.50", "No. 25"))
         self.assertEqual(card.timeline, ["UID 1 · 注册于 2020"])
         self.assertEqual(
@@ -203,7 +212,9 @@ class TestViewData(TestCase):
         self.assertEqual(card.sections[1].lines, ["一行", "二行"])
         self.assertIn("往日提交", card.sections[0].lines[0])
         zero = UserCardViewDataModel(
-            UserProfileData(user, "Hydro", submissions=(submission(verdict="Wrong Answer", score=0),))
+            data=UserProfileData(
+                user=user, platform_name="Hydro", submissions=(submission(verdict="Wrong Answer", score=0),)
+            )
         )
         self.assertEqual(dict(zero.metrics)["AC 率"], "0.00")
         self.assertEqual(dict(zero.metrics)["平均分数"], "0.00")
@@ -253,24 +264,24 @@ class TestViewData(TestCase):
         data = long_board(1)
         today = date.today()
         data.estimated = True
-        self.assertIn("估算", BoardViewDataModel(data, today).note)
-        self.assertIn("估算", BoardViewDataModel(data, today).short_note)
+        self.assertIn("估算", BoardViewDataModel(data=data, target=today).note)
+        self.assertIn("估算", BoardViewDataModel(data=data, target=today).short_note)
         data.fallback_at = datetime(2025, 1, 2, 0, 4)
-        previous = BoardViewDataModel(data, today - timedelta(days=5), mode="full")
+        previous = BoardViewDataModel(data=data, target=today - timedelta(days=5), mode="full")
         self.assertIn("往期", previous.title)
         self.assertIn("2025-01-02 00:04", previous.note)
         self.assertIn("累计排名取自次日快照 · 2025-01-02 00:04", previous.short_note)
         self.assertIn("估算", previous.short_note)
         self.assertIn("估算", previous.note)
-        empty = DailyJson([], [])
+        empty = DailyJson(submissions=[], rankings=[])
         empty.estimated = True
-        self.assertFalse(BoardViewDataModel(empty, today).note)
+        self.assertFalse(BoardViewDataModel(data=empty, target=today).note)
 
     def test_columns_follow_visible_rows(self):
         for count, cols in [(0, 1), (14, 1), (15, 2), (29, 2), (30, 3), (100, 3)]:
             with self.subTest(count=count):
                 data = long_board(count)
-                table = BoardViewDataModel(data, date.today(), mode="rank", limit=100).cumulative_ranking
+                table = BoardViewDataModel(data=data, target=date.today(), mode="rank", limit=100).cumulative_ranking
                 self.assertEqual(table.columns, cols)
                 self.assertEqual(sum(map(len, table.chunks)), count)
                 self.assertTrue(all(0 < table.fraction(row) <= 1 for row in table.rows))
@@ -283,7 +294,7 @@ class TestViewData(TestCase):
             data = long_board(start + n)
             for row in data.rankings[start:]:
                 row.accepted = "1"
-            table = BoardViewDataModel(data, date.today(), mode="rank", limit=limit).cumulative_ranking
+            table = BoardViewDataModel(data=data, target=date.today(), mode="rank", limit=limit).cumulative_ranking
             self.assertEqual(sum(row.count for row in table.rows if isinstance(row, Omitted)), hidden)
             self.assertEqual(table.columns, 1)
             self.assertEqual(table.omitted, 0)
@@ -293,7 +304,7 @@ class TestViewData(TestCase):
         for i, row in enumerate(data.rankings):
             row.unrated = i % 2 == 0
         for show in (True, False):
-            model = BoardViewDataModel(data, date.today(), mode="rank", limit=100, show_unrated=show)
+            model = BoardViewDataModel(data=data, target=date.today(), mode="rank", limit=100, show_unrated=show)
             table = model.cumulative_ranking
             self.assertEqual(len(table.rows), 100)
             self.assertEqual(table.omitted, 100 if show else 0)
@@ -304,7 +315,7 @@ class TestViewData(TestCase):
             data = long_board(99 + count)
             for item in data.rankings[99:]:
                 item.accepted = "1"
-            table = BoardViewDataModel(data, date.today(), mode="rank", limit=100).cumulative_ranking
+            table = BoardViewDataModel(data=data, target=date.today(), mode="rank", limit=100).cumulative_ranking
             tied = [r for r in table.rows if not isinstance(r, Omitted) and r.rank == 100]
             self.assertEqual([r.user.uid for r in tied], [str(99 + i) for i in range(min(4, count))])
             self.assertEqual(sum(r.count for r in table.rows if isinstance(r, Omitted)), max(0, count - 4))
@@ -316,7 +327,7 @@ class TestViewData(TestCase):
             row.accepted = "1"
             row.unrated = i % 5 == 4
         for limit, expected in ((5, ["4", "5", "6", "7"]), (10, ["4", "5", "626", "627"])):
-            table = BoardViewDataModel(data, date.today(), mode="rank", limit=limit).cumulative_ranking
+            table = BoardViewDataModel(data=data, target=date.today(), mode="rank", limit=limit).cumulative_ranking
             rated = [row for row in table.rows if not row.unrated]
             self.assertEqual(
                 [r.user.uid for r in rated if not isinstance(r, Omitted) and r.rank == 5], expected

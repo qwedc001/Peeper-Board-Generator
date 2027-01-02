@@ -8,7 +8,7 @@ from peeper import ErrorCode, PeeperError, get_daily
 from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.submission import fetch_recent_submissions
 from peeper.models import SubmissionCoverage
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 
 
 class TestSubmissionCoverage(OfflineHydro):
@@ -67,7 +67,7 @@ class TestSubmissionCoverage(OfflineHydro):
             self.requested.clear()
             get_daily(cfg, self.today)
             self.assertEqual(self.requested, [1, 2, 3, 4])
-            cfg.set_config("submission_lookback_pages", 6)
+            cfg = configured(cfg, submission_lookback_pages=6)
             yesterday = get_daily(cfg, self.yesterday)
             today = get_daily(cfg, self.today, cache_only=True)
             for data in (yesterday, today):
@@ -85,8 +85,8 @@ class TestSubmissionCoverage(OfflineHydro):
             judged = initial.snapshot_at + timedelta(microseconds=1)
             repeat = dict(self.records[2], _id="101", judgeAt=judged.isoformat())
             self.pages.insert(0, [dict(repeat, _id="102", pid=2), repeat])
-            cfg.set_config("submission_page_limit", 1)
-            cfg.set_config("exclude_uid", [2])
+            cfg = configured(cfg, submission_page_limit=1)
+            cfg = configured(cfg, exclude_uid=[2])
             partial = get_daily(cfg, self.today)
             self.paths.clear()
             cached = get_daily(cfg, self.today, cache_only=True)
@@ -98,7 +98,7 @@ class TestSubmissionCoverage(OfflineHydro):
                 self.assertEqual(data.rankings[0].accepted, "11")
                 self.assertTrue(data.rankings[0].unrated)
 
-            cfg.set_config("submission_page_limit", 3)
+            cfg = configured(cfg, submission_page_limit=3)
             repaired = get_daily(cfg, self.today)
             self.assertEqual(len(repaired.submissions), 3)
             self.assertFalse(repaired.incomplete)
@@ -108,23 +108,23 @@ class TestSubmissionCoverage(OfflineHydro):
 
     def test_partial_retry_preserves_yesterday_when_new_records_push_it_off_page(self):
         for cfg in self.configs():
-            cfg.set_config("submission_page_limit", 3)
+            cfg = configured(cfg, submission_page_limit=3)
             self.timeline(-1, -2, -3, -4)
             first = get_daily(cfg, self.yesterday)
             self.assertEqual(len(first.submissions), 3)
             self.assertTrue(first.incomplete)
             self.timeline(0, -1, -2, -3, -4)
             self.requested.clear()
-            cfg.set_config("refetch_ranking", True)
+            cfg = configured(cfg, refetch_ranking=True)
             get_daily(cfg, self.today)
             self.assertEqual(self.requested, [1, 2, 3])
             self.assertEqual(get_daily(cfg, self.yesterday, cache_only=True).submissions, first.submissions)
-            cfg.set_config("refetch_ranking", False)
+            cfg = configured(cfg, refetch_ranking=False)
             self.timeline(0, 0, 0, -1, -2, -3, -4)
             retry = get_daily(cfg, self.yesterday)
             self.assertEqual(retry.submissions, first.submissions)
             self.assertTrue(retry.incomplete)
-            cfg.set_config("submission_page_limit", 8)
+            cfg = configured(cfg, submission_page_limit=8)
             complete = get_daily(cfg, self.yesterday)
             self.assertEqual(len(complete.submissions), 4)
             self.assertFalse(complete.incomplete)
@@ -136,7 +136,7 @@ class TestSubmissionCoverage(OfflineHydro):
     def test_hard_limit_for_anonymous_pages_and_non_ac_boards(self):
         self.pages = [self.records[:1]] * 8
         for cfg in self.configs():
-            cfg.set_config("submission_page_limit", 2)
+            cfg = configured(cfg, submission_page_limit=2)
             with HydroHandler(cfg) as handler:
                 data = handler.get_today_submissions()
             self.assertTrue(data.incomplete)
@@ -160,7 +160,7 @@ class TestSubmissionCoverage(OfflineHydro):
             yesterday = get_daily(cfg, self.yesterday)
             with HydroHandler(cfg) as handler:
                 handler.begin_session()
-                recent = fetch_recent_submissions(handler.config, "2")
+                recent = fetch_recent_submissions(handler, "2")
             for rows in (yesterday.submissions, recent):
                 self.assertEqual([(r.at, r.verdict) for r in rows], [(stamp.timestamp(), "Accepted")])
 
@@ -202,12 +202,12 @@ class TestSubmissionCoverage(OfflineHydro):
         for cfg in self.configs():
             for key in ("submission_page_limit", "submission_lookback_pages"):
                 for value in (None, True, 0, -1, 3.5, "3"):
-                    invalid = cfg.copy()
-                    invalid.set_config(key, value)
                     with self.subTest(key=key, value=value), self.assertRaises(PeeperError) as caught:
-                        get_daily(invalid, self.today)
+                        get_daily(configured(cfg, **{key: value}), self.today)
                     self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
-                    with HydroHandler(invalid) as handler, self.assertRaises(PeeperError) as caught:
+                    with self.assertRaises(PeeperError) as caught, HydroHandler(
+                        configured(cfg, **{key: value})
+                    ) as handler:
                         handler.get_today_submissions()
                     self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
             self.assertFalse(self.paths)

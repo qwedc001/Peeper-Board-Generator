@@ -59,8 +59,8 @@ class TestCLI(unittest.TestCase):
             configs = Configs(config_path).get_configs()
             self.assertGreater(len(configs), 0, f"No configs found in {file}")
             for cfg in configs:
-                self.assertIn('handler', cfg.get_config(), f"Handler not found in {file}")
-                self.assertIn('url', cfg.get_config(), f"URL not found in {file}")
+                self.assertIn('handler', cfg.options.model_dump(), f"Handler not found in {file}")
+                self.assertIn('url', cfg.options.model_dump(), f"URL not found in {file}")
 
 
 class TestHistoryCache(unittest.TestCase):
@@ -77,7 +77,9 @@ class TestHistoryCache(unittest.TestCase):
         }, storage=self.store)
 
     def observe(self, moment):
-        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.DAY, [], [], moment))
+        self.store.write_snapshot(
+            self.config.board_key, DailySnapshot(day=self.DAY, submissions=[], rankings=[], captured_at=moment)
+        )
 
     def test_midnight_starts_fallback_regardless_of_file_time(self):
         for delta in (timedelta(hours=-9), timedelta(0), timedelta(hours=10)):
@@ -109,17 +111,31 @@ class TestHistoryCache(unittest.TestCase):
 
     def test_archived_fallback_renders_even_if_the_following_file_is_corrupt(self):
         key = self.config.board_key
-        user = UserData("Alice", "2", 0)
-        row = SubmissionData(user, 100, "Accepted", "A", "A", self.MIDNIGHT.timestamp() - 60)
+        user = UserData(name="Alice", uid="2", register_at=0)
+        row = SubmissionData(
+            user=user,
+            score=100,
+            verdict="Accepted",
+            problem_id="A",
+            problem_name="A",
+            at=self.MIDNIGHT.timestamp() - 60,
+        )
         after = self.MIDNIGHT + timedelta(hours=5)
-        self.store.write_snapshot(key, DailySnapshot(
-            self.DAY, [row], [RankingData(user, "7", "1", False)], after, SubmissionCoverage.COMPLETE,
-        ))
+        self.store.write_snapshot(
+            key,
+            DailySnapshot(
+                day=self.DAY,
+                submissions=[row],
+                rankings=[RankingData(user=user, accepted="7", rank="1", unrated=False)],
+                captured_at=after,
+                coverage=SubmissionCoverage.COMPLETE,
+            ),
+        )
         self.store.snapshot_path(key, self.DAY + timedelta(days=1)).write_text("{")
         daily = get_daily(self.config, self.DAY, cache_only=True)
         self.assertEqual(daily.fallback_at, after)
         self.assertEqual(daily.submissions, [row])
-        model = BoardViewDataModel(daily, self.DAY, mode="full", show_unrated=False)
+        model = BoardViewDataModel(data=daily, target=self.DAY, mode="full", show_unrated=False)
         self.assertIn("次日", model.note)
         self.assertGreater(render_daily(daily, self.config, target=self.DAY, mode="full").width, 0)
 

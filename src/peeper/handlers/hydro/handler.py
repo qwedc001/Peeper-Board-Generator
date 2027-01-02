@@ -3,31 +3,36 @@ import difflib
 import logging
 import re
 from collections import defaultdict
-from dataclasses import replace
 from decimal import Decimal
 from itertools import chain
+from urllib.parse import urljoin
 
 import requests
 
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.handlers.base import BasicHandler
-from peeper.handlers.hydro.ranking import exclusion_rules, fetch_rankings, is_unrated_user, parse_uid
+from peeper.handlers.hydro.ranking import fetch_rankings, is_unrated_user, parse_uid
 from peeper.handlers.hydro.submission import (
     PartialSubmissions,
     fetch_recent_submissions,
     fetch_submissions,
-    submission_limits,
 )
 from peeper.handlers.hydro.user import fetch_user
-from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionCoverage, SubmissionData, UserProfileData
+from peeper.models import (
+    DailyJson,
+    DailySnapshot,
+    RankingData,
+    SubmissionCoverage,
+    SubmissionData,
+    UserProfileData,
+)
 from peeper.models.base.daily import local_day_bounds
 from peeper.statistics.ranking import best_rankings_by_uid, display_names
-from peeper.utils import get_site_icon_url
-from peeper.utils.lock import timeout_seconds
 from peeper.utils.text import matches_label, visible_name
 
 from .client import login
+from .config import HydroConfig
 from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
 
 logger = logging.getLogger(__name__)
@@ -92,64 +97,48 @@ def validate_hydro_snapshot(snapshot: DailySnapshot) -> DailySnapshot:
             if parse_uid(row.user.uid) >= 0 and row.verdict != "Cancelled"
         ]
     if len(submissions) != len(snapshot.submissions):
-        return replace(snapshot, submissions=submissions)
+        return snapshot.model_copy(update={"submissions": submissions})
     return snapshot
 
 
 class HydroHandler(BasicHandler):
+    config_model = HydroConfig
+    options: HydroConfig
+
     def __init__(self, config: Config):
-        super().__init__(config.copy())
-        self._session = None
-        cfg = self.config.get_config()
-        self.url = cfg["url"]
-        self.refetch_ranking = cfg.get("refetch_ranking", False)
-        if type(self.refetch_ranking) is not bool:
-            raise PeeperError(ErrorCode.INVALID_ARGUMENT, "refetch_ranking 应为布尔值")
-        if "instance_id" in cfg:
-            instance = cfg["instance_id"]
-            if not isinstance(instance, str) or not instance.strip():
-                raise PeeperError(ErrorCode.INVALID_ARGUMENT, "instance_id 应为非空字符串")
-        site_url(self.url)  # 配置可在构造后修改，请求前再次验证。
+        super().__init__(config)
+        self.session = config.session
+        self.url = self.options.url
 
     @property
     def instance_id(self):
-        return self.config.get_config().get("instance_id") or site_url(self.url)
-
-    def _begin_refresh(self):
-        cfg = self.config.get_config()
-        timeout_seconds(cfg.get("lock_timeout", 660))
-        timeout_seconds(cfg.get("refresh_timeout", 300))
-        self.begin_session()
+        return self.options.instance_id or site_url(self.url)
 
     def reload_all(self, scripts=SCRIPTS):
         scripts = validate_scripts(scripts)
-        self._begin_refresh()
+        self.begin_session()
         with self.instance_lock():
             HydroRefresh(self).ensure_locked(scripts)
 
     def begin_session(self):
-        if self.config.get_config().get("session") is not None:
+        if self.session is not None:
             return
-        logger.info("尝试登录获取新 Session")
-        credentials = self.config.get_config()["credentials"]
-        if credentials is not None:
-            self._session = self.login(credentials)
-            self.config.set_config("session", self._session)
-            logger.info("Session 获取成功")
+        credentials = self.options.credentials
+        if credentials is None:
+            raise PeeperError(ErrorCode.AUTH, "在线访问 Hydro 需要 credentials")
+        self.session = self.login({"uname": credentials.uname, "password": credentials.password.get_secret_value()})
 
     def close(self):
-        if self._session is not None:
-            self._session.close()
-            self._session = None
-            self.config.get_config().pop("session", None)
+        if self.session is not None and self.session is not self.config.session:
+            self.session.close()
+            self.session = None
 
     def get_today_submissions(self) -> DailyJson:
-        submission_limits(self.config)
         day = datetime.date.today()
         self.begin_session()
-        rows = fetch_submissions(self.config, False)
+        rows = fetch_submissions(self, False)
         self._check_day(day)
-        return DailyJson(list(rows), [], incomplete=isinstance(rows, PartialSubmissions))
+        return DailyJson(submissions=list(rows), rankings=[], incomplete=isinstance(rows, PartialSubmissions))
 
     def _read_snapshot(self, day: datetime.date) -> DailySnapshot | None:
         snapshot = self.config.storage.read_snapshot(self.config.board_key, day)
@@ -164,10 +153,8 @@ class HydroHandler(BasicHandler):
         return validate_hydro_snapshot(snapshot)
 
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
-        exclusion_rules(self.config)
         day = datetime.date.today()
         if not cache_only and target in (day, day - datetime.timedelta(days=1)):
-            submission_limits(self.config)
             self._refresh(day, retry_yesterday=target != day)
         snapshot = self._read_snapshot(target)
         if snapshot is None or (target == day and snapshot.captured_at and snapshot.captured_at >= snapshot.day_end):
@@ -191,12 +178,12 @@ class HydroHandler(BasicHandler):
     def _refresh(self, day: datetime.date, *, retry_yesterday: bool):
         storage, key = self.config.storage, self.config.board_key
         # 先锁本榜两日数据，再锁 Hydro 实例。直到排名发布都不能让另一个域发起刷新。
-        with storage.lock(key, timeout=self.config.get_config().get("lock_timeout", 660)):
+        with storage.lock(key, timeout=self.options.lock_timeout):
             self._check_day(day)
             # 在登录和远端刷新前检查将要替换的两份快照。损坏时保留原文件。
             previous = self._read_snapshot(day - datetime.timedelta(days=1))
             current = self._read_snapshot(day)
-            self._begin_refresh()
+            self.begin_session()
             with self.instance_lock():
                 batch = HydroRefresh(self).ensure_locked()
                 self._check_day(day)
@@ -206,12 +193,18 @@ class HydroHandler(BasicHandler):
                     if item and item.captured_at and item.captured_at.astimezone().date() == day
                 ]
                 cached = next((item for item in reversed(observed) if item.refresh_batch == batch), None)
-                if cached and not self.refetch_ranking:
+                if cached and not self.options.refetch_ranking:
                     base = cached
                 else:
-                    rankings = fetch_rankings(self.config)
+                    rankings = fetch_rankings(self)
                     self._check_day(day)
-                    base = DailySnapshot(day, [], rankings, datetime.datetime.now().astimezone(), refresh_batch=batch)
+                    base = DailySnapshot(
+                        day=day,
+                        submissions=[],
+                        rankings=rankings,
+                        captured_at=datetime.datetime.now().astimezone(),
+                        refresh_batch=batch,
+                    )
 
                 # 归档固定首次次日排名，换批次、重读和补抓都不能用较晚的观测覆盖它。
                 first = observed[0] if observed else base
@@ -223,12 +216,20 @@ class HydroHandler(BasicHandler):
             self._publish_today(day, base)
 
     def _publish_today(self, day: datetime.date, base: DailySnapshot):
-        rows = fetch_submissions(self.config, False)
+        rows = fetch_submissions(self, False)
         self._check_day(day)
         coverage = SubmissionCoverage.PARTIAL if isinstance(rows, PartialSubmissions) else SubmissionCoverage.CURRENT
-        self.config.storage.write_snapshot(self.config.board_key, DailySnapshot(
-            day, list(rows), base.rankings, base.captured_at, coverage, refresh_batch=base.refresh_batch,
-        ))
+        self.config.storage.write_snapshot(
+            self.config.board_key,
+            DailySnapshot(
+                day=day,
+                submissions=list(rows),
+                rankings=base.rankings,
+                captured_at=base.captured_at,
+                coverage=coverage,
+                refresh_batch=base.refresh_batch,
+            ),
+        )
 
     def _archive_yesterday(
         self, day: datetime.date, previous: DailySnapshot | None, first: DailySnapshot, *, retry: bool,
@@ -242,7 +243,7 @@ class HydroHandler(BasicHandler):
             # 当日截断的记录到次日必须补抓。归档后仍有缺口，按需重试昨日榜。
             if previous is first and previous.coverage == SubmissionCoverage.PARTIAL and not retry:
                 return
-            rows = fetch_submissions(self.config, True)
+            rows = fetch_submissions(self, True)
             partial = isinstance(rows, PartialSubmissions)
             coverage = SubmissionCoverage.PARTIAL if partial else SubmissionCoverage.COMPLETE
             # 新提交可能把昨日记录挤到更深的页面，截断重试不应丢失更多记录。
@@ -250,10 +251,17 @@ class HydroHandler(BasicHandler):
             if partial and previous and len(previous.submissions) > len(submissions):
                 submissions = previous.submissions
         self._check_day(day)
-        self.config.storage.write_snapshot(self.config.board_key, DailySnapshot(
-            day - datetime.timedelta(days=1), submissions, first.rankings, first.captured_at,
-            coverage, refresh_batch=first.refresh_batch,
-        ))
+        self.config.storage.write_snapshot(
+            self.config.board_key,
+            DailySnapshot(
+                day=day - datetime.timedelta(days=1),
+                submissions=submissions,
+                rankings=first.rankings,
+                captured_at=first.captured_at,
+                coverage=coverage,
+                refresh_batch=first.refresh_batch,
+            ),
+        )
 
     def login(self, credentials: dict) -> requests.Session:
         return login(self.url, credentials)
@@ -268,9 +276,10 @@ class HydroHandler(BasicHandler):
     ) -> tuple[list[RankingData], bool]:
         """同时记录是否实际补入了 AC，重复提交和重新排序都不算估算。"""
         added = False
-        exclude_uid, exclude_time = exclusion_rules(self.config)
+        exclude_uid = self.options.exclude_uid
+        exclude_time = self.options.exclude_time
         # 每个 UID 只复制一次，随后修改副本，保留原始快照。
-        ranking_by_uid = {uid: replace(row) for uid, row in best_rankings_by_uid(prior.rankings).items()}
+        ranking_by_uid = {uid: row.model_copy() for uid, row in best_rankings_by_uid(prior.rankings).items()}
         # 至少能排除今日截止点之前已经过掉的题。更早历史未知，结果仍然是估算。
         solved = {
             (row.user.uid, row.problem_key) for row in submissions
@@ -285,7 +294,7 @@ class HydroHandler(BasicHandler):
             solved.add(key)
             uid = submission.user.uid
             if uid not in ranking_by_uid:
-                ranking_by_uid[uid] = RankingData(submission.user, "0", "", False)
+                ranking_by_uid[uid] = RankingData(user=submission.user, accepted="0", rank="", unrated=False)
             rank = ranking_by_uid[uid]
             rank.accepted = str(int(rank.accepted) + 1)
             added = True
@@ -310,7 +319,7 @@ class HydroHandler(BasicHandler):
         return self._user_info(uid, daily)
 
     def _user_info(self, uid: str, daily: DailyJson) -> UserProfileData | None:
-        user = fetch_user(self.config, uid)
+        user = fetch_user(self, uid)
         if user is None:
             return None
 
@@ -319,7 +328,7 @@ class HydroHandler(BasicHandler):
         rating = re.search(r"RP[:：]\s*(\d+(?:\.\d+)?)", user.progress)
         rank = re.search(r"No\.\s*(\d+)", user.progress)
         try:
-            recent = fetch_recent_submissions(self.config, uid)
+            recent = fetch_recent_submissions(self, uid)
         except Exception as exc:  # noqa: BLE001  最近提交是可选信息，获取失败时仍生成名片。
             logger.warning("获取最近提交失败 (%s)", type(exc).__name__)
             recent = []
@@ -327,8 +336,8 @@ class HydroHandler(BasicHandler):
         return UserProfileData(
             user=user,
             platform_name=self.config.handler,
-            data_source=self.config.get_config().get("board_name", self.config.handler),
-            logo_url=get_site_icon_url(self.config),
+            data_source=self.config.render.board_name or self.config.handler,
+            logo_url=urljoin(self.url, "/favicon-96x96.png"),
             solved=int(solved[1]) if solved else None,
             rating=Decimal(rating[1]) if rating else None,
             rank=int(rank[1]) if rank else None,

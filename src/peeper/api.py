@@ -5,11 +5,12 @@ from datetime import date, timedelta
 from .config import Config
 from .errors import ErrorCode, PeeperError, wrap_errors
 from .models import DailyJson, UserCardInfo, UserProfileData
+from .models.base import HandlerConfig, RenderConfig
 from .models.base.verdict import ALIAS_MAP
 from .models.view import BoardViewDataModel, UserCardViewDataModel
-from .storage import BaseStorage
 from .registry import get_handler, get_view
 from .rendering.renderer import RenderedImage, render, validate_config
+from .storage import BaseStorage
 
 
 def _validate_target(target: date) -> None:
@@ -18,14 +19,16 @@ def _validate_target(target: date) -> None:
 
 
 def _theme(config: Config, override: str | None) -> str:
-    theme = config.get_config().get("theme", "misc") if override is None else override
+    theme = config.render.theme if override is None else override
     if not isinstance(theme, str) or not theme.strip():
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "theme 应为非空字符串")
     return theme
 
 
-def get_daily(config: Config, target: date, *, cache_only: bool = False, storage: BaseStorage | None = None) -> DailyJson:
+def get_daily(config: Config | HandlerConfig, target: date, *, cache_only: bool = False, storage: BaseStorage | None = None) -> DailyJson:
     _validate_target(target)
+    if isinstance(config, HandlerConfig):
+        config = Config(config)
     if type(cache_only) is not bool:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "cache_only 应为布尔值")
     with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request(storage)) as handler:
@@ -34,7 +37,7 @@ def get_daily(config: Config, target: date, *, cache_only: bool = False, storage
 
 def render_daily(
     daily: DailyJson,
-    config: Config,
+    config: Config | RenderConfig,
     *,
     target: date,
     mode: str = "now",
@@ -45,6 +48,8 @@ def render_daily(
 ) -> RenderedImage:
     """Render an in-memory snapshot without creating a platform handler."""
     _validate_target(target)
+    if isinstance(config, RenderConfig):
+        config = Config(config)
     if not isinstance(daily, DailyJson):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "daily 应为 DailyJson")
     return _generate(
@@ -73,11 +78,8 @@ def _generate(
     separate_columns=True,
 ) -> RenderedImage:
     # Validate before an OJ can refresh remote statistics.
-    name = config.get_config().get("board_name")
-    if not isinstance(name, str) or not name.strip():
+    if not config.render.board_name:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "board_name 应为非空字符串")
-    if type(config.get_config()["show_unrated"]) is not bool:
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "show_unrated 应为布尔值")
     if type(limit) is not int or limit <= 0:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为正整数")
     if type(separate_columns) is not bool:
@@ -98,12 +100,12 @@ def _generate(
             with wrap_errors(ErrorCode.SOURCE, "获取当日提交失败"), get_handler(config.for_request(storage)) as handler:
                 daily = handler.get_today_submissions()
     model = BoardViewDataModel(
-        daily,
-        target,
-        mode,
-        verdict,
-        max(5, min(100, limit)),
-        show_unrated=config.get_config()["show_unrated"],
+        data=daily,
+        target=target,
+        mode=mode,
+        verdict=verdict,
+        limit=max(5, min(100, limit)),
+        show_unrated=config.render.show_unrated,
         separate_columns=separate_columns,
     )
     with wrap_errors(ErrorCode.RENDER, "渲染榜单失败"):
@@ -154,19 +156,21 @@ def generate_user_card(
         info = handler.get_user(uid=uid, name=name)
     if info is None:
         info = UserCardInfo(
-            config.handler,
-            "用户不存在",
+            platform_name=config.handler,
+            handle="用户不存在",
             missing=True,
             timeline=[f"未找到用户 {uid or name}"],
-            data_source=config.get_config().get("board_name", config.handler),
+            data_source=config.render.board_name or config.handler,
         )
     return _render_card(view, config, info)
 
 
 def render_user_card(
-    profile: UserProfileData | UserCardInfo, config: Config, *, theme: str | None = None
+    profile: UserProfileData | UserCardInfo, config: Config | RenderConfig, *, theme: str | None = None
 ) -> RenderedImage:
     """直接用内存中的用户资料出图，头像和站点标志仍按需获取。"""
+    if isinstance(config, RenderConfig):
+        config = Config(config)
     if not isinstance(profile, (UserProfileData, UserCardInfo)):
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "用户资料类型无效")
     view = get_view(_theme(config, theme), "user")
@@ -174,7 +178,7 @@ def render_user_card(
 
 
 def _render_card(view: str, config: Config, profile: UserProfileData | UserCardInfo) -> RenderedImage:
-    model = UserCardViewDataModel(profile) if isinstance(profile, UserProfileData) else profile
+    model = UserCardViewDataModel(data=profile) if isinstance(profile, UserProfileData) else profile
     validate_config(config)
     with wrap_errors(ErrorCode.RENDER, "渲染名片失败"):
         return render(view, config, model)

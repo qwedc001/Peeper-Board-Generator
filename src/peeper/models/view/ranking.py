@@ -1,17 +1,16 @@
 """排名展示规则。所有列共用同一个可见范围和比例尺。"""
 
-from dataclasses import dataclass
 from functools import cached_property
 from itertools import groupby
 from math import ceil
 
+from peeper.models.base.model import Model
 from peeper.statistics.ranking import RankingRow
 
 STAR_ROW_BUDGET = 100
 
 
-@dataclass(frozen=True)
-class Omitted:
+class Omitted(Model, frozen=True):
     count: int
     value: float
     unrated: bool
@@ -37,7 +36,7 @@ def _fold_ties(rows: list[RankingRow], limit: int | None):
             if index <= head or index > head + hidden:
                 yield row
             elif index == head + 1:
-                yield Omitted(hidden, row.value, False)
+                yield Omitted(count=hidden, value=row.value, unrated=False)
 
 
 def _fold(rows: list[RankingRow], limit: int | None):
@@ -51,12 +50,11 @@ def _fold(rows: list[RankingRow], limit: int | None):
             continue
         yield from block[:2]
         # 星标用户分数可能不同，虚线位于两侧可见分值之间。
-        yield Omitted(len(block) - 4, (block[1].value + block[-2].value) / 2, True)
+        yield Omitted(count=len(block) - 4, value=(block[1].value + block[-2].value) / 2, unrated=True)
         yield from block[-2:]
 
 
-@dataclass(frozen=True)
-class RankingTable:
+class RankingTable(Model, frozen=True):
     rows: tuple[RankingRow | Omitted, ...]
     columns: int
     omitted: int = 0
@@ -80,7 +78,7 @@ class RankingTable:
             folded = visible
         hidden = len(rows) - sum(r.count if isinstance(r, Omitted) else 1 for r in folded)
         columns = min(3, 1 + len(folded) // 15) if separate else 1
-        return cls(tuple(folded), columns, hidden, limit)
+        return cls(rows=tuple(folded), columns=columns, omitted=hidden, limit=limit)
 
     @cached_property
     def chunks(self):

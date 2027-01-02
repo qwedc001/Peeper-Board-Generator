@@ -1,7 +1,6 @@
 """Hydro login and the shared JSON/HTML authentication headers."""
 import requests
 
-from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 from peeper.utils.http import fetch_url
 
@@ -17,8 +16,7 @@ def login(url: str, credentials: dict) -> requests.Session:
     return session
 
 
-def auth_headers(config: Config, *, as_json: bool = True) -> dict[str, str]:
-    session = config.get_config().get("session")
+def auth_headers(session: requests.Session | None, *, as_json: bool = True) -> dict[str, str]:
     if session is None or not {"sid", "sid.sig"} <= session.cookies.get_dict().keys():
         raise PeeperError(ErrorCode.AUTH, "登录信息无效，请重试")
     cookies = session.cookies.get_dict()

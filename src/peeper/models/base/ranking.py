@@ -1,10 +1,9 @@
-from dataclasses import dataclass
+from peeper.models.base.model import Model
 
 from .user import UserData
 
 
-@dataclass
-class RankingData:
+class RankingData(Model):
     user: UserData
     accepted: str
     rank: str
@@ -24,5 +23,8 @@ class RankingData:
         if "user" in json_data:
             user = UserData.from_json(json_data["user"])
         else:
-            user = UserData(json_data["user_name"], json_data["uid"], json_data.get("register_at", 0))
-        return cls(user, json_data["accepted"], json_data["rank"], json_data["unrated"])
+            user = UserData(
+                name=json_data["user_name"], uid=json_data["uid"], register_at=json_data.get("register_at", 0)
+            )
+        rank = json_data["rank"]
+        return cls(user=user, accepted=json_data["accepted"], rank=str(rank) if type(rank) is int else rank, unrated=json_data["unrated"])

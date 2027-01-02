@@ -12,18 +12,29 @@ from tests.offline_hydro import OfflineHydro
 class TestHistory(OfflineHydro):
     @staticmethod
     def rankings(count):
-        return [RankingData(UserData("Alice", "2", 0), str(count), "1", False)]
+        return [
+            RankingData(
+                user=UserData(name="Alice", uid="2", register_at=0), accepted=str(count), rank="1", unrated=False
+            )
+        ]
 
     def test_first_next_day_observation_replaces_even_a_late_ranking_and_survives_batch_change(self):
         before = self.midnight - timedelta(minutes=10)
         after = self.midnight + timedelta(minutes=1)
         for cfg in self.configs():
             store, key = cfg.storage, cfg.board_key
+            store.write_snapshot(
+                key,
+                DailySnapshot(
+                    day=self.yesterday,
+                    submissions=[],
+                    rankings=self.rankings(100),
+                    captured_at=before,
+                    refresh_batch="old",
+                ),
+            )
             store.write_snapshot(key, DailySnapshot(
-                self.yesterday, [], self.rankings(100), before, refresh_batch="old",
-            ))
-            store.write_snapshot(key, DailySnapshot(
-                self.today, [], self.rankings(102), after, refresh_batch="new",
+                day=self.today, submissions=[], rankings=self.rankings(102), captured_at=after, refresh_batch="new",
             ))
             with patch.object(HydroRefresh, "ensure_locked", return_value="new"):
                 result = get_daily(cfg, self.yesterday)
@@ -43,13 +54,26 @@ class TestHistory(OfflineHydro):
     def test_partial_evening_submissions_are_retried_when_ranking_is_cached(self):
         for cfg in self.configs():
             store, key = cfg.storage, cfg.board_key
-            store.write_snapshot(key, DailySnapshot(
-                self.yesterday, [], self.rankings(100), self.midnight - timedelta(minutes=1),
-                SubmissionCoverage.PARTIAL,
-            ))
-            store.write_snapshot(key, DailySnapshot(
-                self.today, [], self.rankings(102), self.midnight, refresh_batch="same",
-            ))
+            store.write_snapshot(
+                key,
+                DailySnapshot(
+                    day=self.yesterday,
+                    submissions=[],
+                    rankings=self.rankings(100),
+                    captured_at=self.midnight - timedelta(minutes=1),
+                    coverage=SubmissionCoverage.PARTIAL,
+                ),
+            )
+            store.write_snapshot(
+                key,
+                DailySnapshot(
+                    day=self.today,
+                    submissions=[],
+                    rankings=self.rankings(102),
+                    captured_at=self.midnight,
+                    refresh_batch="same",
+                ),
+            )
             with patch.object(HydroRefresh, "ensure_locked", return_value="same"):
                 get_daily(cfg, self.today)
             archived = store.read_snapshot(key, self.yesterday)
@@ -62,8 +86,13 @@ class TestHistory(OfflineHydro):
         before = self.midnight - timedelta(hours=9)
         for cfg in self.configs():
             store, key = cfg.storage, cfg.board_key
-            store.write_snapshot(key, DailySnapshot(self.yesterday, [], self.rankings(100), before))
-            store.write_snapshot(key, DailySnapshot(self.today, [], self.rankings(123), self.midnight))
+            store.write_snapshot(
+                key, DailySnapshot(day=self.yesterday, submissions=[], rankings=self.rankings(100), captured_at=before)
+            )
+            store.write_snapshot(
+                key,
+                DailySnapshot(day=self.today, submissions=[], rankings=self.rankings(123), captured_at=self.midnight),
+            )
             with patch.object(store, "read_snapshot", wraps=store.read_snapshot) as read:
                 result = get_daily(cfg, self.yesterday, cache_only=True)
             read.assert_called_once_with(key, self.yesterday)
@@ -74,13 +103,13 @@ class TestHistory(OfflineHydro):
 
     def test_daily_api_uses_ac_order_without_rewriting_platform_ranks(self):
         raw = [
-            RankingData(UserData("Alice", "2", 0), "9", "1", False),
-            RankingData(UserData("Bob", "3", 0), "100", "2", False),
-            RankingData(UserData("Carol", "4", 0), "100", "3", False),
+            RankingData(user=UserData(name="Alice", uid="2", register_at=0), accepted="9", rank="1", unrated=False),
+            RankingData(user=UserData(name="Bob", uid="3", register_at=0), accepted="100", rank="2", unrated=False),
+            RankingData(user=UserData(name="Carol", uid="4", register_at=0), accepted="100", rank="3", unrated=False),
         ]
         for cfg in self.configs():
             for day in (self.yesterday, self.today):
-                snapshot = DailySnapshot(day, [], raw, self.midnight)
+                snapshot = DailySnapshot(day=day, submissions=[], rankings=raw, captured_at=self.midnight)
                 cfg.storage.write_snapshot(cfg.board_key, snapshot)
                 result = get_daily(cfg, day, cache_only=True)
                 self.assertEqual([(row.uid, row.rank) for row in result.rankings],

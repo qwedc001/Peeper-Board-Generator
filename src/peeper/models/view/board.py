@@ -1,13 +1,15 @@
 """一次出图共享一份只读输入，昂贵的属性按需计算且仅在本实例缓存。"""
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from functools import cached_property
 from typing import Literal
 
+from pydantic import Field
+
 from peeper.errors import ErrorCode, wrap_errors
 from peeper.models.base import DailyJson, SubmissionData
+from peeper.models.base.model import Model
 from peeper.models.base.verdict import ALIAS_MAP, VERDICT_ALIASES
 from peeper.statistics.ranking import (
     DisplayName,
@@ -41,15 +43,13 @@ def submission_clock(at: int) -> str:
     return datetime.fromtimestamp(at).strftime("%H:%M:%S")
 
 
-@dataclass(frozen=True)
-class BoardFeature:
+class BoardFeature(Model, frozen=True):
     label: str
     user: DisplayName | None
     detail: str
 
 
-@dataclass(frozen=True)
-class DetailName:
+class DetailName(Model, frozen=True):
     user: DisplayName
     suffix: str = ""
 
@@ -57,8 +57,7 @@ class DetailName:
 DetailRow = tuple[str, Sequence[str | DetailName]]
 
 
-@dataclass(frozen=True)
-class BoardViewDataModel:
+class BoardViewDataModel(Model, frozen=True):
     data: DailyJson
     target: date
     mode: Literal["now", "full", "rank"] = "now"
@@ -66,7 +65,7 @@ class BoardViewDataModel:
     limit: int = 10
     show_unrated: bool = True
     separate_columns: bool = True
-    today: date = field(default_factory=date.today)
+    today: date = Field(default_factory=date.today)
 
     @property
     def day(self) -> str:
@@ -197,11 +196,11 @@ class BoardViewDataModel:
     @cached_property
     def feature(self) -> BoardFeature:
         if self.mode == "full" and self.champion:
-            return BoardFeature(f"{self.day}卷王", self.champion.user, f"过题 {self.champion.value} 道")
+            return BoardFeature(label=f"{self.day}卷王", user=self.champion.user, detail=f"过题 {self.champion.value} 道")
         first = self.first_ac
         user = self.names[first.user.uid] if first else None
         time = submission_clock(first.at) if first else ""
-        return BoardFeature(f"{self.day}最速通过", user, time)
+        return BoardFeature(label=f"{self.day}最速通过", user=user, detail=time)
 
     @cached_property
     def details(self) -> list[DetailRow]:
@@ -218,7 +217,7 @@ class BoardViewDataModel:
                 rows.append(("卷王判定", [f"并列第一 · {at} 率先通过"]))
             parts: list[str | DetailName] = [
                 submission_clock(first.at),
-                DetailName(self.names[first.user.uid]),
+                DetailName(user=self.names[first.user.uid]),
                 first.problem_name,
             ]
             rows.append((f"{self.day}最速通过", parts))
@@ -231,7 +230,7 @@ class BoardViewDataModel:
         rows.append(("判题明细", self.breakdown))
         if self.mode == "full" and self.champion:
             leaders = [row for row in self._daily_rows if row.rank <= 5]
-            top: list[str | DetailName] = [DetailName(row.user, f" {row.value} 题") for row in leaders[:10]]
+            top: list[str | DetailName] = [DetailName(user=row.user, suffix=f" {row.value} 题") for row in leaders[:10]]
             if len(leaders) > 10:
                 top.append(f"另有 {len(leaders) - 10} 人并列")
             rows.append(("过题 Top 5", top))

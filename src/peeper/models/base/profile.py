@@ -1,12 +1,12 @@
-from dataclasses import dataclass
 from decimal import Decimal
+
+from peeper.models.base.model import Model
 
 from .submission import SubmissionData
 from .user import UserData
 
 
-@dataclass(frozen=True)
-class UserProfileData:
+class UserProfileData(Model, frozen=True):
     """平台提供的资料。今日提交用于统计，最近提交可以跨日。"""
 
     user: UserData

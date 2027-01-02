@@ -27,10 +27,21 @@ THEMES = ("misc", "press", "horizon", "garden")
 def unrated_board() -> DailyJson:
     """打星行、打星省略条和并列省略条各有一组，便于检查颜色与折叠。"""
     rows = [
-        RankingData(UserData(f"李华_{i:02}", str(i), 0), str(100 - i), str(i + 1), True) for i in range(10)
+        RankingData(
+            user=UserData(name=f"李华_{i:02}", uid=str(i), register_at=0),
+            accepted=str(100 - i),
+            rank=str(i + 1),
+            unrated=True,
+        )
+        for i in range(10)
     ]
-    rows += [RankingData(UserData(f"梨花_{i:02}", str(100 + i), 0), "80", "1", False) for i in range(10)]
-    return DailyJson([], rows)
+    rows += [
+        RankingData(
+            user=UserData(name=f"梨花_{i:02}", uid=str(100 + i), register_at=0), accepted="80", rank="1", unrated=False
+        )
+        for i in range(10)
+    ]
+    return DailyJson(submissions=[], rankings=rows)
 
 
 class VisualPreviewTests(unittest.TestCase):

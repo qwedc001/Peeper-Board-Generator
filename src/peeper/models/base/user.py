@@ -1,8 +1,9 @@
-from dataclasses import dataclass, fields
+from pydantic import field_validator
+
+from .model import Model
 
 
-@dataclass
-class UserData:
+class UserData(Model):
     name: str
     uid: str
     register_at: int
@@ -14,12 +15,14 @@ class UserData:
     qq_name: str = ""
     description: str = ""
 
-    def __post_init__(self):
+    @field_validator("uid", mode="before")
+    @classmethod
+    def normalize_uid(cls, value):
         # 历史快照也有数字 UID。已有字符串的前导零不能丢。
-        self.uid = str(self.uid)
+        return str(value) if type(value) is int else value
 
     @classmethod
     def from_json(cls, json_data: dict):
-        values = {item.name: json_data[item.name] for item in fields(cls) if item.name in json_data}
+        values = {k: json_data[k] for k in cls.model_fields if k in json_data}
         values.setdefault("register_at", 0)
         return cls(**values)

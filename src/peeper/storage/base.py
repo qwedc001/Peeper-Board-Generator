@@ -2,22 +2,20 @@
 
 from abc import ABC, abstractmethod
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
 from datetime import date
 
 from peeper.models.base.daily import DailySnapshot
+from peeper.models.base.model import Model
 
 
-@dataclass(frozen=True)
-class BoardKey:
+class BoardKey(Model, frozen=True):
     handler: str
     url: str
     board_id: str
     namespace: str = ""
 
 
-@dataclass(frozen=True)
-class InstanceKey:
+class InstanceKey(Model, frozen=True):
     handler: str
     instance_id: str
 

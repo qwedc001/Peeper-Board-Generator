@@ -39,7 +39,7 @@ assert "--dry-run" in check_output([str(migration), "--help"], text=True)
 client = peeper.Peeper({"board_name": "Test", "remote_images": False})
 assert set(THEMES) == {"horizon", "misc", "garden", "press"}
 for name in THEMES:
-    board = client.render_daily(DailyJson([], []), target=date.today(), theme=name)
-    card = client.render_user_card(UserCardInfo("Test", "Alice"), theme=name)
+    board = client.render_daily(DailyJson(submissions=[], rankings=[]), target=date.today(), theme=name)
+    card = client.render_user_card(UserCardInfo(platform_name="Test", handle="Alice"), theme=name)
     assert all(result.data.startswith(b"\x89PNG") for result in (board, card))
 assert not list(Path.cwd().iterdir())

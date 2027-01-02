@@ -2,15 +2,14 @@
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from datetime import datetime
 from typing import NamedTuple
 
 from peeper.models.base import SubmissionData
+from peeper.models.base.model import Model
 
 
-@dataclass(frozen=True)
-class SubmissionSummary:
+class SubmissionSummary(Model, frozen=True):
     total: int
     users: int
     verdicts: dict[str, int]
@@ -28,7 +27,7 @@ def summarize(rows: Sequence[SubmissionData]) -> SubmissionSummary:
     counts = Counter(row.verdict for row in rows)
     users = len({row.user.uid for row in rows})
     average = sum(row.score for row in rows) / len(rows) if rows else None
-    return SubmissionSummary(len(rows), users, dict(counts), average)
+    return SubmissionSummary(total=len(rows), users=users, verdicts=dict(counts), average_score=average)
 
 
 def get_first_ac(rows: Sequence[SubmissionData]) -> SubmissionData | None:

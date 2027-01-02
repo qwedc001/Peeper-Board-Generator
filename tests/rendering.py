@@ -1,7 +1,6 @@
 """Offline fixtures and the exact HTML handed to the production engine."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import date, datetime, time
 from random import Random
 from unittest.mock import patch
@@ -9,10 +8,10 @@ from unittest.mock import patch
 from takumi_py import MeasuredNode
 
 from peeper.models import DailyJson, RankingData, SubmissionData, UserData
+from peeper.models.base.model import Model
 
 
-@dataclass
-class RenderSnapshot:
+class RenderSnapshot(Model, arbitrary_types_allowed=True):
     html: str
     layout: MeasuredNode
 
@@ -36,7 +35,7 @@ def inspect_render():
     render = Engine.render
 
     def capture(engine, html, width, **kwargs):
-        results.append(RenderSnapshot(html, engine.measure(html, width)))
+        results.append(RenderSnapshot(html=html, layout=engine.measure(html, width)))
         return render(engine, html, width, **kwargs)
 
     with patch.object(Engine, "render", capture):
@@ -45,10 +44,15 @@ def inspect_render():
 
 def long_board(count: int) -> DailyJson:
     rows = [
-        RankingData(UserData(f"李华_{i:02}", str(i), 0), str(count - i), str(i + 1), False)
+        RankingData(
+            user=UserData(name=f"李华_{i:02}", uid=str(i), register_at=0),
+            accepted=str(count - i),
+            rank=str(i + 1),
+            unrated=False,
+        )
         for i in range(count)
     ]
-    return DailyJson([], rows)
+    return DailyJson(submissions=[], rankings=rows)
 
 
 def sample_board(target: date = date(2021, 12, 31)) -> DailyJson:
@@ -66,18 +70,40 @@ def sample_board(target: date = date(2021, 12, 31)) -> DailyJson:
     board.rankings[0].unrated = board.rankings[10].unrated = True
     counts = [15, 13, 12, 9, 8, 8] + [7] * 3 + [6] * 4 + [5] * 5 + [4] * 10 + [3] * 17 + [2] * 10 + [1] * 16
     for uid, count in enumerate(counts):
-        user = UserData(f"李华_{uid:02}", str(uid), 0)
+        user = UserData(name=f"李华_{uid:02}", uid=str(uid), register_at=0)
         for problem in range(count):
             board.submissions.append(
-                SubmissionData(user, 100, "Accepted", str(problem), f"示例题 {problem}", submitted_at())
+                SubmissionData(
+                    user=user,
+                    score=100,
+                    verdict="Accepted",
+                    problem_id=str(problem),
+                    problem_name=f"示例题 {problem}",
+                    at=submitted_at(),
+                )
             )
     for uid, count in enumerate([8, 7, 7] + [6] * 9):
         board.submissions.extend(
-            SubmissionData(board.rankings[uid].user, 0, "Wrong Answer", "0", "示例题 0", submitted_at())
+            SubmissionData(
+                user=board.rankings[uid].user,
+                score=0,
+                verdict="Wrong Answer",
+                problem_id="0",
+                problem_name="示例题 0",
+                at=submitted_at(),
+            )
             for _ in range(count)
         )
     for verdict in ("Time Limit Exceeded", "Memory Limit Exceeded", "Runtime Error", "Compile Error"):
         board.submissions.extend(
-            SubmissionData(board.rankings[0].user, 0, verdict, "0", "示例题 0", submitted_at()) for _ in range(100)
+            SubmissionData(
+                user=board.rankings[0].user,
+                score=0,
+                verdict=verdict,
+                problem_id="0",
+                problem_name="示例题 0",
+                at=submitted_at(),
+            )
+            for _ in range(100)
         )
     return board

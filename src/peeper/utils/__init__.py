@@ -1,10 +1,8 @@
 import json
-import logging
 import random
-from datetime import datetime
 from importlib.resources import files
+from typing import TYPE_CHECKING
 
-from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 
 from .date import (
@@ -13,12 +11,14 @@ from .date import (
     get_today_timestamp,
     get_yesterday_timestamp,
 )
-from .http import default_headers, fetch_url, get_site_icon_url, json_headers
+from .http import default_headers, fetch_url, json_headers
 
-logger = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    from peeper.config import Config
 
 
-def load_tips(config: Config) -> list:
+
+def load_tips(config: "Config") -> list:
     """读取内置提示语，或用户显式指定的提示语文件。"""
     path = config.input_path("tips")
     try:
@@ -41,9 +41,9 @@ def load_tips(config: Config) -> list:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"提示语文件格式无效 {path or 'assets/tips.json'}") from exc
 
 
-def rand_tips(config: Config, *, theme: str | None = None):
+def rand_tips(config: "Config", *, theme: str | None = None):
     if theme is None:
-        theme = config.get_config().get("theme", "misc")
+        theme = config.render.theme
     tips = [
         tip
         for section in load_tips(config)
@@ -53,40 +53,14 @@ def rand_tips(config: Config, *, theme: str | None = None):
     return random.choice(tips) if tips else ""
 
 
-def performance_test(func):
-    def wrapper(*args, **kwargs):
-        start = datetime.now()
-        result = func(*args, **kwargs)
-        flag = False
-        for item in args:
-            if isinstance(item, Config):
-                statistic_file = item.get_config()["statistic_file"]
-                logger.debug(statistic_file)
-                if not statistic_file.closed:
-                    statistic_file.write(
-                        f"[{item.get_config()['id']}][{func.__name__}] 执行用时 {datetime.now() - start}\n"
-                    )
-                    logger.debug("已写入性能信息")
-                    flag = True
-                else:
-                    logger.debug("性能测试文件已关闭")
-        if not flag:
-            print(f"[{func.__name__}] 执行用时 {datetime.now() - start}")
-        return result
-
-    return wrapper
-
-
 __all__ = [
     "default_headers",
     "fetch_url",
     "format_date_string",
     "get_date_string",
-    "get_site_icon_url",
     "get_today_timestamp",
     "get_yesterday_timestamp",
     "json_headers",
     "load_tips",
-    "performance_test",
     "rand_tips",
 ]

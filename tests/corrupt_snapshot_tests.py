@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from peeper import ErrorCode, PeeperError, get_daily
 from peeper.storage import FileStorage
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 
 
 class TestCorruptSnapshot(OfflineHydro):
@@ -34,6 +34,23 @@ class TestCorruptSnapshot(OfflineHydro):
                     self.assertEqual(self.paths, [])
             path.write_bytes(original)
 
+    def test_v2_extensions_are_ignored_only_on_read(self):
+        path = self.store.snapshot_path(self.config.board_key, self.day)
+        expected = self.store.read_snapshot(self.config.board_key, self.day)
+        record = json.loads(path.read_bytes())
+        for key in ("rankings", "submissions"):
+            row = record["value"][key][0]
+            row["legacyExtra"] = 42
+            row["user"]["legacyExtra"] = True
+        path.write_text(json.dumps(record))
+        self.assertEqual(self.store.read_snapshot(self.config.board_key, self.day), expected)
+        self.assertEqual(json.loads(path.read_bytes()), record)
+        del record["value"]["rankings"][0]["user"]["register_at"]
+        path.write_text(json.dumps(record))
+        with self.assertRaises(PeeperError) as caught:
+            self.store.read_snapshot(self.config.board_key, self.day)
+        self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
+
     def test_invalid_rows_coverage_and_version(self):
         path = self.store.snapshot_path(self.config.board_key, self.day)
         original = path.read_bytes()
@@ -60,7 +77,7 @@ class TestCorruptSnapshot(OfflineHydro):
     def test_hydro_checks_platform_fields_before_starting_a_new_batch(self):
         path = self.store.snapshot_path(self.config.board_key, self.day)
         original = path.read_bytes()
-        self.config.set_config("instance_id", "unrefreshed")
+        self.config = configured(self.config, instance_id="unrefreshed")
         for table, field, value in (("rankings", "uid", "oops"), ("rankings", "rank", "-2"),
                                     ("submissions", "uid", "bad"), ("submissions", "at", 0)):
             payload = json.loads(original)

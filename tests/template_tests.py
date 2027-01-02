@@ -25,11 +25,12 @@ class TestTemplates(TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.config = Config(
-            {"board_name": "合成 OJ", "credentials": {"password": "EXCLUDE_ME"}}
+            {"board_name": "合成 OJ", "handler": "Hydro", "id": "demo", "url": "https://example.invalid",
+             "credentials": {"uname": "demo", "password": "EXCLUDE_ME"}}
         )
 
     def board(self, daily, **kwargs):
-        model = BoardViewDataModel(daily, date.today(), **kwargs)
+        model = BoardViewDataModel(data=daily, target=date.today(), **kwargs)
         return html.fromstring(render_html("misc/board.html", self.config, model))
 
     def test_only_theme_templates_are_discovered_and_missing_entries_fall_back(self):
@@ -63,7 +64,9 @@ class TestTemplates(TestCase):
         env = renderer._templates
         loader = ChoiceLoader([DictLoader({name: source}), env.loader])
         with patch.object(env, "loader", loader), patch.dict(THEMES, example={"daily": name}):
-            image = render_daily(DailyJson([], []), self.config, target=date.today(), theme="example")
+            image = render_daily(
+                DailyJson(submissions=[], rankings=[]), self.config, target=date.today(), theme="example"
+            )
         self.assertEqual(image.width, 464)
 
     def test_explicit_binding_can_add_fields_and_fallback_keeps_misc(self):
@@ -82,7 +85,7 @@ class TestTemplates(TestCase):
             register_theme("custom", Headline())
             with self.assertRaisesRegex(ValueError, "已注册"):
                 register_theme("custom", Headline())
-            model = BoardViewDataModel(DailyJson([], []), date.today())
+            model = BoardViewDataModel(data=DailyJson(submissions=[], rankings=[]), target=date.today())
             page = render_html(get_view("custom", "daily"), self.config, model)
             self.assertIn("合成 OJ · 0", page)
             self.assertEqual(get_view("custom", "user").options, ("accent_color",))
@@ -102,7 +105,7 @@ class TestTemplates(TestCase):
                 engine.reset_mock()
 
     def test_card_fields_trim_input_without_rewriting_it(self):
-        card = UserCardInfo("OJ", "甲", timeline=[" ", " UID 17 "], social=[" a@b.c ", ""])
+        card = UserCardInfo(platform_name="OJ", handle="甲", timeline=[" ", " UID 17 "], social=[" a@b.c ", ""])
         fields = card_fields(card)
         self.assertEqual(fields["timeline"], ("UID 17",))
         self.assertEqual(fields["social"], ("a@b.c",))
@@ -131,7 +134,7 @@ class TestTemplates(TestCase):
         for name in ("misc", "garden", "horizon", "press"):
             with self.subTest(theme=name):
                 def text(data, **options):
-                    model = BoardViewDataModel(data, date.today(), **options)
+                    model = BoardViewDataModel(data=data, target=date.today(), **options)
                     doc = html.fromstring(render_html(f"{name}/board.html", self.config, model))
                     return doc.find("body").text_content()
 
@@ -144,13 +147,13 @@ class TestTemplates(TestCase):
                 self.assertEqual(now.count("估算"), 1)
                 observed = long_board(2)
                 self.assertNotIn("估算", text(observed))
-                wa = text(DailyJson([], [], incomplete=True), verdict="Wrong Answer")
+                wa = text(DailyJson(submissions=[], rankings=[], incomplete=True), verdict="Wrong Answer")
                 self.assertEqual(wa.count("提交记录可能不完整"), 1)
 
     def test_card_escapes_text_and_untrusted_style_values(self):
         card = UserCardInfo(
-            "OJ",
-            "<script>danger()</script>",
+            platform_name="OJ",
+            handle="<script>danger()</script>",
             accent_color="red; background:url(https://example.invalid)",
             rank="No. 5",
         )

@@ -6,7 +6,7 @@ from unittest.mock import patch
 from peeper import ErrorCode, PeeperError, get_daily
 from peeper.models import DailySnapshot, RankingData, UserData
 from peeper.storage import FileStorage, MemoryStorage
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 
 
 class TestRankingPublication(OfflineHydro):
@@ -15,8 +15,8 @@ class TestRankingPublication(OfflineHydro):
         for store in (MemoryStorage(), FileStorage(path)):
             for value in (["x"], {}, 1, False, None, "", "   "):
                 cfg = self.config.copy(storage=store)
-                cfg.set_config("instance_id", value)
                 with self.subTest(store=type(store).__name__, value=value), self.assertRaises(PeeperError) as caught:
+                    cfg = configured(cfg, instance_id=value)
                     get_daily(cfg, date.today())
                 self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
                 self.assertEqual(self.paths, [])
@@ -26,8 +26,13 @@ class TestRankingPublication(OfflineHydro):
         today = date.today()
         yesterday = today - timedelta(days=1)
         old = DailySnapshot(
-            today, [], [RankingData(UserData("A", "2", 0), "8", "1", False)],
-            datetime.now().astimezone(), refresh_batch="old",
+            day=today,
+            submissions=[],
+            rankings=[
+                RankingData(user=UserData(name="A", uid="2", register_at=0), accepted="8", rank="1", unrated=False)
+            ],
+            captured_at=datetime.now().astimezone(),
+            refresh_batch="old",
         )
         valid = self.respond
         for failure in ("missing", "negative", "empty", "truncated", "empty_json", "bad_uid", "partial_json"):

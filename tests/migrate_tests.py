@@ -22,7 +22,7 @@ class TestMigration(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.store = FileStorage(self.root)
-        self.key = BoardKey("Hydro", "https://example.invalid/", "example")
+        self.key = BoardKey(handler="Hydro", url="https://example.invalid/", board_id="example")
         self.day = date(2024, 3, 10)
         start, end = local_day_bounds(self.day)
         self.path = self.store.snapshot_path(self.key, self.day)
@@ -48,7 +48,7 @@ class TestMigration(unittest.TestCase):
             return main([str(self.root), *args])
 
     def test_dry_run_backup_idempotence_and_instance_isolation(self):
-        instance = InstanceKey("Hydro", "instance")
+        instance = InstanceKey(handler="Hydro", instance_id="instance")
         self.store.write_state(instance, {"batch": "existing"})
         state = self.store.state_path(instance)
         old_state = state.read_bytes()

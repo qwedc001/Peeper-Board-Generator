@@ -1,9 +1,11 @@
 """榜单和名片的展示字段。UserCardInfo 兼容已经组装好显示内容的调用方。"""
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, field
 from typing import Literal
 
+from pydantic import Field
+
+from peeper.models.base.model import Model
 from peeper.statistics.submission import SubmissionSummary
 
 
@@ -14,20 +16,21 @@ def verdict_percentage(summary: SubmissionSummary, verdict: str) -> str:
     return f"{100 * summary.verdicts.get(verdict, 0) / summary.total:.2f}"
 
 
-@dataclass
-class UserCardSection:
+class UserCardSection(Model):
     title: str
     lines: list[str]
     verdicts: list[str] | None = None
 
 
-@dataclass(frozen=True)
-class UserCardMetric(Sequence[str]):
+class UserCardMetric(Model, Sequence[str], frozen=True):
     """角色独立于展示名称，仍可按 (label, value) 解包、索引或转成字典。"""
 
     label: str
     value: str
     role: Literal["normal", "accepted"] = "normal"
+
+    def __iter__(self):
+        return iter((self.label, self.value))
 
     def __len__(self):
         return 2
@@ -36,8 +39,7 @@ class UserCardMetric(Sequence[str]):
         return (self.label, self.value)[index]
 
 
-@dataclass
-class UserCardInfo:
+class UserCardInfo(Model):
     platform_name: str
     handle: str
     accent_color: str = ""
@@ -46,10 +48,10 @@ class UserCardInfo:
     data_source: str = ""
     rating: str = ""
     rank: str = ""
-    social: list[str] = field(default_factory=list)
-    timeline: list[str] = field(default_factory=list)
-    metrics: list[UserCardMetric | tuple[str, str]] = field(default_factory=list)
-    sections: list[UserCardSection] = field(default_factory=list)
+    social: list[str] = Field(default_factory=list)
+    timeline: list[str] = Field(default_factory=list)
+    metrics: list[UserCardMetric | tuple[str, str]] = Field(default_factory=list)
+    sections: list[UserCardSection] = Field(default_factory=list)
     accepted_metrics: set[str] | None = None
     missing: bool = False
 
@@ -61,4 +63,4 @@ class UserCardInfo:
                 yield item
             else:
                 label, value = item
-                yield UserCardMetric(label, value, role="accepted" if label in labels else "normal")
+                yield UserCardMetric(label=label, value=value, role="accepted" if label in labels else "normal")

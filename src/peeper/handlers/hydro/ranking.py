@@ -1,11 +1,9 @@
 import logging
 import re
-from datetime import datetime
 
 from dateutil.parser import isoparse
 from lxml import etree
 
-from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.models import RankingData, UserData
 from peeper.utils import fetch_url
@@ -20,7 +18,7 @@ def parse_uid(uid: str) -> int:
     return int(uid)
 
 
-def is_unrated_user(uid: str, register_at: int, exclude_uid: list[int],
+def is_unrated_user(uid: str, register_at: int, exclude_uid: tuple[int, ...],
                     exclude_reg_date_timestamp: float) -> bool:
     """根据 uid 排除规则和注册时间排除规则判断用户是否计入榜单。
 
@@ -31,29 +29,17 @@ def is_unrated_user(uid: str, register_at: int, exclude_uid: list[int],
     return register_at > 0 and exclude_reg_date_timestamp > register_at
 
 
-def exclusion_rules(config: Config) -> tuple[list[int], float]:
-    cfg = config.get_config()
-    ids = cfg.get("exclude_uid", [])
-    if not isinstance(ids, list) or any(type(uid) is not int for uid in ids):
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "exclude_uid 应为整数数组")
-    try:
-        stamp = datetime.strptime(cfg.get("exclude_reg_date", "1970-01-01"), "%Y-%m-%d").timestamp()
-    except (ValueError, TypeError, OSError, OverflowError) as exc:
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "exclude_reg_date 应为有效日期 YYYY-MM-DD") from exc
-    return ids, stamp
-
-
-def fetch_rankings(config: Config) -> list[RankingData]:
+def fetch_rankings(handler) -> list[RankingData]:
     logging.info("开始获取排行榜记录")
     result = []
     page = 1
-    ranking_json_headers = auth_headers(config)
+    ranking_json_headers = auth_headers(handler.session)
     ranking_raw_headers = {'Cookie': ranking_json_headers['Cookie']}
     seen = set()
     expected_count = None
     while True:
         logging.debug(f'正在爬取第 {page} 页的排行榜记录')
-        url = config.get_config()["url"] + f'ranking?page={page}'
+        url = handler.url + f'ranking?page={page}'
         with wrap_errors(ErrorCode.SOURCE, f"排行榜第 {page} 页格式错误"):
             html = etree.HTML(fetch_url(url, method="get", headers=ranking_raw_headers).text)
             payload = fetch_url(url, method="get", headers=ranking_json_headers).json()
@@ -118,5 +104,12 @@ def _parse_page(html, users, first_rank) -> list[RankingData]:
             name = f"{user['displayName']} ({name})"
         registered = int(isoparse(user["regat"]).timestamp())
         # 排除名单可能改变，取榜时再按当前配置打星。
-        result.append(RankingData(UserData(name, uid, registered), str(int(accepted)), rank, False))
+        result.append(
+            RankingData(
+                user=UserData(name=name, uid=uid, register_at=registered),
+                accepted=str(int(accepted)),
+                rank=rank,
+                unrated=False,
+            )
+        )
     return result

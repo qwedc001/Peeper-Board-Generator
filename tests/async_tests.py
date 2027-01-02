@@ -21,13 +21,14 @@ from peeper import (
 from peeper.config import Config
 from peeper.handlers import BasicHandler
 from peeper.models import DailyJson, UserCardInfo
+from peeper import HandlerConfig, RenderConfig
 from peeper.registry import HANDLERS, THEMES
 from peeper.rendering import close_renderer
 from peeper.utils.http import fetch_url
 
 
 def config():
-    return Config({"handler": "Fake", "board_name": "Demo"})
+    return Config(HandlerConfig(handler="Fake", id="demo"), render=RenderConfig(board_name="Demo"))
 
 
 class TestAsync(unittest.IsolatedAsyncioTestCase):
@@ -42,7 +43,7 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
                 loop.call_soon_threadsafe(entered.set)
                 if not release.wait(3):
                     raise TimeoutError("event loop stalled")
-                return DailyJson([], [])
+                return DailyJson(submissions=[], rankings=[])
 
             def close(self):
                 closed.set()
@@ -65,7 +66,7 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_mixed_render_callers_receive_their_own_png(self):
         cfg = config()
-        cards = [UserCardInfo("OJ", f"选手 {i}", accent_color="#238c70") for i in range(4)]
+        cards = [UserCardInfo(platform_name="OJ", handle=f"选手 {i}", accent_color="#238c70") for i in range(4)]
         with patch("peeper.rendering.renderer.datetime") as clock:
             clock.now.return_value = datetime(2026, 1, 1)
             expected = [await aio.render_user_card(card, cfg) for card in cards]
@@ -80,7 +81,7 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
 
     async def test_concurrent_theme_switches_match_fresh_renderers(self):
         cfg = config()
-        card = UserCardInfo("OJ", "李华 · AV", accent_color="#238c70", rating="1500", rank="3")
+        card = UserCardInfo(platform_name="OJ", handle="李华 · AV", accent_color="#238c70", rating="1500", rank="3")
         themes = ("misc", "garden", "horizon", "press")
         with patch("peeper.rendering.renderer.datetime") as clock:
             clock.now.return_value = datetime(2026, 1, 1)
@@ -115,7 +116,7 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
             def get_daily(self, target, *, cache_only=False):
                 loop.call_soon_threadsafe(entered.set)
                 release.wait(3)
-                return DailyJson([], [])
+                return DailyJson(submissions=[], rankings=[])
 
             def close(self):
                 loop.call_soon_threadsafe(closed.set)
@@ -142,7 +143,7 @@ class TestBackground(unittest.TestCase):
 
     def test_render_error(self):
         with patch.dict(THEMES, broken={"daily": "broken/missing.html"}), self.assertRaises(PeeperError) as caught:
-            render_daily(DailyJson([], []), config(), target=date.today(), theme="broken")
+            render_daily(DailyJson(submissions=[], rankings=[]), config(), target=date.today(), theme="broken")
         self.assertEqual(caught.exception.code, ErrorCode.RENDER)
         self.assertIsInstance(caught.exception.__cause__, TemplateNotFound)
 

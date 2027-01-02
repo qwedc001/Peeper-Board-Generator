@@ -20,12 +20,14 @@ class Isolation(OfflineHydro):
     def setUp(self):
         super().setUp()
         self.default = self.root / "config.json"
-        self.default.write_text(json.dumps([self.config.get_config()]))
+        self.default.write_text(json.dumps([self.values]))
         self.day = date(2024, 1, 1)
         self.args = ["--full", self.day.isoformat(), "--filestore", "history"]
         self.store = FileStorage(self.root / "history")
         captured_at = datetime(2024, 1, 2).astimezone()
-        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.day, [], [], captured_at))
+        self.store.write_snapshot(
+            self.config.board_key, DailySnapshot(day=self.day, submissions=[], rankings=[], captured_at=captured_at)
+        )
         self.cache = self.store.snapshot_path(self.config.board_key, self.day)
 
     def cli(self, *args):
@@ -56,7 +58,7 @@ class Isolation(OfflineHydro):
         for change in ({"url": "https://hydro.invalid/d/b/"}, {"namespace": "other"}):
             with self.subTest(change=change):
                 source = self.root / "boards.json"
-                source.write_text(json.dumps([dict(self.config.get_config(), **change)]))
+                source.write_text(json.dumps([dict(self.values, **change)]))
                 cfg = Configs(source, storage=self.store).get_configs()[0]
                 with self.assertRaises(PeeperError) as error:
                     get_daily(cfg, self.day, cache_only=True)
@@ -110,7 +112,7 @@ class Isolation(OfflineHydro):
         self.assertEqual(list(self.root.glob("*.png")), [target])
 
     def test_invalid_board_id_cannot_escape_request_dir(self):
-        self.default.write_text(json.dumps([dict(self.config.get_config(), id="../demo")]))
+        self.default.write_text(json.dumps([dict(self.values, id="../demo")]))
         outside = self.root / "demo-output.png"
         outside.write_bytes(b"keep")
         result = self.cli(*self.args, "--request-dir", "job")

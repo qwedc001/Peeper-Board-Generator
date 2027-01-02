@@ -83,7 +83,7 @@ class TypographyTests(TestCase):
         def check(engine):
             text = Typography(engine)
             users = [
-                DisplayName(uid, "甲" * 8 + uid + "乙" * 8, f" (UID {uid})", False) for uid in ("1", "2")
+                DisplayName(uid=uid, name="甲" * 8 + uid + "乙" * 8, uid_suffix=f" (UID {uid})", ambiguous=False) for uid in ("1", "2")
             ]
             self.assertEqual(text.username(users[0], 400, 36, 700), text.username(users[1], 400, 36, 700))
             self.assertTrue(text.resolve_names())

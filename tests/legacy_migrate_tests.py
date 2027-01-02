@@ -20,7 +20,7 @@ class TestLegacyImport(OfflineHydro):
         self.source = self.root / "data"
         self.store = FileStorage(self.root / "history")
         self.cfg = self.root / "config.json"
-        self.cfg.write_text(json.dumps([self.config.get_config()]))
+        self.cfg.write_text(json.dumps([self.values]))
         self.client = Peeper(self.config, storage=self.store)
         self.key = self.config.board_key
         self.instance = HydroHandler(self.config).instance_key
@@ -147,7 +147,7 @@ class TestLegacyImport(OfflineHydro):
 
     def test_unobserved_rankings_cannot_be_marked_complete_or_reused(self):
         with self.assertRaises(ValueError):
-            DailySnapshot(self.day, [], [], None)
+            DailySnapshot(day=self.day, submissions=[], rankings=[], captured_at=None)
         self.write_day(self.day)
         self.assertEqual(self.migrate(), 0)
         value = self.store.read_snapshot(self.key, self.day).to_json()

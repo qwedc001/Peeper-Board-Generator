@@ -1,7 +1,6 @@
 """一个文件对应一个榜单日或一份实例状态，路径不含调用方的 URL 和标识。"""
 
 import json
-from dataclasses import astuple
 from datetime import date
 from pathlib import Path
 
@@ -16,8 +15,12 @@ SNAPSHOT_VERSION = 2
 
 
 def _identifier(key: BoardKey | InstanceKey) -> str:
-    kind = "board" if isinstance(key, BoardKey) else "instance"
-    return resource_key(kind, json.dumps(astuple(key), separators=(",", ":")))
+    # 存储路径属于既有文件格式，不能随模型的字段增减而变化。
+    if isinstance(key, BoardKey):
+        kind, parts = "board", (key.handler, key.url, key.board_id, key.namespace)
+    else:
+        kind, parts = "instance", (key.handler, key.instance_id)
+    return resource_key(kind, json.dumps(parts, separators=(",", ":")))
 
 
 def _read(path: Path, *, version: int) -> dict | None:

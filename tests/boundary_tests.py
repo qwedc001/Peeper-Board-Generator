@@ -18,7 +18,7 @@ from peeper.models.view import BoardViewDataModel
 from peeper.statistics.submission import get_first_ac
 from peeper.utils.storage import atomic_json
 from tests import live_hydro
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 from tests.refresh_tests import HTTP, config, reply
 
 
@@ -53,8 +53,10 @@ class TestRecovery(unittest.TestCase):
 
     def test_different_origin_must_not_receive_cookies(self):
         self.pending()
-        self.other.url = "https://alias.invalid/d/b/"
-        self.other.config.set_config("instance_id", self.owner.instance_id)
+        cfg = self.other.config
+        cfg = configured(cfg, url="https://alias.invalid/d/b/")
+        cfg = configured(cfg, instance_id=self.owner.instance_id)
+        self.other = HydroHandler(cfg)
         with (
             patch(HTTP, return_value=reply(rdoc={"status": 1})) as http,
             self.assertRaises(PeeperError),
@@ -236,19 +238,36 @@ class TestContracts(OfflineHydro):
     def test_first_ac_is_order_independent_and_input_is_unchanged(self):
         def row(name, stamp, verdict="Accepted"):
             return SubmissionData(
-                UserData(name, name, 0), 100, verdict, "1", "A", stamp
+                user=UserData(name=name, uid=name, register_at=0),
+                score=100,
+                verdict=verdict,
+                problem_id="1",
+                problem_name="A",
+                at=stamp,
             )
 
         rows = [row("Alice", 900), row("Bob", 1000), row("Carol", 500, "Wrong Answer")]
         for order in itertools.permutations(rows):
             items = list(order)
-            self.assertIs(BoardViewDataModel(DailyJson(items, []), date.today()).first_ac, rows[0])
+            self.assertIs(
+                BoardViewDataModel(data=DailyJson(submissions=items, rankings=[]), target=date.today()).first_ac,
+                rows[0],
+            )
             self.assertEqual(tuple(items), order)
         self.assertIsNone(get_first_ac([rows[-1]]))
 
     def test_filtered_board_keeps_totals_when_no_verdict_matches(self):
-        row = SubmissionData(UserData("Alice", "1", 0), 100, "Accepted", "1", "A", 900)
-        stats = BoardViewDataModel(DailyJson([row], []), date.today(), verdict="Wrong Answer")
+        row = SubmissionData(
+            user=UserData(name="Alice", uid="1", register_at=0),
+            score=100,
+            verdict="Accepted",
+            problem_id="1",
+            problem_name="A",
+            at=900,
+        )
+        stats = BoardViewDataModel(
+            data=DailyJson(submissions=[row], rankings=[]), target=date.today(), verdict="Wrong Answer"
+        )
         self.assertEqual(stats.daily_ranking.rows, ())
         self.assertEqual(stats.summary.total, 1)
         self.assertEqual(stats.summary.ac_rate, 1)
@@ -256,10 +275,13 @@ class TestContracts(OfflineHydro):
         self.assertEqual(stats.summary.users, 1)
 
     def test_duplicate_ac_counts_once_but_preserves_submit_count(self):
-        alice = UserData("Alice", "1", 0)
-        rows = [SubmissionData(alice, 100, "Accepted", "1", "A", t) for t in (100, 500)]
+        alice = UserData(name="Alice", uid="1", register_at=0)
+        rows = [
+            SubmissionData(user=alice, score=100, verdict="Accepted", problem_id="1", problem_name="A", at=t)
+            for t in (100, 500)
+        ]
         for submissions in (rows, rows[::-1]):
-            stats = BoardViewDataModel(DailyJson(submissions, []), date.today())
+            stats = BoardViewDataModel(data=DailyJson(submissions=submissions, rankings=[]), target=date.today())
             self.assertEqual(stats.summary.total, 2)
             first = stats.daily_ranking.rows[0]
             self.assertEqual((first.first_at, first.value), (100, 1))
@@ -267,18 +289,23 @@ class TestContracts(OfflineHydro):
 
     def test_no_ac_and_empty_snapshot_are_distinct(self):
         row = SubmissionData(
-            UserData("Alice", "1", 0), 0, "Wrong Answer", "1", "A", 900
+            user=UserData(name="Alice", uid="1", register_at=0),
+            score=0,
+            verdict="Wrong Answer",
+            problem_id="1",
+            problem_name="A",
+            at=900,
         )
         for rows in ([], [row]):
             with self.subTest(count=len(rows)):
-                stats = BoardViewDataModel(DailyJson(rows, []), date.today())
+                stats = BoardViewDataModel(data=DailyJson(submissions=rows, rankings=[]), target=date.today())
                 self.assertEqual(stats.summary.total, len(rows))
                 self.assertEqual(stats.daily_ranking.rows, ())
                 self.assertIsNone(stats.first_ac)
                 self.assertEqual(stats.summary.ac_rate, 0 if rows else None)
                 self.assertGreater(
                     render_daily(
-                        DailyJson(rows, []), self.config, target=date.today()
+                        DailyJson(submissions=rows, rankings=[]), self.config, target=date.today()
                     ).width,
                     0,
                 )
@@ -288,8 +315,8 @@ class TestContracts(OfflineHydro):
         with self.assertRaises(PeeperError):
             HydroHandler(self.config).reload_all(("no-such-script",))
         self.assertFalse(self.paths)
-        self.config.set_config("lock_timeout", True)
         with self.assertRaises(PeeperError):
+            self.config = configured(self.config, lock_timeout=True)
             get_daily(self.config, date.today())
         self.assertFalse(self.paths)
 
@@ -329,7 +356,7 @@ class TestContracts(OfflineHydro):
             lambda: generate_rank(self.config, limit=0),
             lambda: generate_rank(self.config, limit=-1),
             lambda: render_daily(
-                DailyJson([], []), self.config, target=date.today(), verdict=[]
+                DailyJson(submissions=[], rankings=[]), self.config, target=date.today(), verdict=[]
             ),
         ]:
             with self.subTest(call=call), patch("peeper.api.get_handler") as handler:
@@ -346,16 +373,22 @@ class TestContracts(OfflineHydro):
         ]
         with HydroHandler(self.config) as handler:
             handler.begin_session()
-            rows = fetch_submissions(handler.config, True)
+            rows = fetch_submissions(handler, True)
         self.assertEqual([r.at for r in rows], [stamp.timestamp()])
+
+    def test_live_sequence_shares_session_and_refresh(self):
+        live_hydro.TestLiveHydro().check_board(self.config, self.root, "2")
+        self.assertEqual(self.paths.count("/login"), 1)
+        self.assertEqual(self.scripts, ["problemStat", "rp"])
+        self.assertIn("/user/2", self.paths)
 
     def test_live_config_selection_without_live_requests(self):
         path = self.root / "boards.json"
-        first = {"handler": "Hydro", "id": "first"}
+        first = {"handler": "Hydro", "id": "first", "url": "https://example.invalid"}
         other = {"handler": "Codeforces"}
         for items in ([first, other], [other, first, dict(first, id="last")]):
             path.write_text(json.dumps(items))
-            self.assertEqual(live_hydro.first_hydro(path).get_config()["id"], "first")
+            self.assertEqual(live_hydro.first_hydro(path).board_id, "first")
         for items in ([], [other]):
             path.write_text(json.dumps(items))
             with self.assertRaisesRegex(ValueError, "Hydro"):

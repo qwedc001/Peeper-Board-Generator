@@ -34,11 +34,11 @@ def config(root, board="one", **options):
             handler="Hydro",
             id=board,
             url=f"https://example.org/d/{board}/",
-            session=session,
             exclude_uid=[],
             exclude_reg_date="2000-01-01",
             **options,
         ),
+        session=session,
         storage=FileStorage(root / "storage"),
     )
 
@@ -351,7 +351,7 @@ class TestRefresh(unittest.TestCase):
             pass
 
     def test_previous_day_and_sudo_challenge(self):
-        cfg = config(self.root, credentials={"password": "fixture"})
+        cfg = config(self.root, credentials={"uname": "demo", "password": "fixture"})
         cfg.storage.write_state(HydroHandler(cfg).instance_key, {"rp": {"status": "completed", "completed_at": 1}})
         with patch(
             HTTP, side_effect=[reply(url="user/sudo"), reply(), reply(rid="abc"), reply(rdoc={"status": 1})]
@@ -366,7 +366,7 @@ class TestRefresh(unittest.TestCase):
         yesterday = (datetime.now() - timedelta(days=1)).timestamp()
         today = time.time()
         for store in (MemoryStorage(), FileStorage(self.root)):
-            cfg = config(self.root, credentials={"password": "fixture"}).copy(storage=store)
+            cfg = config(self.root, credentials={"uname": "demo", "password": "fixture"}).copy(storage=store)
             owner = HydroHandler(cfg)
             posts = []
 

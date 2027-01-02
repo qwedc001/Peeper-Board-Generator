@@ -39,8 +39,13 @@ def _snapshot(path: Path, day: date, zone: ZoneInfo | None) -> DailySnapshot:
         start = datetime.combine(day, time.min, zone)
         end = datetime.combine(day + timedelta(days=1), time.min, zone)
     snapshot = DailySnapshot(
-        day, data.submissions, data.rankings, None, SubmissionCoverage.PARTIAL,
-        day_start=start, day_end=end,
+        day=day,
+        submissions=data.submissions,
+        rankings=data.rankings,
+        captured_at=None,
+        coverage=SubmissionCoverage.PARTIAL,
+        day_start=start,
+        day_end=end,
     )
     snapshot.to_json()  # 旧模型允许缺省字段，预检查时也要验证转换后的 v2 格式。
     return validate_hydro_snapshot(snapshot)

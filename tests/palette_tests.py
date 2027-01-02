@@ -27,8 +27,8 @@ class PaletteTests(TestCase):
         self.config = Config({"board_name": "OJ", "theme": "horizon"})
 
     def test_horizon_scene_follows_render_time_on_boards_and_cards(self):
-        board = BoardViewDataModel(DailyJson([], []), date(2025, 12, 31))
-        card = UserCardInfo("OJ", "甲")
+        board = BoardViewDataModel(data=DailyJson(submissions=[], rankings=[]), target=date(2025, 12, 31))
+        card = UserCardInfo(platform_name="OJ", handle="甲")
         clock = self.enterContext(patch.object(renderer, "datetime"))
         for start, end, scene in (
             (0, 5, "night"), (5, 7, "dawn"), (7, 17, "day"), (17, 19, "dusk"), (19, 24, "night"),
@@ -57,8 +57,8 @@ class PaletteTests(TestCase):
                 self.assertRegex(color, r"^#[0-9a-fA-F]{6}$")
 
     def test_render_context_controls_both_board_and_card_randomness(self):
-        board = BoardViewDataModel(long_board(2), date.today())
-        card = UserCardInfo("OJ", "甲")
+        board = BoardViewDataModel(data=long_board(2), target=date.today())
+        card = UserCardInfo(platform_name="OJ", handle="甲")
         daily = get_view("misc", "daily")
         user = get_view("misc", "user")
 
@@ -69,11 +69,13 @@ class PaletteTests(TestCase):
         expected = Random(seed)
         gradient, accent = palette.pick_gradient(expected), palette.pick_accent(expected)
         with patch.object(palette, "random") as global_rng:
-            self.assertEqual(colors(RenderContext("OJ", datetime.now(), rng=Random(seed))), (gradient, accent))
+            self.assertEqual(
+                colors(RenderContext(source="OJ", now=datetime.now(), rng=Random(seed))), (gradient, accent)
+            )
             rng = Random(seed)
             state = rng.getstate()
             fixed = {"gradient": 2, "accent_color": "#0072FF"}
-            self.assertEqual(colors(RenderContext("OJ", datetime.now(), options=fixed, rng=rng)),
+            self.assertEqual(colors(RenderContext(source="OJ", now=datetime.now(), options=fixed, rng=rng)),
                              (palette.gradients()[1], "#0072FF"))
             self.assertEqual(rng.getstate(), state)
             self.assertFalse(global_rng.mock_calls)
@@ -94,7 +96,7 @@ class PaletteTests(TestCase):
             rng.choice.side_effect = lambda groups: groups[7]
             rng.randrange.return_value = 1
             for mode in ("now", "full", "rank"):
-                model = BoardViewDataModel(daily, date.today(), mode=mode)
+                model = BoardViewDataModel(data=daily, target=date.today(), mode=mode)
                 doc = html.fromstring(renderer.render_html("misc/board.html", self.config, model))
                 self.assertIn("(UID 0)", doc.text_content())
             self.assertEqual(rng.choice.call_count, 3)
@@ -111,7 +113,7 @@ class PaletteTests(TestCase):
             self.assertEqual(pick.call_count, 12)
 
     def test_card_uses_a_vivid_stop_from_the_shared_catalog(self):
-        card = UserCardInfo("OJ", "甲")
+        card = UserCardInfo(platform_name="OJ", handle="甲")
         clock = self.enterContext(patch.object(renderer, "datetime"))
         clock.now.return_value = datetime(2026, 1, 1)
         with patch.object(palette, "random") as rng, inspect_render() as pages:
@@ -125,7 +127,7 @@ class PaletteTests(TestCase):
             self.assertEqual(rng.randrange.call_count, 1)
             self.assertEqual(rng.choice.call_count, 2)
         explicit = render_user_card(
-            UserCardInfo("OJ", "甲", accent_color="#2D9EE0"), self.config, theme="misc"
+            UserCardInfo(platform_name="OJ", handle="甲", accent_color="#2D9EE0"), self.config, theme="misc"
         )
         self.assertEqual(automatic.data, explicit.data)
 
@@ -137,7 +139,7 @@ class PaletteTests(TestCase):
                 ("fe5623", "#fe5623"),
                 ("#aabbccdd", "#aabbccdd"),
             ):
-                card = UserCardInfo("OJ", "甲", accent_color=color)
+                card = UserCardInfo(platform_name="OJ", handle="甲", accent_color=color)
                 with self.subTest(color=color), inspect_render() as pages:
                     render_user_card(card, self.config, theme="misc")
                     self.assertIn(f"--color:{expected}", pages[0].html)
@@ -146,7 +148,7 @@ class PaletteTests(TestCase):
 
     def test_original_tip_follows_the_resolved_template(self):
         tip = "榜单的背景颜色来自 ui-gradients 项目，可以通过左下角的信息确定具体是什么颜色组。"
-        model = BoardViewDataModel(DailyJson([], []), date.today())
+        model = BoardViewDataModel(data=DailyJson(submissions=[], rankings=[]), target=date.today())
         with patch("peeper.utils.random") as rng:
             rng.choice.side_effect = lambda tips: tip if tip in tips else tips[0]
             for theme in ("misc", "horizon", "garden", "press"):

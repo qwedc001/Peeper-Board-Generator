@@ -2,9 +2,9 @@
 
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
 
 from peeper.models.base import RankingData, SubmissionData
+from peeper.models.base.model import Model
 from peeper.utils.text import visible_name
 
 
@@ -17,8 +17,7 @@ def best_rankings_by_uid(rows: Iterable[RankingData]) -> dict[str, RankingData]:
     return best
 
 
-@dataclass(frozen=True)
-class DisplayName:
+class DisplayName(Model, frozen=True):
     uid: str
     name: str
     uid_suffix: str
@@ -58,17 +57,16 @@ def display_names(
         while name + suffix in counts or name + suffix.lstrip() in counts:
             suffix += "*"
         counts[name + suffix] = 1
-        result[uid] = DisplayName(uid, names[uid], suffix, counts[name] > 1 or not name)
+        result[uid] = DisplayName(uid=uid, name=names[uid], uid_suffix=suffix, ambiguous=counts[name] > 1 or not name)
     return result
 
 
-@dataclass(frozen=True)
-class RankingRow:
+class RankingRow(Model, frozen=True):
     user: DisplayName
     rank: int
     value: int
     unrated: bool = False
-    first_at: int | None = None
+    first_at: int | float | None = None
     tied: bool = False
 
 
@@ -97,7 +95,7 @@ def rank_submissions(
     for uid in sorted(scores, key=lambda u: (-scores[u], first[u])):
         tied = bool(result) and scores[uid] == result[-1].value
         rank = result[-1].rank if tied else len(result) + 1
-        result.append(RankingRow(names[uid], rank, scores[uid], first_at=first[uid][0], tied=tied))
+        result.append(RankingRow(user=names[uid], rank=rank, value=scores[uid], first_at=first[uid][0], tied=tied))
     return result
 
 
@@ -122,6 +120,12 @@ def rank_cumulative(
                 break
             last_rated = len(result) + 1
         result.append(
-            RankingRow(names[item.uid], rank, score, item.unrated, tied=not item.unrated and rank < rated)
+            RankingRow(
+                user=names[item.uid],
+                rank=rank,
+                value=score,
+                unrated=item.unrated,
+                tied=not item.unrated and rank < rated,
+            )
         )
     return result[:last_rated]

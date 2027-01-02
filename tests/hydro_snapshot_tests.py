@@ -9,13 +9,15 @@ from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionCover
 from peeper.models.view import BoardViewDataModel
 from peeper.rendering.renderer import render_html
 from peeper.storage import MemoryStorage
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 
 
 class TestHydroSnapshots(OfflineHydro):
     def setUp(self):
         super().setUp()
-        self.rankings = [RankingData(UserData("Alice", "2", 0), "101", "1", False)]
+        self.rankings = [
+            RankingData(user=UserData(name="Alice", uid="2", register_at=0), accepted="101", rank="1", unrated=False)
+        ]
 
     def test_first_observation_is_not_incremented_again(self):
         for config in self.configs():
@@ -25,7 +27,7 @@ class TestHydroSnapshots(OfflineHydro):
             self.assertEqual(len(data.submissions), 3)
             self.assertEqual(data.rankings[0].accepted, "11")  # Alice 上午已 AC，平台统计里已含此题。
             self.assertFalse(data.estimated)
-            self.assertNotIn("滞后", BoardViewDataModel(data, self.today).note)
+            self.assertNotIn("滞后", BoardViewDataModel(data=data, target=self.today).note)
             self.paths.clear()
             self.assertEqual(get_daily(config, self.today), data)
             self.assertNotIn("/ranking", self.paths)
@@ -44,7 +46,7 @@ class TestHydroSnapshots(OfflineHydro):
                 foreign = timezone.utc if local.utcoffset() else timezone(timedelta(hours=8))
                 start = datetime.combine(day, time.min, foreign)
                 config.storage.write_snapshot(config.board_key, DailySnapshot(
-                    day, [], self.rankings, self.midnight, refresh_batch="same",
+                    day=day, submissions=[], rankings=self.rankings, captured_at=self.midnight, refresh_batch="same",
                     day_start=start, day_end=start + timedelta(days=1),
                 ))
             for day in (today, yesterday):
@@ -66,8 +68,8 @@ class TestHydroSnapshots(OfflineHydro):
         for config in self.configs():
             for day in (self.yesterday, self.today):
                 config.storage.write_snapshot(config.board_key, DailySnapshot(
-                    day, [], self.rankings, stamp,
-                    SubmissionCoverage.COMPLETE if day == self.yesterday else SubmissionCoverage.CURRENT,
+                    day=day, submissions=[], rankings=self.rankings, captured_at=stamp,
+                    coverage=SubmissionCoverage.COMPLETE if day == self.yesterday else SubmissionCoverage.CURRENT,
                     refresh_batch="same",
                 ))
             with (
@@ -81,9 +83,16 @@ class TestHydroSnapshots(OfflineHydro):
 
     def test_instance_locked_when_new_ranking_only_published_today(self):
         for config in self.configs():
-            config.storage.write_snapshot(config.board_key, DailySnapshot(
-                self.yesterday, [], self.rankings, self.midnight, SubmissionCoverage.COMPLETE,
-            ))
+            config.storage.write_snapshot(
+                config.board_key,
+                DailySnapshot(
+                    day=self.yesterday,
+                    submissions=[],
+                    rankings=self.rankings,
+                    captured_at=self.midnight,
+                    coverage=SubmissionCoverage.COMPLETE,
+                ),
+            )
             publish = config.storage.write_snapshot
 
             def verify_locked(board, snapshot):
@@ -101,7 +110,7 @@ class TestHydroSnapshots(OfflineHydro):
     def test_all_themes_omit_warning_for_an_unmodified_observation(self):
         data = get_daily(self.config, self.today)
         for mode in ("now", "rank"):
-            model = BoardViewDataModel(data, self.today, mode=mode)
+            model = BoardViewDataModel(data=data, target=self.today, mode=mode)
             for theme in ("misc", "press", "horizon", "garden"):
                 with self.subTest(theme=theme, mode=mode):
                     html = render_html(f"{theme}/board.html", self.config, model)
@@ -112,35 +121,56 @@ class TestHydroSnapshots(OfflineHydro):
         captured = self.midnight + timedelta(hours=12, milliseconds=250)
         user = self.rankings[0].user
         rows = [
-            SubmissionData(user, 100, verdict, pid, pid, captured.timestamp() + delta)
+            SubmissionData(
+                user=user, score=100, verdict=verdict, problem_id=pid, problem_name=pid, at=captured.timestamp() + delta
+            )
             for pid, delta, verdict in [
-                ("A", 0.001, "Accepted"), ("A", -1, "Accepted"),
-                ("B", 0, "Accepted"), ("B", 0.001, "Accepted"), ("C", 0.002, "Wrong Answer"),
+                ("A", 0.001, "Accepted"),
+                ("A", -1, "Accepted"),
+                ("B", 0, "Accepted"),
+                ("B", 0.001, "Accepted"),
+                ("C", 0.002, "Wrong Answer"),
             ]
         ]
         new = [
-            SubmissionData(user, 100, "Accepted", "C", "C", captured.timestamp() + offset)
+            SubmissionData(
+                user=user,
+                score=100,
+                verdict="Accepted",
+                problem_id="C",
+                problem_name="C",
+                at=captured.timestamp() + offset,
+            )
             for offset in (0.003, 0.004)
         ]
         for config in self.configs():
             for submissions, estimated in ((rows, False), (rows + new, True)):
-                snapshot = DailySnapshot(self.today, submissions, self.rankings, captured)
+                snapshot = DailySnapshot(
+                    day=self.today, submissions=submissions, rankings=self.rankings, captured_at=captured
+                )
                 config.storage.write_snapshot(config.board_key, snapshot)
                 for _ in range(2):
                     data = get_daily(config, self.today, cache_only=True)
                     self.assertEqual(data.rankings[0].accepted, "102" if estimated else "101")
                     self.assertEqual(data.estimated, estimated)
-                    self.assertEqual("估算" in BoardViewDataModel(data, self.today).note, estimated)
+                    self.assertEqual("估算" in BoardViewDataModel(data=data, target=self.today).note, estimated)
                     self.assertEqual(data.snapshot_at, captured)
                 self.assertEqual(config.storage.read_snapshot(config.board_key, self.today), snapshot)
             self.assertEqual(self.paths, [])
 
     def test_refetch_replaces_estimate_and_never_saves_it_as_raw(self):
         user = self.rankings[0].user
-        new = SubmissionData(user, 100, "Accepted", "B", "B", self.midnight.timestamp() + 0.001)
+        new = SubmissionData(
+            user=user,
+            score=100,
+            verdict="Accepted",
+            problem_id="B",
+            problem_name="B",
+            at=self.midnight.timestamp() + 0.001,
+        )
         for config in self.configs():
             config.storage.write_snapshot(config.board_key, DailySnapshot(
-                self.today, [], self.rankings, self.midnight, refresh_batch="same",
+                day=self.today, submissions=[], rankings=self.rankings, captured_at=self.midnight, refresh_batch="same",
             ))
             with (
                 patch.object(HydroRefresh, "ensure_locked", return_value="same"),
@@ -154,7 +184,7 @@ class TestHydroSnapshots(OfflineHydro):
                     stored = config.storage.read_snapshot(config.board_key, self.today)
                     self.assertEqual(stored.rankings[0].accepted, "101")
                 self.assertNotIn("/ranking", self.paths)
-                config.set_config("refetch_ranking", True)
+                config = configured(config, refetch_ranking=True)
                 refreshed = get_daily(config, self.today)
                 self.assertIn("/ranking", self.paths)
                 self.assertEqual(refreshed.rankings[0].accepted, "11")
@@ -165,7 +195,7 @@ class TestHydroSnapshots(OfflineHydro):
         for config in self.configs():
             for stamp in (self.midnight - timedelta(seconds=1), self.midnight + timedelta(days=1)):
                 config.storage.write_snapshot(config.board_key, DailySnapshot(
-                    self.today, [], self.rankings, stamp, refresh_batch="same",
+                    day=self.today, submissions=[], rankings=self.rankings, captured_at=stamp, refresh_batch="same",
                 ))
                 with self.assertRaises(PeeperError) as caught:
                     get_daily(config, self.today, cache_only=True)
@@ -177,37 +207,55 @@ class TestHydroSnapshots(OfflineHydro):
     def test_imported_snapshot_excludes_cancelled_and_negative_uid_without_rewriting(self):
         stamp = self.midnight.timestamp() + 1
         rows = [
-            SubmissionData(UserData("system", "-2", 0), 100, "Accepted", "A", "A", stamp),
-            SubmissionData(self.rankings[0].user, 0, "Cancelled", "B", "B", stamp),
+            SubmissionData(
+                user=UserData(name="system", uid="-2", register_at=0),
+                score=100,
+                verdict="Accepted",
+                problem_id="A",
+                problem_name="A",
+                at=stamp,
+            ),
+            SubmissionData(
+                user=self.rankings[0].user, score=0, verdict="Cancelled", problem_id="B", problem_name="B", at=stamp
+            ),
         ]
         for config in self.configs():
-            saved = DailySnapshot(self.today, rows, [], self.midnight)
+            saved = DailySnapshot(day=self.today, submissions=rows, rankings=[], captured_at=self.midnight)
             config.storage.write_snapshot(config.board_key, saved)
             result = get_daily(config, self.today, cache_only=True)
             self.assertFalse(result.submissions or result.rankings or result.estimated)
             self.assertEqual(config.storage.read_snapshot(config.board_key, self.today), saved)
-            self.assertFalse(HydroHandler(config).calculate_ranking(rows, DailyJson([], []), stamp - 1))
+            self.assertFalse(
+                HydroHandler(config).calculate_ranking(rows, DailyJson(submissions=[], rankings=[]), stamp - 1)
+            )
             self.assertFalse(self.paths)
 
     def test_exclusion_rules_apply_only_when_reading_rankings(self):
         for config in self.configs():
-            config.set_config("exclude_uid", [2])
+            config = configured(config, exclude_uid=[2])
             self.assertTrue(get_daily(config, self.today).rankings[0].unrated)
             for day in (self.today, self.yesterday):
                 stored = config.storage.read_snapshot(config.board_key, day)
                 self.assertFalse(stored.rankings[0].unrated)
             self.paths.clear()
             for exclude in ([2], []):
-                config.set_config("exclude_uid", exclude)
+                config = configured(config, exclude_uid=exclude)
                 historical = get_daily(config, self.yesterday, cache_only=True)
                 self.assertEqual(historical.rankings[0].unrated, bool(exclude))
             self.assertEqual(self.paths, [])
 
     def test_new_refresh_generation_replaces_todays_baseline(self):
         for config in self.configs():
-            config.storage.write_snapshot(config.board_key, DailySnapshot(
-                self.today, [], self.rankings, self.midnight, refresh_batch="older",
-            ))
+            config.storage.write_snapshot(
+                config.board_key,
+                DailySnapshot(
+                    day=self.today,
+                    submissions=[],
+                    rankings=self.rankings,
+                    captured_at=self.midnight,
+                    refresh_batch="older",
+                ),
+            )
             self.assertEqual(get_daily(config, self.today).rankings[0].accepted, "11")
             self.assertEqual(self.scripts, ["problemStat", "rp"])
             self.assertNotEqual(config.storage.read_snapshot(config.board_key, self.today).refresh_batch, "older")
@@ -226,8 +274,8 @@ class TestHydroSnapshots(OfflineHydro):
 
     def test_bad_base_url_rejected_before_login(self):
         for url in ("https://test:secret@example.org/", "https://example.org/?key=secret", "https://example.org/#secret"):
-            self.config.set_config("url", url)
             with self.subTest(url=url), self.assertRaises(PeeperError) as caught:
+                self.config = configured(self.config, url=url)
                 get_daily(self.config, self.today)
             self.assertNotIn("secret", str(caught.exception))
             self.assertEqual(self.paths, [])

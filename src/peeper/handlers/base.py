@@ -5,24 +5,29 @@ from typing import Self
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 from peeper.models import DailyJson, UserCardInfo, UserProfileData
+from peeper.models.base import HandlerConfig
 from peeper.storage import InstanceKey
 
 
 class BasicHandler(ABC):
+    config_model: type[HandlerConfig] = HandlerConfig
+
     def __init__(self, config: Config):
         self.config = config
+        if not isinstance(config.options, self.config_model):
+            raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"取数需要 {self.config_model.__name__}")
+        self.options = config.options
 
     @property
     def instance_id(self) -> str:
-        cfg = self.config.get_config()
-        return cfg.get("instance_id") or cfg["id"]
+        return self.options.instance_id or self.options.id
 
     @property
     def instance_key(self) -> InstanceKey:
-        return InstanceKey(self.config.handler, self.instance_id)
+        return InstanceKey(handler=self.config.handler, instance_id=self.instance_id)
 
     def instance_lock(self):
-        return self.config.storage.lock(self.instance_key, timeout=self.config.get_config().get("lock_timeout", 660))
+        return self.config.storage.lock(self.instance_key, timeout=self.options.lock_timeout)
 
     @abstractmethod
     def get_daily(self, target: date, *, cache_only: bool = False) -> DailyJson:

@@ -25,7 +25,7 @@ from tests.refresh_tests import config
 class TestProcesses(unittest.TestCase):
     def test_render_after_parent_warmup(self):
         cfg = config(Path(self.enterContext(tempfile.TemporaryDirectory())))
-        card = UserCardInfo("OJ", "李华", accent_color="#238c70")
+        card = UserCardInfo(platform_name="OJ", handle="李华", accent_color="#238c70")
         clock = self.enterContext(patch("peeper.rendering.renderer.datetime"))
         clock.now.return_value = datetime(2026, 1, 1)
         expected = submit(render_user_card, card, cfg).result(timeout=10)
@@ -78,7 +78,7 @@ class TestPublication(unittest.TestCase):
         cfg = config(self.root)
         day = date(2024, 1, 1)
         midnight = datetime(2024, 1, 2).astimezone()
-        snapshot = DailySnapshot(day, [], [], midnight)
+        snapshot = DailySnapshot(day=day, submissions=[], rankings=[], captured_at=midnight)
         cfg.storage.write_snapshot(cfg.board_key, snapshot)
         path = cfg.storage.snapshot_path(cfg.board_key, day)
         os.utime(path, (1, 1))

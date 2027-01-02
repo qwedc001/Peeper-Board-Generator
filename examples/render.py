@@ -2,17 +2,25 @@
 
 from datetime import date, datetime
 
-from peeper import Peeper
-from peeper.models import DailyJson, RankingData, SubmissionData, UserData
+from peeper import DailyJson, Peeper, RankingData, SubmissionData, UserData
 
 
 def example():
     client = Peeper({"board_name": "示例 OJ", "remote_images": False})
-    user = UserData("Alice", "1", 0)
+    user = UserData(name="Alice", uid="1", register_at=0)
     day = date.today()
     daily = DailyJson(
-        [SubmissionData(user, 100, "Accepted", "A", "A + B", datetime.now().timestamp())],
-        [RankingData(user, "42", "1", False)],
+        submissions=[
+            SubmissionData(
+                user=user,
+                score=100,
+                verdict="Accepted",
+                problem_id="A",
+                problem_name="A + B",
+                at=datetime.now().timestamp(),
+            )
+        ],
+        rankings=[RankingData(user=user, accepted="42", rank="1", unrated=False)],
     )
     return client.render_daily(daily, target=day)
 

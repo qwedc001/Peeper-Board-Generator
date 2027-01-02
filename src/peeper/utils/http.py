@@ -2,7 +2,6 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 
-from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 
 default_headers = {
@@ -69,7 +68,3 @@ def fetch_url(url: str, method: str = 'post', headers: dict | None = None,
         kind = ErrorCode.AUTH if code in (401, 403) else ErrorCode.NETWORK
         raise PeeperError(kind, f"平台返回 HTTP {code}")
     return response
-
-
-def get_site_icon_url(config: Config) -> str:
-    return urljoin(config.get_config()["url"], "/favicon-96x96.png")

@@ -87,7 +87,9 @@ class TestWorkspaceDefaults(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(chdir(self.root))
         self.stderr = self.enterContext(redirect_stderr(io.StringIO()))
-        self.generate = self.enterContext(patch("peeper.generate_now", return_value=RenderedImage(b"ok", 1, 1)))
+        self.generate = self.enterContext(
+            patch("peeper.generate_now", return_value=RenderedImage(data=b"ok", width=1, height=1))
+        )
         self.configure("demo")
 
     def configure(self, *ids):
@@ -161,7 +163,7 @@ class TestWorkspaceDefaults(unittest.TestCase):
 
     def test_request_logs_are_scoped_and_batch_continues_after_failure(self):
         self.configure("first", "second")
-        self.generate.side_effect = [ValueError("fixture"), RenderedImage(b"ok", 1, 1)]
+        self.generate.side_effect = [ValueError("fixture"), RenderedImage(data=b"ok", width=1, height=1)]
         self.assertEqual(main(["--now", "--request-dir", "job", "--performance_statistics"]), 1)
         folder = self.root / "job"
         self.assertIn("[first]", (folder / "last_traceback.log").read_text(encoding="utf-8"))

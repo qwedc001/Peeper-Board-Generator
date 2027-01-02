@@ -2,17 +2,18 @@
 
 import os
 import struct
-from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from weakref import proxy
 
 from jinja2 import BaseLoader, Environment, FileSystemLoader, StrictUndefined, Template
 from jinja2.environment import TemplateModule
+from pydantic import Field
 
 from peeper.config import Config
 from peeper.constants import IMAGE_COPYRIGHT, VERSION_INFO
 from peeper.errors import ErrorCode, PeeperError
+from peeper.models.base.model import Model
 from peeper.models.view import BoardViewDataModel
 from peeper.models.view.board import submission_clock
 from peeper.themes import ROOT, RenderContext, ResolvedView, ViewModel, resolve_template
@@ -62,8 +63,6 @@ def png_path(path: str | Path) -> Path:
 
 def validate_config(config: Config) -> None:
     """在访问平台前检查显式素材，缺省时不读取任何用户文件。"""
-    if not isinstance(config.get_config().get("remote_images", True), bool):
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "remote_images 应为布尔值")
     logo = config.input_path("logo")
     if logo is not None:
         local_logo(logo)
@@ -71,9 +70,8 @@ def validate_config(config: Config) -> None:
         load_tips(config)
 
 
-@dataclass(frozen=True)
-class RenderedImage:
-    data: bytes = field(repr=False)
+class RenderedImage(Model, frozen=True):
+    data: bytes = Field(repr=False)
     width: int
     height: int
 
@@ -87,13 +85,13 @@ def _context(config: Config, model: ViewModel, theme: str) -> RenderContext:
     now = datetime.now()
     if isinstance(model, BoardViewDataModel):
         return RenderContext(
-            source=config.get_config()["board_name"],
+            source=config.render.board_name,
             now=now,
             logo=logo,
             tip=rand_tips(config, theme=theme),
         )
 
-    remote = config.get_config().get("remote_images", True)
+    remote = config.render.remote_images
     return RenderContext(
         source=model.data_source or model.platform_name,
         now=now,
@@ -147,4 +145,4 @@ def render(template: ResolvedView | str, config: Config, model: ViewModel) -> Re
     png = worker.run(draw)
     # PNG 的 IHDR 含宽高，无需解码或重新压缩像素。
     width, height = struct.unpack_from(">II", png, 16)
-    return RenderedImage(png, width, height)
+    return RenderedImage(data=png, width=width, height=height)

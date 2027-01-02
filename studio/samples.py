@@ -2,7 +2,6 @@
 
 from base64 import b64decode
 from collections import Counter
-from dataclasses import asdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from functools import cache
@@ -160,7 +159,7 @@ def _card(board: dict) -> dict:
     user.description = "这是李华的示例简介。"
     recent = sorted(submissions, key=lambda row: row.at, reverse=True)[:5]
     model = UserCardViewDataModel(
-        UserProfileData(
+        data=UserProfileData(
             user=user,
             platform_name=SITE,
             data_source=board["source"],
@@ -183,7 +182,7 @@ def _card(board: dict) -> dict:
         "timeline": model.timeline,
         "social": model.social,
         "metrics": [{"label": item.label, "value": item.value} for item in model.metrics],
-        "sections": [asdict(section) for section in model.sections],
+        "sections": [section.model_dump() for section in model.sections],
     }
 
 
@@ -225,11 +224,13 @@ def _daily(data: dict, target: date) -> DailyJson:
     users = {}
     rankings = []
     for row in data["users"]:
-        user = UserData(row["name"], row["uid"], 0)
+        user = UserData(name=row["name"], uid=row["uid"], register_at=0)
         if not user.uid.strip() or user.uid in users:
             raise ValueError(f"选手 UID 不能为空或重复（{user.uid}）")
         users[user.uid] = user
-        rankings.append(RankingData(user, str(int(row["accepted"])), "", row.get("unrated", False)))
+        rankings.append(
+            RankingData(user=user, accepted=str(int(row["accepted"])), rank="", unrated=row.get("unrated", False))
+        )
     submissions = []
     for row in data["submissions"]:
         uid = str(row["uid"])
@@ -239,15 +240,15 @@ def _daily(data: dict, target: date) -> DailyJson:
         at = datetime.combine(target, time.fromisoformat(row["time"]))
         submissions.append(
             SubmissionData(
-                users[uid],
-                int(row.get("score", 100 if verdict == "Accepted" else 0)),
-                verdict,
-                row.get("problem_id"),
-                row["problem"],
-                at.timestamp(),
+                user=users[uid],
+                score=int(row.get("score", 100 if verdict == "Accepted" else 0)),
+                verdict=verdict,
+                problem_id=row.get("problem_id"),
+                problem_name=row["problem"],
+                at=at.timestamp(),
             )
         )
-    return DailyJson(submissions, rankings)
+    return DailyJson(submissions=submissions, rankings=rankings)
 
 
 @cache
@@ -310,8 +311,8 @@ def sample_input(data: dict) -> tuple[ViewModel, RenderContext]:
     if mode != "now" and verdict != "Accepted":
         raise ValueError("仅今日榜可以按评测结果筛选")
     board = BoardViewDataModel(
-        _daily(data, target),
-        target,
+        data=_daily(data, target),
+        target=target,
         mode=mode,
         verdict=verdict,
         today=today,

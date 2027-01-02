@@ -44,7 +44,7 @@ THEMES = discover_themes(ROOT)
 
 def resolve_template(template: str) -> ResolvedView:
     name = template.partition("/")[0]
-    return ResolvedView(name, template, _BINDINGS.get(name, _DEFAULT))
+    return ResolvedView(name=name, template=template, theme=_BINDINGS.get(name, _DEFAULT))
 
 
 def get_view(theme: str, name: str, *, entries=None) -> ResolvedView:

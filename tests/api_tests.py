@@ -26,14 +26,17 @@ from peeper.registry import HANDLERS, THEMES, get_view
 
 class TestAPI(unittest.TestCase):
     def setUp(self):
-        self.config = Config({"id": "demo", "handler": "Demo", "board_name": "Demo"})
-        user = UserData("Alice", "1", 0)
+        user = UserData(name="Alice", uid="1", register_at=0)
         daily = DailyJson(
-            [
-                SubmissionData(user, 100, "Accepted", "1", "A", 1234567890),
-                SubmissionData(user, 0, "Wrong Answer", "2", "B", 1234567880),
+            submissions=[
+                SubmissionData(
+                    user=user, score=100, verdict="Accepted", problem_id="1", problem_name="A", at=1234567890
+                ),
+                SubmissionData(
+                    user=user, score=0, verdict="Wrong Answer", problem_id="2", problem_name="B", at=1234567880
+                ),
             ],
-            [RankingData(user, "10", "1", False)],
+            rankings=[RankingData(user=user, accepted="10", rank="1", unrated=False)],
         )
         self.daily = daily
         events = self.events = []
@@ -44,12 +47,13 @@ class TestAPI(unittest.TestCase):
                 return daily
 
             def get_user(self, *, uid=None, name=None):
-                return UserCardInfo("Demo", name or uid)
+                return UserCardInfo(platform_name="Demo", handle=name or uid)
 
             def close(self):
                 events.append("closed")
 
         self.enterContext(patch.dict(HANDLERS, Demo=Demo))
+        self.config = Config({"id": "demo", "handler": "Demo", "board_name": "Demo"})
 
     def test_version_writes_only_the_requested_output(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -102,7 +106,7 @@ class TestAPI(unittest.TestCase):
     def test_invalid_submission_time_is_a_data_error_in_every_theme(self):
         for i, row in enumerate(self.daily.submissions):
             row.verdict = "Accepted"
-            row.user = UserData(f"User{i}", str(i), 0)
+            row.user = UserData(name=f"User{i}", uid=str(i), register_at=0)
             row.at = str(row.at)
         for theme in ("misc", "press", "horizon", "garden"):
             for mode in ("now", "full"):
@@ -110,7 +114,7 @@ class TestAPI(unittest.TestCase):
                     with self.assertRaises(PeeperError) as caught:
                         render_daily(self.daily, self.config, target=date.today(), theme=theme, mode=mode)
                     self.assertEqual(caught.exception.code, ErrorCode.INTERNAL)
-                    self.assertIsInstance(caught.exception.__cause__, TypeError)
+                    self.assertIsInstance(caught.exception.__cause__, ValueError)
 
     def test_theme_override_and_fallback(self):
         with (
@@ -144,9 +148,15 @@ class TestAPI(unittest.TestCase):
     def test_fresh_snapshot_without_following_day(self):
         with tempfile.TemporaryDirectory() as folder:
             config = Config({"handler": "Hydro", "url": "https://example.org/", "id": "demo"})
-            config.storage.write_snapshot(config.board_key, DailySnapshot(
-                date(2025, 1, 1), [], self.daily.rankings, datetime(2025, 1, 2).astimezone(),
-            ))
+            config.storage.write_snapshot(
+                config.board_key,
+                DailySnapshot(
+                    day=date(2025, 1, 1),
+                    submissions=[],
+                    rankings=self.daily.rankings,
+                    captured_at=datetime(2025, 1, 2).astimezone(),
+                ),
+            )
             with patch.object(HydroHandler, "begin_session", side_effect=AssertionError):
                 result = get_daily(config, date(2025, 1, 1), cache_only=True, storage=config.storage)
             self.assertIsNotNone(result.fallback_at)
@@ -171,12 +181,15 @@ class TestAPI(unittest.TestCase):
                     "handler": "Hydro",
                     "id": "demo",
                     "url": "https://example.org/",
-                    "credentials": {},
+                    "credentials": {"uname": "demo", "password": "fixture"},
                     "exclude_uid": [],
                     "exclude_reg_date": "2000-01-01",
                 },
             )
-            ranks = [RankingData(UserData(n, n, 0), n, "1", False) for n in ("9", "100", "10")]
+            ranks = [
+                RankingData(user=UserData(name=n, uid=n, register_at=0), accepted=n, rank="1", unrated=False)
+                for n in ("9", "100", "10")
+            ]
             with (
                 patch.object(HydroHandler, "login") as login,
                 patch("peeper.handlers.hydro.handler.HydroRefresh.ensure_locked", return_value="batch"),
@@ -185,7 +198,7 @@ class TestAPI(unittest.TestCase):
             ):
                 result = get_daily(config, date.today())
             login.return_value.close.assert_called_once()
-            self.assertNotIn("session", config.get_config())
+            self.assertNotIn("session", config.options.model_dump())
             self.assertFalse(result.estimated)
             self.assertEqual([row.accepted for row in result.rankings], ["100", "10", "9"])
             self.assertEqual(list(data_dir.iterdir()), [])

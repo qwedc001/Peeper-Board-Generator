@@ -7,7 +7,6 @@ from datetime import date, datetime
 from peeper.config import site_parts
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.utils.http import fetch_url
-from peeper.utils.lock import timeout_seconds
 
 from .client import auth_headers
 from .errors import HydroErrorCode
@@ -88,24 +87,25 @@ def _completion_time(record, entry, observed_at: float) -> float | None:
 
 class HydroRefresh:
     def __init__(self, handler):
-        self.config = handler.config
+        self.storage = handler.config.storage
         self.url = handler.url
         self.key = handler.instance_key
-        self.timeout = timeout_seconds(self.config.get_config().get("refresh_timeout", 300))
+        self.handler = handler
+        self.timeout = handler.options.refresh_timeout
 
     def _load(self):
         with wrap_errors(ErrorCode.CACHE_IO, "读取刷新记录失败"):
-            state = self.config.storage.read_state(self.key)
+            state = self.storage.read_state(self.key)
             if state is None:
                 return {}
             _validate_state(state)
             return state
 
     def _save(self, state):
-        self.config.storage.write_state(self.key, state)
+        self.storage.write_state(self.key, state)
 
     def _submit(self, script, state):
-        headers = auth_headers(self.config)
+        headers = auth_headers(self.handler.session)
         payload = {"id": script, "args": ""}
         for attempt in range(2):
             # 每次 POST 前持久化本次发起时间，避免 sudo 跨日或收到 rid 前中断后重复提交。
@@ -134,11 +134,14 @@ class HydroRefresh:
             self._save(state)
             if attempt:
                 raise PeeperError(ErrorCode.AUTH, "Hydro sudo 验证失败", HydroErrorCode.SUDO_FAILED)
+            credentials = self.handler.options.credentials
+            if credentials is None:
+                raise PeeperError(ErrorCode.AUTH, "Hydro sudo 需要密码", HydroErrorCode.SUDO_FAILED)
             try:
                 fetch_url(
                     self.url + "user/sudo",
                     headers=headers,
-                    data={"password": self.config.get_config()["credentials"]["password"]},
+                    data={"password": credentials.password.get_secret_value()},
                 )
             except Exception as exc:
                 raise PeeperError(ErrorCode.AUTH, "Hydro sudo 验证失败", HydroErrorCode.SUDO_FAILED) from exc
@@ -153,7 +156,7 @@ class HydroRefresh:
                 ErrorCode.SOURCE, "请从提交任务的原站点恢复刷新", HydroErrorCode.REFRESH_UNKNOWN
             )
         url = source.rstrip("/") + "/record/" + entry["record_id"]
-        headers = auth_headers(self.config)
+        headers = auth_headers(self.handler.session)
         deadline = time.monotonic() + self.timeout
         while True:
             response = fetch_url(url, method="get", headers=headers)

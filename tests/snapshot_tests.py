@@ -13,7 +13,9 @@ class TestDailySnapshot(TestCase):
         stamp = datetime(2024, 1, 3, 13, 14, 15, 678000).astimezone()
         day = stamp.date() - timedelta(days=1)
         for coverage in SubmissionCoverage:
-            snapshot = DailySnapshot(day, [], [], stamp, coverage, refresh_batch="abc")
+            snapshot = DailySnapshot(
+                day=day, submissions=[], rankings=[], captured_at=stamp, coverage=coverage, refresh_batch="abc"
+            )
             payload = json.loads(json.dumps(snapshot.to_json()))
             self.assertEqual(set(payload), {
                 "day", "submissions", "rankings", "captured_at", "coverage",
@@ -28,7 +30,7 @@ class TestDailySnapshot(TestCase):
     def test_current_is_not_a_completed_day(self):
         now = datetime.now().astimezone()
         for coverage in SubmissionCoverage:
-            snapshot = DailySnapshot(now.date(), [], [], now, coverage)
+            snapshot = DailySnapshot(day=now.date(), submissions=[], rankings=[], captured_at=now, coverage=coverage)
             result = snapshot.to_daily()
             self.assertEqual(result.incomplete, coverage == SubmissionCoverage.PARTIAL)
             self.assertEqual(result.snapshot_at, now)
@@ -44,17 +46,19 @@ class TestDailySnapshot(TestCase):
             start = stamp.replace(tzinfo=timezone(timedelta(hours=start_offset)))
             end = (stamp + timedelta(days=1)).replace(tzinfo=timezone(timedelta(hours=end_offset)))
             if hasattr(time, "tzset"):
-                snapshot = DailySnapshot(stamp.date(), [], [], start)
+                snapshot = DailySnapshot(day=stamp.date(), submissions=[], rankings=[], captured_at=start)
                 self.assertEqual((snapshot.day_start, snapshot.day_end), (start, end))
             else:
-                snapshot = DailySnapshot(stamp.date(), [], [], start, day_start=start, day_end=end)
+                snapshot = DailySnapshot(
+                    day=stamp.date(), submissions=[], rankings=[], captured_at=start, day_start=start, day_end=end
+                )
             decoded = DailySnapshot.from_json(json.loads(json.dumps(snapshot.to_json())))
             self.assertEqual(decoded.day_end - decoded.day_start, end - start)
             self.assertEqual(decoded, snapshot)
 
     def test_rejects_missing_naive_or_mismatched_day_boundaries(self):
         stamp = datetime.now().astimezone()
-        payload = DailySnapshot(stamp.date(), [], [], stamp).to_json()
+        payload = DailySnapshot(day=stamp.date(), submissions=[], rankings=[], captured_at=stamp).to_json()
         for change in ({"day_start": None}, {"day_start": stamp.replace(tzinfo=None).isoformat()},
                        {"day_end": payload["day_start"]}):
             with self.subTest(change=change), self.assertRaises((TypeError, ValueError)):
@@ -63,6 +67,6 @@ class TestDailySnapshot(TestCase):
     def test_rejects_naive_capture_or_invalid_coverage(self):
         stamp = datetime.now(timezone.utc)
         with self.assertRaises(ValueError):
-            DailySnapshot(stamp.date(), [], [], stamp.replace(tzinfo=None))
-        with self.assertRaises(TypeError):
-            DailySnapshot(stamp.date(), [], [], stamp, True)
+            DailySnapshot(day=stamp.date(), submissions=[], rankings=[], captured_at=stamp.replace(tzinfo=None))
+        with self.assertRaises(ValueError):
+            DailySnapshot(day=stamp.date(), submissions=[], rankings=[], captured_at=stamp, coverage=True)

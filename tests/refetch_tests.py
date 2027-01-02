@@ -7,7 +7,7 @@ from unittest.mock import patch
 from peeper import ErrorCode, PeeperError, get_daily
 from peeper.cli import main
 from peeper.storage import FileStorage, MemoryStorage
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 
 
 class TestRefetchRanking(OfflineHydro):
@@ -31,19 +31,19 @@ class TestRefetchRanking(OfflineHydro):
                 self.paths.clear()
                 self.assertEqual(get_daily(cfg, today).rankings[0].accepted, "11")
                 self.assertNotIn("/ranking", self.paths)
-                cfg.set_config("refetch_ranking", True)
+                cfg = configured(cfg, refetch_ranking=True)
                 self.assertEqual(get_daily(cfg, today, cache_only=True).rankings[0].accepted, "11")
                 self.assertNotIn("/ranking", self.paths)
                 self.assertEqual(get_daily(cfg, today).rankings[0].accepted, "14")
                 self.assertIn("/ranking", self.paths)
             self.assertEqual(self.scripts, ["problemStat", "rp"])
             self.assertEqual(store.read_snapshot(cfg.board_key, yesterday), before)
-            cfg.set_config("refetch_ranking", False)
+            cfg = configured(cfg, refetch_ranking=False)
             self.assertEqual(get_daily(cfg, today).rankings[0].accepted, "14")
 
     def test_cli_rejects_unrelated_modes_and_refetches_only_on_request(self):
         with chdir(self.root), redirect_stderr(StringIO()):
-            (self.root / "config.json").write_text(json.dumps([self.config.get_config()]))
+            (self.root / "config.json").write_text(json.dumps([self.values]))
             for args in (["--full", "2026-09-01"], ["--now", "--verdict", "WA"], ["--version"]):
                 self.assertEqual(main([*args, "--refetch-ranking"]), 2)
             self.assertEqual(self.paths, [])
@@ -55,8 +55,8 @@ class TestRefetchRanking(OfflineHydro):
             self.assertEqual(self.scripts, ["problemStat", "rp"])
 
     def test_refetch_flag_must_be_boolean(self):
-        self.config.set_config("refetch_ranking", "false")
         with self.assertRaises(PeeperError) as error:
+            self.config = configured(self.config, refetch_ranking="false")
             get_daily(self.config, date.today())
         self.assertEqual(error.exception.code, ErrorCode.INVALID_ARGUMENT)
         self.assertEqual(self.paths, [])

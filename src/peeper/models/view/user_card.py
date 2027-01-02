@@ -1,18 +1,17 @@
 """名片展示属性，统计仅使用当日记录。"""
 
 import re
-from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
 
 from peeper.models.base import UserProfileData
+from peeper.models.base.model import Model
 from peeper.statistics.submission import SubmissionSummary, summarize
 
 from .fields import UserCardMetric, UserCardSection, verdict_percentage
 
 
-@dataclass(frozen=True)
-class UserCardViewDataModel:
+class UserCardViewDataModel(Model, frozen=True):
     data: UserProfileData
 
     @cached_property
@@ -68,10 +67,10 @@ class UserCardViewDataModel:
         rate = verdict_percentage(self.summary, "Accepted")
         solved = str(self.data.solved) if self.data.solved is not None else "—"
         return (
-            UserCardMetric("通过题目", solved, role="accepted"),
-            UserCardMetric("今日提交", str(self.summary.total)),
-            UserCardMetric("平均分数", f"{average:.2f}" if average is not None else "—"),
-            UserCardMetric("AC 率", rate, role="accepted"),
+            UserCardMetric(label="通过题目", value=solved, role="accepted"),
+            UserCardMetric(label="今日提交", value=str(self.summary.total)),
+            UserCardMetric(label="平均分数", value=f"{average:.2f}" if average is not None else "—"),
+            UserCardMetric(label="AC 率", value=rate, role="accepted"),
         )
 
     @cached_property
@@ -83,8 +82,8 @@ class UserCardViewDataModel:
                 f"{s.problem_name} · {s.verdict} · {s.score} 分 · {datetime.fromtimestamp(s.at):%y/%m/%d %H:%M}"
                 for s in recent
             ]
-            sections.append(UserCardSection("最近提交", lines, [s.verdict for s in recent]))
+            sections.append(UserCardSection(title="最近提交", lines=lines, verdicts=[s.verdict for s in recent]))
         description = [line.strip() for line in self.data.user.description.splitlines() if line.strip()]
         if description:
-            sections.append(UserCardSection("用户描述", description))
+            sections.append(UserCardSection(title="用户描述", lines=description))
         return sections

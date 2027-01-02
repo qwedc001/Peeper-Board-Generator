@@ -1,6 +1,7 @@
 from datetime import date, datetime
 import time
 import unittest
+from unittest.mock import patch
 
 from lxml import etree
 
@@ -19,22 +20,29 @@ from peeper.statistics.submission import (
     summarize,
 )
 from peeper.utils import get_date_string
-from tests.offline_hydro import OfflineHydro
+from tests.offline_hydro import OfflineHydro, configured
 
 
 class TestPreflight(OfflineHydro):
     def test_invalid_config_never_logs_in(self):
         for key, value in (("board_name", None), ("show_unrated", 1), ("exclude_uid", ["2"]),
                            ("exclude_reg_date", "2026-02-29")):
-            cfg = self.config.copy()
-            if value is None:
-                del cfg.get_config()[key]
-            else:
-                cfg.set_config(key, value)
             with self.subTest(key=key), self.assertRaises(PeeperError) as caught:
-                generate_now(cfg)
+                generate_now(configured(self.config, **{key: value}))
             self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
             self.assertEqual(self.paths, [])
+
+    def test_invalid_local_timestamp_fails_before_refresh(self):
+        # 不同系统的 timestamp() 可用范围不同，模拟本地时区换算失败。
+        with patch("peeper.handlers.hydro.config.datetime") as clock:
+            clock.combine.return_value.timestamp.side_effect = ValueError("year 0 is out of range")
+            del self.values["exclude_reg_date"]
+            for options in ({}, {"exclude_reg_date": "0001-01-01"}):
+                with self.subTest(options=options), self.assertRaisesRegex(PeeperError, "exclude_reg_date") as error:
+                    generate_now(Config(self.values | options))
+                self.assertEqual(error.exception.code, ErrorCode.INVALID_ARGUMENT)
+        self.assertEqual(self.paths, [])
+        self.assertEqual(self.scripts, [])
 
     def test_wa_does_not_refresh_or_publish_incomplete_snapshot(self):
         self.assertGreater(generate_now(self.config, verdict="WA").width, 0)
@@ -43,7 +51,8 @@ class TestPreflight(OfflineHydro):
         self.assertIsNone(self.config.storage.read_snapshot(self.config.board_key, date.today()))
 
     def test_optional_exclusions(self):
-        del self.config.get_config()["exclude_uid"], self.config.get_config()["exclude_reg_date"]
+        del self.values["exclude_uid"], self.values["exclude_reg_date"]
+        self.config = Config(self.values)
         self.assertGreater(generate_now(self.config).width, 0)
         self.assertEqual(self.scripts, ["problemStat", "rp"])
 
@@ -64,42 +73,47 @@ class TestHydro(OfflineHydro):
         self.assertEqual(self.scripts, ["problemStat"])
 
     def test_fetch_submissions_yesterday(self):
-        rows = fetch_submissions(self.config, True)
+        rows = fetch_submissions(self.handler, True)
         self.assertEqual(len(rows), 3)
         self.assertEqual(time.strftime("%Y-%m-%d", time.localtime(rows[0].at)), get_date_string(True))
 
     def test_fetch_submissions_today(self):
-        rows = fetch_submissions(self.config, False)
+        rows = fetch_submissions(self.handler, False)
         self.assertEqual([row.score for row in rows], [0, 100, 100])
 
     def test_get_first_ac(self):
-        self.assertEqual(get_first_ac(fetch_submissions(self.config, False)).user.name, "Alice")
+        self.assertEqual(get_first_ac(fetch_submissions(self.handler, False)).user.name, "Alice")
 
     def test_hourly_ac(self):
-        hour = analyze_hourly(fetch_submissions(self.config, False))[0]
+        hour = analyze_hourly(fetch_submissions(self.handler, False))[0]
         self.assertEqual((hour.rate, hour.total), (2/3, 3))
 
     def test_popular_problem(self):
-        self.assertEqual(get_most_popular_problem(fetch_submissions(self.config, False)), ("A+B", 2))
+        self.assertEqual(get_most_popular_problem(fetch_submissions(self.handler, False)), ("A+B", 2))
 
     def test_classify_by_verdict(self):
-        result = summarize(fetch_submissions(self.config, False))
+        result = summarize(fetch_submissions(self.handler, False))
         self.assertEqual(result.verdicts, {"Accepted": 2, "Wrong Answer": 1})
         self.assertAlmostEqual(result.ac_rate, 2/3)
 
     def test_rank_by_verdict(self):
-        rows = fetch_submissions(self.config, False)
+        rows = fetch_submissions(self.handler, False)
         names = display_names(rows, [])
         self.assertEqual({r.user.name for r in rank_submissions(rows, "Accepted", names)}, {"Alice", "Bob"})
         self.assertEqual([(r.user.name, r.value) for r in rank_submissions(rows, "Wrong Answer", names)], [("Alice", 1)])
 
     def test_fetch_user(self):
-        user = fetch_user(self.config, "2")
+        user = fetch_user(self.handler, "2")
         self.assertEqual((user.name, user.qq), ("Alice", "123456"))
 
     def test_daily_json_save(self):
-        rows = fetch_submissions(self.config, False)
-        snapshot = DailySnapshot(date.today(), rows, fetch_rankings(self.config), datetime.now().astimezone())
+        rows = fetch_submissions(self.handler, False)
+        snapshot = DailySnapshot(
+            day=date.today(),
+            submissions=rows,
+            rankings=fetch_rankings(self.handler),
+            captured_at=datetime.now().astimezone(),
+        )
         self.config.storage.write_snapshot(self.config.board_key, snapshot)
         self.assertEqual(self.handler.get_daily(date.today(), cache_only=True).submissions, rows)
 
@@ -111,7 +125,7 @@ class TestHydro(OfflineHydro):
 
     def test_login(self):
         self.assertEqual(self.paths, ["/login"])
-        self.assertEqual(self.config.get_config()["session"].cookies["sid"], "mock")
+        self.assertEqual(self.handler.session.cookies["sid"], "mock")
 
 
 class TestDescriptionExtraction(unittest.TestCase):
@@ -158,8 +172,13 @@ class TestCalculateRankingNewUser(unittest.TestCase):
 
     def _make_submission(self, uid, name, problem_id, register_at, offset):
         return SubmissionData(
-            UserData(name, uid, register_at), 100, "Accepted", problem_id,
-            f"problem-{problem_id}", int(time.time()) + 60 + offset)
+            user=UserData(name=name, uid=uid, register_at=register_at),
+            score=100,
+            verdict="Accepted",
+            problem_id=problem_id,
+            problem_name=f"problem-{problem_id}",
+            at=int(time.time()) + 60 + offset,
+        )
 
     def test_new_user_is_added_and_counted(self):
         self._set_baseline([
@@ -182,8 +201,8 @@ class TestCalculateRankingNewUser(unittest.TestCase):
         self.assertEqual([ranking.uid for ranking in rankings], ["1", "2"])
 
     def test_new_user_unrated_rules(self):
-        self.config.get_config()["exclude_uid"] = [3]
-        self.config.get_config()["exclude_reg_date"] = "2026-01-01"
+        self.config = configured(self.config, exclude_uid=[3])
+        self.config = configured(self.config, exclude_reg_date="2026-01-01")
         self._set_baseline([])
         submissions = [
             self._make_submission("2", "recent", "A", 1800000000, 0),
@@ -205,7 +224,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
     def test_existing_user_unrated_is_recomputed(self):
         # 昨日因注册时间被标为 unrated 的用户，在 exclude_reg_date 调整后应重新计入榜单，
         # 而不是被 |= 永久固化
-        self.config.get_config()["exclude_reg_date"] = "2026-01-01"
+        self.config = configured(self.config, exclude_reg_date="2026-01-01")
         self._set_baseline([
             {"user": {"name": "recent", "uid": "1", "register_at": 1800000000},
              "accepted": "5", "rank": 0, "unrated": True},
@@ -217,7 +236,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
 
     def test_existing_user_unrated_by_reg_date_is_kept(self):
         # 反过来，注册时间早于 exclude_reg_date 的用户必须被判成 unrated
-        self.config.get_config()["exclude_reg_date"] = "2026-01-01"
+        self.config = configured(self.config, exclude_reg_date="2026-01-01")
         self._set_baseline([
             {"user": {"name": "old_reg", "uid": "1", "register_at": 1500000000},
              "accepted": "5", "rank": 0, "unrated": False},
@@ -235,7 +254,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
         rankings = self.calculate([])
 
         self.assertFalse(rankings[0].unrated)
-        self.config.set_config("exclude_uid", [1])
+        self.config = configured(self.config, exclude_uid=[1])
         self.assertTrue(self.calculate([])[0].unrated)
         self.assertEqual(rankings[0].user_name, "old")
 

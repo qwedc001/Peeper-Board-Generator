@@ -54,7 +54,7 @@ class TestAssets(TestCase):
 
     def test_vector_avatar_and_logo_are_distinct_pngs_in_every_theme(self):
         cfg = Config({"board_name": "OJ"})
-        info = UserCardInfo("Hydro", "李华", avatar_url="avatar", logo_url="logo")
+        info = UserCardInfo(platform_name="Hydro", handle="李华", avatar_url="avatar", logo_url="logo")
 
         def fetch(url, deadline):
             color = "blue" if url == "avatar" else "red"
@@ -296,8 +296,8 @@ class TestAssets(TestCase):
             release.wait(10)
             raise TimeoutError
 
-        config = Config({"handler": "Hydro", "board_name": "OJ"})
-        info = UserCardInfo("Hydro", "李华", avatar_url="https://example.invalid/photo")
+        config = Config({"board_name": "OJ"})
+        info = UserCardInfo(platform_name="Hydro", handle="李华", avatar_url="https://example.invalid/photo")
         with (
             patch("peeper.rendering.assets._fetch_image", delayed_fetch),
             self.assertLogs("peeper.rendering.assets", level="WARNING"),

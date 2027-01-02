@@ -1,29 +1,29 @@
 """主题绑定只接收展示模型和已准备好的素材，不持有平台配置或会话。"""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
 from datetime import datetime
 from random import Random
 
+from pydantic import Field
+
 from peeper.models import UserCardInfo
+from peeper.models.base.model import Model
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
 
 ViewModel = BoardViewDataModel | UserCardViewDataModel | UserCardInfo
 
 
-@dataclass(frozen=True)
-class RenderContext:
+class RenderContext(Model, frozen=True, arbitrary_types_allowed=True):
     source: str
     now: datetime
     logo: str | None = None
     avatar: str | None = None
     tip: str = ""
-    options: Mapping[str, object] = field(default_factory=dict)
+    options: Mapping[str, object] = Field(default_factory=dict)
     rng: Random | None = None
 
 
-@dataclass(frozen=True)
-class TemplateView:
+class TemplateView(Model, frozen=True):
     template: str
     values: dict
 
@@ -62,11 +62,10 @@ class BaseTheme:
         else:
             values.update(card_fields(model), avatar=context.avatar)
         values.update(self.fields(model, context))
-        return TemplateView(template, values)
+        return TemplateView(template=template, values=values)
 
 
-@dataclass(frozen=True)
-class ResolvedView:
+class ResolvedView(Model, frozen=True, arbitrary_types_allowed=True):
     name: str
     template: str
     theme: BaseTheme

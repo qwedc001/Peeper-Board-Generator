@@ -20,23 +20,25 @@ from peeper.storage import FileStorage, MemoryStorage
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def configured(cfg: Config, **changes) -> Config:
+    values = cfg.options.model_dump(exclude_unset=True) | cfg.render.model_dump(exclude_unset=True)
+    return Config(values | changes, session=cfg.session, storage=cfg.storage, asset_root=cfg.asset_root)
+
+
 class OfflineHydro(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.root / "data").mkdir()
-        self.config = Config(
-            {
-                "id": "demo",
-                "board_name": "Offline OJ",
-                "handler": "Hydro",
-                "url": "https://hydro.invalid/",
-                "credentials": {"uname": "fixture", "password": "fixture"},
-                "exclude_uid": [],
-                "exclude_reg_date": "2000-01-01",
-            },
-            asset_root=self.root,
-            storage=MemoryStorage(),
-        )
+        self.values = {
+            "id": "demo",
+            "board_name": "Offline OJ",
+            "handler": "Hydro",
+            "url": "https://hydro.invalid/",
+            "credentials": {"uname": "fixture", "password": "fixture"},
+            "exclude_uid": [],
+            "exclude_reg_date": "2000-01-01",
+        }
+        self.config = Config(self.values, asset_root=self.root, storage=MemoryStorage())
         self.scripts = []
         self.paths = []
         self.jitter = random.Random(185)
