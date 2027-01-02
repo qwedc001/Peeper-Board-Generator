@@ -27,7 +27,7 @@ class TestRecovery(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.owner = HydroHandler(config(self.root, "a", refresh_timeout=0))
         self.other = HydroHandler(config(self.root, "b", refresh_timeout=0))
-        self.state = HydroRefresh(self.owner).path
+        self.storage = self.owner.config.storage
         self.midnight = datetime.combine(date.today(), time.min).astimezone()
         self.enterContext(
             patch(
@@ -61,7 +61,7 @@ class TestRecovery(unittest.TestCase):
         ):
             self.other.reload_all(("rp",))
         http.assert_not_called()
-        self.assertEqual(json.loads(self.state.read_text())["rp"]["status"], "running")
+        self.assertEqual(self.storage.read_state(self.owner.instance_key)["rp"]["status"], "running")
 
     def test_resume_across_midnight(self):
         previous = self.midnight - timedelta(seconds=1)
@@ -72,8 +72,8 @@ class TestRecovery(unittest.TestCase):
             ("not a timestamp", False),
         ]:
             with self.subTest(stamp=stamp):
-                atomic_json(
-                    self.state,
+                self.storage.write_state(
+                    self.owner.instance_key,
                     {
                         "rp": {
                             "status": "running",
@@ -110,7 +110,7 @@ class TestRecovery(unittest.TestCase):
                     http.call_args.args[0], "https://example.org/d/a/record/abc"
                 )
                 self.assertEqual(
-                    json.loads(self.state.read_text())["rp"]["status"], "running"
+                    self.storage.read_state(self.owner.instance_key)["rp"]["status"], "running"
                 )
 
     def test_bad_state_fails_closed_before_http(self):
@@ -121,7 +121,7 @@ class TestRecovery(unittest.TestCase):
             {"status": "completed", "completed_at": "bad"},
         ]:
             with self.subTest(entry=entry), patch(HTTP) as http:
-                atomic_json(self.state, {"rp": entry})
+                self.storage.write_state(self.owner.instance_key, {"rp": entry})
                 with self.assertRaises(PeeperError) as caught:
                     self.owner.reload_all(("rp",))
                 self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
@@ -142,8 +142,8 @@ class TestRecovery(unittest.TestCase):
 
     def test_partial_recovery_does_not_repeat_other_script(self):
         yesterday = self.midnight - timedelta(hours=1)
-        atomic_json(
-            self.state,
+        self.storage.write_state(
+            self.owner.instance_key,
             {
                 "problemStat": {
                     "status": "completed",
@@ -182,7 +182,7 @@ class TestRecovery(unittest.TestCase):
             http.assert_called_once()
 
     def test_legacy_running_task_without_times_is_not_reused_as_today(self):
-        atomic_json(self.state, {"rp": {"status": "running", "record_id": "old"}})
+        self.storage.write_state(self.owner.instance_key, {"rp": {"status": "running", "record_id": "old"}})
         with patch(
             HTTP,
             side_effect=[
@@ -206,7 +206,7 @@ class TestRecovery(unittest.TestCase):
             ) as handler:
                 refresh = HydroRefresh(handler)
                 self.assertEqual(refresh._load(), {})
-                self.assertFalse(refresh.path.exists())
+                self.assertIsNone(self.storage.read_state(handler.instance_key))
                 with patch(HTTP, side_effect=[
                     reply(rid="1"), reply(rdoc={"status": 1}),
                     reply(rid="2"), reply(rdoc={"status": 1}),
@@ -216,33 +216,13 @@ class TestRecovery(unittest.TestCase):
                 submitted = [c.kwargs["json"]["id"] for c in http.call_args_list if "json" in c.kwargs]
                 self.assertEqual(submitted, ["problemStat", "rp"])
         self.assertEqual(legacy.read_bytes(), original)
-        with patch(HTTP) as http:
-            self.other.reload_all()
-            http.assert_not_called()
+        self.assertEqual(HydroRefresh(self.other)._load(), {})
 
-    def test_independent_instance_ignores_corrupt_legacy_file(self):
+    def test_no_implicit_import_of_an_unrelated_legacy_file(self):
         legacy = self.root / "data/reload_cache.json"
         legacy.parent.mkdir(exist_ok=True)
         legacy.write_text("{", encoding="utf-8")
-        with HydroHandler(config(self.root, instance_id="independent")) as handler:
-            self.assertEqual(HydroRefresh(handler)._load(), {})
-        with self.assertRaises(PeeperError) as error:
-            HydroRefresh(self.owner)._load()
-        self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)
-
-    def test_legacy_import_uses_latest_per_script(self):
-        atomic_json(
-            self.root / "data/reload_cache.json",
-            {
-                self.owner.url: {"rp": self.midnight.timestamp()},
-                self.other.url: {"rp": 1},
-            },
-        )
-        with patch(
-            HTTP, side_effect=[reply(rid="extra"), reply(rdoc={"status": 1})]
-        ) as http:
-            self.owner.reload_all(("rp",))
-        http.assert_not_called()
+        self.assertEqual(HydroRefresh(self.owner)._load(), {})
 
 
 class TestPublication(unittest.TestCase):
@@ -338,13 +318,12 @@ class TestContracts(OfflineHydro):
             return []
 
         with (
-            patch.object(HydroHandler, "_ensure_yesterday"),
             patch("peeper.handlers.hydro.handler.fetch_submissions", side_effect=fetch),
             self.assertRaises(PeeperError) as caught,
         ):
             get_daily(self.config, date.today())
         self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
-        self.assertEqual(list((self.root / "data").glob("demo-*.json")), [])
+        self.assertIsNone(self.config.storage.read_snapshot(self.config.board_key, date.today()))
 
     def test_invalid_arguments_never_fetch(self):
         for call in [
@@ -370,7 +349,7 @@ class TestContracts(OfflineHydro):
         with HydroHandler(self.config) as handler:
             handler.begin_session()
             rows = fetch_submissions(handler.config, True)
-        self.assertEqual([r.at for r in rows], [int(stamp.timestamp())])
+        self.assertEqual([r.at for r in rows], [stamp.timestamp()])
 
     def test_live_config_selection_without_live_requests(self):
         path = self.root / "boards.json"

@@ -244,18 +244,25 @@ class BoardViewDataModel:
             rate = self.summary.share(self.verdict)
             note = f"{self.alias} · 共 {count} 次提交"
             return note if rate is None else f"{note} · 占全部提交的 {rate:.2%}"
+        if self.data.incomplete:
+            return "提交记录未覆盖全天"
         if self.data.fallback_at:
             return f"累计排名取自次日快照 · {self.data.fallback_at:%Y-%m-%d %H:%M}"
+        if self.data.stale and self.data.snapshot_at:
+            return f"累计排名采于 {self.data.snapshot_at:%H:%M}，可能滞后"
         if self.data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
             return "累计过题数为估算值"
         return ""
 
     @property
     def note(self) -> str:
+        notes = []
+        if self.data.incomplete:
+            notes.append("提交记录未覆盖全天。")
         if self.data.fallback_at:
-            return (
-                f"{self.day}榜单数据过时，累计排名取自次日本地缓存（{self.data.fallback_at:%Y-%m-%d %H:%M}）"
-            )
-        if self.data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
-            return "累计过题数为估算值，重复通过往日已 AC 的题目可能被再次计入。"
-        return ""
+            notes.append(f"{self.day}榜单数据过时，累计排名取自次日本地缓存（{self.data.fallback_at:%Y-%m-%d %H:%M}）")
+        elif self.data.stale and self.data.snapshot_at:
+            notes.append(f"累计排名采于 {self.data.snapshot_at:%H:%M}，平台统计可能滞后。")
+        elif self.data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
+            notes.append("累计过题数为估算值，重复通过往日已 AC 的题目可能被再次计入。")
+        return " ".join(notes)

@@ -24,7 +24,6 @@ class OfflineHydro(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (self.root / "data").mkdir()
         self.config = Config(
-            str(self.root),
             {
                 "id": "demo",
                 "board_name": "Offline OJ",
@@ -34,6 +33,7 @@ class OfflineHydro(unittest.TestCase):
                 "exclude_uid": [],
                 "exclude_reg_date": "2000-01-01",
             },
+            asset_root=self.root,
         )
         self.scripts = []
         self.paths = []

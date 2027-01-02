@@ -1,5 +1,4 @@
-import logging
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import requests
 
@@ -17,6 +16,14 @@ json_headers = {
 }
 
 
+def _origin(url: str) -> tuple[str, str, int]:
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+        raise PeeperError(ErrorCode.NETWORK, "平台请求地址无效")
+    port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+    return parts.scheme, parts.hostname, port
+
+
 def fetch_url(url: str, method: str = 'post', headers: dict | None = None,
               accept_codes: list[int] | None = None,
               timeout: float | tuple[float, float] = (5, 15),
@@ -32,10 +39,25 @@ def fetch_url(url: str, method: str = 'post', headers: dict | None = None,
         if headers is not None:
             current_headers.update(headers)
         env = session if session is not None else requests
-        if method == 'post':
-            response = env.post(url, headers=current_headers, timeout=timeout, **kwargs)
-        else:
-            response = env.get(url, headers=current_headers, timeout=timeout, **kwargs)
+        # requests 默认在 307/308 之后重发完整表单。只有登录允许同源跳转。
+        for hop in range(6):
+            send = env.post if method == "post" else env.get
+            response = send(url, headers=current_headers, timeout=timeout, allow_redirects=False, **kwargs)
+            if not allow_redirect or not response.is_redirect:
+                break
+            response.close()
+            if hop == 5:
+                raise PeeperError(ErrorCode.NETWORK, "平台重定向次数过多")
+            target = urljoin(url, response.headers["Location"])
+            # 用请求库实际发送的规范化地址校验来源，防止两种 URL 解析方式不一致。
+            target = requests.Request("GET", target).prepare().url
+            if _origin(target) != _origin(url):
+                raise PeeperError(ErrorCode.NETWORK, "拒绝跨站点重定向")
+            url = target
+            if response.status_code in (301, 302, 303):
+                method = "get"
+                kwargs.pop("data", None)
+                kwargs.pop("json", None)
     except requests.Timeout as exc:
         raise PeeperError(ErrorCode.TIMEOUT, "平台请求超时") from exc
     except requests.exceptions.RequestException as e:
@@ -46,9 +68,6 @@ def fetch_url(url: str, method: str = 'post', headers: dict | None = None,
             response.close()
         kind = ErrorCode.AUTH if code in (401, 403) else ErrorCode.NETWORK
         raise PeeperError(kind, f"平台返回 HTTP {code}")
-    if not allow_redirect and response.history:
-        # 检查是否因为权限等问题被重定向到登录页之类的，因为 response.status_code 为最终 URL 的状态码
-        logging.warning(f"访问 {url} 时被重定向 {len(response.history)} 次，最终 URL 为 {response.url}")
     return response
 
 

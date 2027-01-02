@@ -41,10 +41,9 @@ class TestIdentity(TestCase):
 
     def calculated(self, prior, rows):
         config = Config(
-            ".", {"url": "https://example.invalid/", "exclude_uid": [], "exclude_reg_date": "2020-01-01"}
+            {"url": "https://example.invalid/", "exclude_uid": [], "exclude_reg_date": "2020-01-01"}
         )
-        with patch("peeper.handlers.hydro.handler.load_snapshot", return_value=(prior, 1)):
-            return HydroHandler(config).calculate_ranking(rows)
+        return HydroHandler(config).calculate_ranking(rows, prior, 1)
 
     def test_missing_problem_ids_never_collide_with_real_ids(self):
         entries = [

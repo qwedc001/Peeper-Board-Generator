@@ -1,12 +1,11 @@
 from abc import ABC, abstractmethod
 from datetime import date
-from pathlib import Path
 from typing import Self
 
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 from peeper.models import DailyJson, UserCardInfo, UserProfileData
-from peeper.utils.lock import file_mutex, resource_key
+from peeper.storage import InstanceKey
 
 
 class BasicHandler(ABC):
@@ -19,12 +18,11 @@ class BasicHandler(ABC):
         return cfg.get("instance_id") or cfg["id"]
 
     @property
-    def instance_key(self) -> str:
-        return resource_key(self.config.handler, self.instance_id)
+    def instance_key(self) -> InstanceKey:
+        return InstanceKey(self.config.handler, self.instance_id)
 
     def instance_lock(self):
-        path = Path(self.config.work_dir) / "data/.locks" / f"{self.instance_key}.lock"
-        return file_mutex(path, self.config.get_config().get("lock_timeout", 660))
+        return self.config.storage.lock(self.instance_key, timeout=self.config.get_config().get("lock_timeout", 660))
 
     @abstractmethod
     def get_daily(self, target: date, *, cache_only: bool = False) -> DailyJson:
