@@ -1,11 +1,11 @@
 # 编写主题
 
-在 `src/peeper/themes/` 下创建一个以主题名命名的目录。重启进程后，`registry.py` 会根据入口文件自动发现主题。
+在 `src/peeper/themes/` 下创建一个以主题名命名的目录。重启进程后，Peeper 会根据入口文件自动发现主题。
 
 | 入口 | 调用方式 | 主要数据 |
 | --- | --- | --- |
 | `board.html` | `--now`、`--full`、`--rank` | `board`、`logo`、`tip`、`cutoff` |
-| `user_card.html` | `--query_uid`、`--query_name` | `card`、`timeline`、`social`、`metrics`、`avatar`、`logo`、`accent` |
+| `user_card.html` | `--query_uid`、`--query_name` | `card`、`timeline`、`social`、`metrics`、`avatar`、`logo`、Misc 的 `accent` |
 
 只提供一个入口时，其他视图回退到 Misc。未知主题会报错。`shared`、以点或下划线开头的目录不会被注册。每个入口还能访问 `source`、`now`、`version` 和 `copyright`。
 
@@ -16,6 +16,8 @@
 ```sh
 uv run --frozen python -m studio
 ```
+
+默认编辑当前源码仓库的 `src/peeper/themes/`。也可以传 `--workspace ./my-themes`，该目录应包含 `demo/board.html` 这样的子路径，以及模板引用的 `shared/` 和其他文件。外部工作区只读取已有 HTML、CSS 和 SVG，不导入其中的 Python 文件。Studio 不随 wheel 分发。
 
 在浏览器打开 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。如果端口已占用，在命令末尾加 `--port 0`，使用终端打印的地址。按 Ctrl+C 停止服务。
 
@@ -61,7 +63,7 @@ Misc 沿用 [uiGradients 色库](../../src/peeper/themes/misc/ui-gradient.json)�
 
 名片默认用 `pick_accent()` 从同一色库选取亮度低于 0.8、饱和度至少 0.15 的颜色。连续 12 组均无合适颜色时使用 `#2F80ED`。通过 Python 传入 `UserCardInfo("Hydro", "李华", accent_color="#0072FF")` 可以指定主题色，支持带或不带 `#` 的 3、4、6、8 位十六进制色值。RGBA 的透明度用于标题、分数、排名文字和渐变终点。头像边框、评分底板、排名徽章和详情竖条保留各自的固定透明度。
 
-内置[提示文件](../../src/peeper/assets/tips.json)中带有 `"theme": "misc"` 的分组仅供 Misc 榜单抽取。提示按实际使用的模板筛选，未指定主题的分组对所有主题可见。配置项 `tips` 可指向同样格式的本地提示语文件，`logo` 可指定自定义 Logo；两者都缺省时使用内置提示语和默认图形标志，指定无效路径会报错。
+内置[提示文件](../../src/peeper/assets/tips.json)中带有 `"theme": "misc"` 的分组仅供 Misc 榜单抽取。提示按实际使用的模板筛选，未指定主题的分组对所有主题可见。配置项 `tips` 可指向同样格式的本地提示语文件，`logo` 可指定自定义 Logo；两者都缺省时使用内置提示语和默认图形标志，指定无效路径会报错。名片优先使用显式指定的本地 Logo。配置 `"remote_images": false` 时，名片不会请求远程头像或站点图标。
 
 ## 最小榜单
 
@@ -98,10 +100,33 @@ from peeper import render_daily
 from peeper.config import Config
 from peeper.models import DailyJson
 
-config = Config(".", {"board_name": "YOUR Online Judge"})
+config = Config({"board_name": "YOUR Online Judge"})
 image = render_daily(DailyJson([], []), config, target=date.today(), theme="demo")
 image.write_file("demo.png")
 ```
+
+## 给主题增加展示字段
+
+普通模板直接用 `BaseTheme` 的共享字段。需要额外数据时，在应用启动时为已有模板目录注册一次绑定。例如给上面的 demo 主题增加标题，让 `board.html` 用 `{{ headline }}` 读取它。
+
+```python
+from peeper.models.view import BoardViewDataModel
+from peeper.themes import BaseTheme, register_theme
+
+
+class DemoTheme(BaseTheme):
+    def fields(self, model, context):
+        if isinstance(model, BoardViewDataModel):
+            return {"headline": f"{context.source} · {model.title}"}
+        return {}
+
+
+register_theme("demo", DemoTheme())
+```
+
+绑定以目录名为键。重复注册会报错。若 demo 缺少名片入口，使用 Misc 的模板、字段和参数。编辑器与正式出图共用同一套绑定。自定义 Python 绑定需在两个进程中分别显式注册。模板文件夹里的 Python 文件不会自动运行。
+
+`RenderContext` 含出图时间、来源、提示和已处理好的图像。主题从展示模型及上下文生成 `TemplateView`，渲染器按其模板路径和变量排版。不要在主题实例上缓存本次请求数据。Misc 在绑定时选色，朝夕允许用独立的场景时间预览光照，Studio 依照实际入口的参数显示对应控件。
 
 ## 分工与版式
 

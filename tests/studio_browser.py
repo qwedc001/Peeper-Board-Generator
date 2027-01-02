@@ -3,6 +3,7 @@
 import argparse
 import base64
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -268,11 +269,19 @@ def exercise(page, root: Path):
     page.select_option("#theme", "minimal")
     ready()
     expect(page.locator("#fallback")).to_be_visible()
+    page.click("#params-tab")
+    expect(page.locator("#accent-params")).to_be_visible()
+    expect(page.locator("#sky-params")).to_be_hidden()
+    expect(page.locator("#gradient-params")).to_be_hidden()
     page.click('[data-tab="html"]')
     expect(page.locator("#file")).to_have_value("misc/user_card.html")
     page.click('[data-tab="css"]')
     expect(page.locator("#file")).to_have_value("misc/user_card.css")
     assert frame()[1] == png
+    page.select_option("#sample", label="今日榜")
+    ready()
+    expect(page.locator("#params-tab")).to_be_hidden()
+    expect(page.locator("#fallback")).to_be_hidden()
     assert not errors, errors
 
 
@@ -286,7 +295,9 @@ def main():
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
+        # 由操作系统分配并独占空闲端口，随测试一起释放。
         with StudioServer(0, Workspace(root)) as server:
+            print(f"Studio {Path.cwd()} {server.host} pid={os.getpid()}", flush=True)
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
