@@ -2,6 +2,7 @@
 
 import json
 import struct
+from datetime import datetime
 from http.client import HTTPMessage
 from io import BytesIO
 from pathlib import Path
@@ -40,6 +41,30 @@ class TestStudio(TestCase):
                 with self.subTest(theme=theme, sample=name):
                     result = preview(self.files, theme, self.samples[name], {})
                     self.assertTrue(result["png"].startswith(b"\x89PNG"))
+
+    def test_simplified_and_raw_samples_preserve_millisecond_order(self):
+        users = [{"uid": uid, "name": uid, "accepted": 1} for uid in ("1", "2")]
+        rows = [
+            {"uid": "1", "problem_id": 1, "problem": "A", "time": "10:00:00.100", "verdict": "AC"},
+            {"uid": "2", "problem_id": 1, "problem": "A", "time": "10:00:00.200", "verdict": "AC"},
+        ]
+        sample = {"mode": "full", "date": "2026-01-21", "users": users, "submissions": rows}
+        raw = {
+            "date": sample["date"], "mode": "full", "rankings": [],
+            "submissions": [
+                {
+                    "user": {"uid": row["uid"], "name": row["uid"]}, "score": 100,
+                    "problem_id": row["problem_id"], "problem_name": row["problem"], "verdict": "Accepted",
+                    "at": datetime.fromisoformat(sample["date"] + "T" + row["time"]).timestamp(),
+                }
+                for row in rows
+            ],
+        }
+        expected, _ = sample_input(raw)
+        preview_board, _ = sample_input(sample)
+        self.assertEqual(preview_board.data.submissions, expected.data.submissions)
+        self.assertEqual(preview_board.champion.user.uid, "1")
+        self.assertFalse(preview_board.tied_first_time)
 
     def test_presets_match_the_documented_views(self):
         today = context(self.samples["今日榜"])["board"]

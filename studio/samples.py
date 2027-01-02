@@ -244,7 +244,7 @@ def _daily(data: dict, target: date) -> DailyJson:
                 verdict,
                 row.get("problem_id"),
                 row["problem"],
-                int(at.timestamp()),
+                at.timestamp(),
             )
         )
     return DailyJson(submissions, rankings)
