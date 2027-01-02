@@ -10,7 +10,7 @@
 
 Na1co Sans 由 Git 子模块锁定。在仓库根目录运行 `git submodule update --init --recursive` 即可取回。
 
-思源宋体取自 `SubsetOTF/CN`，资源圆体取自发行包 `RHR-CN-0.990.7z`。这四个原版字体文件和各自的许可随仓库分发。更新时请对照上游版本，同时更新 [SHA-256 校验值](SHA256SUMS)。在本目录执行以下任一命令即可校验。
+思源宋体取自 `SubsetOTF/CN`，资源圆体取自发行包 `RHR-CN-0.990.7z`。构建时校验三套主题字体所用的八个文件与许可。更新时请对照上游版本，同时更新 [SHA-256 校验值](SHA256SUMS)。在本目录执行以下任一命令即可校验。
 
 ```sh
 sha256sum -c SHA256SUMS     # Linux

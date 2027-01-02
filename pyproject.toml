@@ -76,4 +76,11 @@ exclude = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/peeper"]
+sources = ["src"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"hatch_build.py" = "hatch_build.py"
+"src/peeper/assets/fonts/SHA256SUMS" = "src/peeper/assets/fonts/SHA256SUMS"
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
