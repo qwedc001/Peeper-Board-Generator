@@ -56,11 +56,13 @@ uv run peeper --now --id demo --output today.png
 | 今日 WA 榜          | `--now --verdict WA`                   | [WA 榜](docs/images/misc/wa.png)        |
 | 昨日全榜             | `--full`                               | [自动分栏](docs/images/misc/full.png)      |
 | 昨日全榜，关闭分栏        | `--full --no-separate_cols`            | [单栏](docs/images/misc/full-single.png) |
-| 历史榜，只读本地缓存       | `--full 2026-09-01`                    | -                                      |
+| 历史榜，只读本地缓存       | `--filestore ./history --full 2026-09-01`                    | -                                      |
 | 累计过题数前 36 名，保留并列 | `--rank 36`                            | [三栏排名](docs/images/misc/rank.png)      |
 | 用户名片             | `--query_uid 1001` 或 `--query_name 李华` | [名片](docs/images/misc/card.png)        |
 
-默认图片保存在 `data/`。详见 [配置与输出](docs/README.md#配置与输出)。
+CLI 默认在当前目录生成 `<id>-output.png` 或 `<id>-user.png`，成功后覆盖同名图片。Python 调用直接返回 PNG 字节和尺寸，见[离线示例](examples/render.py)。
+
+默认只在内存里保存快照。要查历史榜或让定时任务复用 Hydro 刷新记录，从首次取榜起就加上 `--filestore ./history`。新进程没有刷新记录时，首次获取累计排名会执行 `problemStat` 和 `rp`。旧的 `data/` 不再读取或创建，已有文件不会被删除。详见 [配置与输出](docs/README.md#配置与输出)。
 
 可选配置项 `logo` 和 `tips` 可分别指定自定义 Logo 图片与提示语 JSON 文件；省略时使用默认图形标志和内置提示语。相对路径以工作目录为基准，指定路径无效时会报错。
 
