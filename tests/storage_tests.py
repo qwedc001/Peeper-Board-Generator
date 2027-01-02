@@ -62,3 +62,20 @@ class TestStorage(unittest.TestCase):
             with self.assertRaises(PeeperError) as caught:
                 store.read_snapshot(self.board, self.day)
             self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
+
+    def test_config_identity_and_lifetime(self):
+        from peeper.config import Config, Configs
+
+        item = {"handler": "Hydro", "id": "demo", "url": "https://OJ.test:443/d/A"}
+        config = Config(item)
+        self.assertIs(config.copy().storage, config.storage)
+        self.assertIsNot(config.storage, Config(item).storage)
+        self.assertEqual(config.board_key.url, "https://oj.test/d/A/")
+        self.assertNotEqual(config.board_key, Config(dict(item, namespace="bot")).board_key)
+        import json
+        for name in ("one", "two"):
+            path = self.root.parent / name
+            path.write_text(json.dumps([item, dict(item, id="second")]))
+            a, b = Configs(path).get_configs()
+            self.assertEqual(a.board_key, config.board_key)
+            self.assertIs(a.storage, b.storage)
