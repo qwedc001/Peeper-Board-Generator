@@ -238,31 +238,47 @@ class BoardViewDataModel:
         return rows
 
     @property
+    def submission_warning(self) -> str:
+        if not self.data.incomplete:
+            return ""
+        return "提交记录未覆盖全天" if self.mode == "full" else "提交记录可能不完整"
+
+    def _warnings(self, *, compact: bool) -> list[str]:
+        data = self.data
+        notes = []
+        if self.submission_warning:
+            notes.append(self.submission_warning if compact else self.submission_warning + "。")
+        if self.alias != "AC":
+            return notes
+        if data.fallback_at:
+            stamp = data.fallback_at.strftime("%Y-%m-%d %H:%M")
+            notes.append(
+                f"累计排名取自次日快照 · {stamp}" if compact
+                else f"{self.day}榜单数据过时，累计排名取自次日本地缓存（{stamp}）"
+            )
+        if data.stale:
+            if data.snapshot_at and not data.fallback_at:
+                stamp = data.snapshot_at.strftime("%H:%M")
+                notes.append(f"累计排名采于 {stamp}，可能滞后" if compact else f"累计排名采于 {stamp}，平台统计可能滞后。")
+            else:
+                notes.append("累计排名可能滞后" if compact else "累计排名可能滞后。")
+        # 今日缺少可靠截止点时仅展示观测值，不能暗示又叠加了估算增量。
+        if data.estimated and not data.stale and self.cumulative_ranking and self.cumulative_ranking.rows:
+            notes.append(
+                "累计过题数为估算值" if compact else "累计过题数为估算值，重复通过往日已 AC 的题目可能被再次计入。"
+            )
+        return notes
+
+    @property
     def short_note(self) -> str:
+        notes = self._warnings(compact=True)
         if self.alias != "AC":
             count = self.summary.verdicts.get(self.verdict, 0)
             rate = self.summary.share(self.verdict)
             note = f"{self.alias} · 共 {count} 次提交"
-            return note if rate is None else f"{note} · 占全部提交的 {rate:.2%}"
-        if self.data.incomplete:
-            return "提交记录未覆盖全天"
-        if self.data.fallback_at:
-            return f"累计排名取自次日快照 · {self.data.fallback_at:%Y-%m-%d %H:%M}"
-        if self.data.stale and self.data.snapshot_at:
-            return f"累计排名采于 {self.data.snapshot_at:%H:%M}，可能滞后"
-        if self.data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
-            return "累计过题数为估算值"
-        return ""
+            notes.insert(0, note if rate is None else f"{note} · 占全部提交的 {rate:.2%}")
+        return " · ".join(notes)
 
     @property
     def note(self) -> str:
-        notes = []
-        if self.data.incomplete:
-            notes.append("提交记录未覆盖全天。")
-        if self.data.fallback_at:
-            notes.append(f"{self.day}榜单数据过时，累计排名取自次日本地缓存（{self.data.fallback_at:%Y-%m-%d %H:%M}）")
-        elif self.data.stale and self.data.snapshot_at:
-            notes.append(f"累计排名采于 {self.data.snapshot_at:%H:%M}，平台统计可能滞后。")
-        elif self.data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
-            notes.append("累计过题数为估算值，重复通过往日已 AC 的题目可能被再次计入。")
-        return " ".join(notes)
+        return " ".join(self._warnings(compact=False))

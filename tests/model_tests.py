@@ -259,8 +259,9 @@ class TestViewData(TestCase):
         previous = BoardViewDataModel(data, today - timedelta(days=5), mode="full")
         self.assertIn("往期", previous.title)
         self.assertIn("2025-01-02 00:04", previous.note)
-        self.assertEqual(previous.short_note, "累计排名取自次日快照 · 2025-01-02 00:04")
-        self.assertNotIn("估算", previous.note)
+        self.assertIn("累计排名取自次日快照 · 2025-01-02 00:04", previous.short_note)
+        self.assertIn("估算", previous.short_note)
+        self.assertIn("估算", previous.note)
         empty = DailyJson([], [])
         empty.estimated = True
         self.assertFalse(BoardViewDataModel(empty, today).note)

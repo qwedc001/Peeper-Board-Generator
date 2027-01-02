@@ -109,7 +109,10 @@ def _jobs(args) -> list[tuple[Config, Path]]:
         if key in seen:
             raise ValueError("多个榜单的输出路径相同")
         seen.add(key)
-        jobs.append((cfg, args.output or directory / filename))
+        output = args.output or directory / filename
+        if output.is_dir():
+            raise IsADirectoryError(f"图片输出路径已是目录：{output}")
+        jobs.append((cfg, output))
     return jobs
 
 

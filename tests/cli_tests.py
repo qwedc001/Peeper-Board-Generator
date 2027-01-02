@@ -123,6 +123,16 @@ class TestWorkspaceDefaults(unittest.TestCase):
                 path.unlink()
                 self.assertEqual(list(self.root.iterdir()), [self.root / "config.json"])
 
+    def test_directory_target_rejects_whole_batch_before_generation(self):
+        target = self.root / "two-output.png"
+        target.mkdir()
+        self.assertEqual(main(["--now", "--output", str(target)]), 1)
+        self.configure("one", "two")
+        self.assertEqual(main(["--now"]), 1)
+        self.generate.assert_not_called()
+        self.assertTrue(target.is_dir())
+        self.assertEqual({p.name for p in self.root.iterdir()}, {"config.json", target.name})
+
     def test_ambiguous_batch_output_fails_before_generation(self):
         self.configure("one", "two")
         self.assertEqual(main(["--now", "--output", "same.png"]), 1)
