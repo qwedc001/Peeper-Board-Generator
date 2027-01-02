@@ -15,6 +15,7 @@ import requests
 from PIL import Image
 
 from peeper.config import Config
+from peeper.storage import MemoryStorage
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,6 +35,7 @@ class OfflineHydro(unittest.TestCase):
                 "exclude_reg_date": "2000-01-01",
             },
             asset_root=self.root,
+            storage=MemoryStorage(),
         )
         self.scripts = []
         self.paths = []

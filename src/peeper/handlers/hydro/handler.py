@@ -12,7 +12,7 @@ import requests
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 from peeper.handlers.base import BasicHandler
-from peeper.handlers.hydro.ranking import fetch_rankings, is_unrated_user
+from peeper.handlers.hydro.ranking import exclusion_rules, fetch_rankings, is_unrated_user
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
 from peeper.handlers.hydro.user import fetch_user
 from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionData, UserProfileData
@@ -118,6 +118,7 @@ class HydroHandler(BasicHandler):
             self.config.get_config().pop("session", None)
 
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
+        exclusion_rules(self.config)
         day = datetime.date.today()
         if not cache_only and target in (day, day - datetime.timedelta(days=1)):
             self._refresh(day)
@@ -247,9 +248,7 @@ class HydroHandler(BasicHandler):
         return login(self.url, credentials)
 
     def _rankings(self, prior: DailyJson) -> list[RankingData]:
-        cfg = self.config.get_config()
-        exclude_uid = cfg.get("exclude_uid", [])
-        exclude_time = datetime.datetime.strptime(cfg.get("exclude_reg_date", "1970-01-01"), "%Y-%m-%d").timestamp()
+        exclude_uid, exclude_time = exclusion_rules(self.config)
         return [
             replace(row, unrated=is_unrated_user(row.uid, row.user.register_at, exclude_uid, exclude_time))
             for row in best_rankings_by_uid(prior.rankings).values()
@@ -259,9 +258,7 @@ class HydroHandler(BasicHandler):
         self, submissions: list[SubmissionData], prior: DailyJson, cutoff: float,
     ) -> list[RankingData]:
         ranking_by_uid = best_rankings_by_uid(self._rankings(prior))
-        cfg = self.config.get_config()
-        exclude_uid = cfg.get("exclude_uid", [])
-        exclude_time = datetime.datetime.strptime(cfg.get("exclude_reg_date", "1970-01-01"), "%Y-%m-%d").timestamp()
+        exclude_uid, exclude_time = exclusion_rules(self.config)
         # 至少能排除今日截止点之前已经过掉的题。更早历史未知，结果仍然是估算。
         solved = {
             (row.user.uid, row.problem_key) for row in submissions
@@ -316,7 +313,7 @@ class HydroHandler(BasicHandler):
         return UserProfileData(
             user=user,
             platform_name=self.config.handler,
-            data_source=self.config.get_config()["board_name"],
+            data_source=self.config.get_config().get("board_name", self.config.handler),
             logo_url=get_site_icon_url(self.config),
             solved=int(solved[1]) if solved else None,
             rating=Decimal(rating[1]) if rating else None,

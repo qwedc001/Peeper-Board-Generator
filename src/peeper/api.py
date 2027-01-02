@@ -74,6 +74,11 @@ def _generate(
     separate_columns=True,
 ) -> RenderedImage:
     # Validate before an OJ can refresh remote statistics.
+    name = config.get_config().get("board_name")
+    if not isinstance(name, str) or not name.strip():
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "board_name 应为非空字符串")
+    if type(config.get_config()["show_unrated"]) is not bool:
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "show_unrated 应为布尔值")
     if type(limit) is not int:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为整数")
     if type(separate_columns) is not bool:

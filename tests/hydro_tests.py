@@ -4,6 +4,7 @@ import unittest
 
 from lxml import etree
 
+from peeper import ErrorCode, PeeperError, generate_now
 from peeper.config import Config
 from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.ranking import fetch_rankings
@@ -20,6 +21,26 @@ from peeper.statistics.submission import (
 from peeper.utils import get_date_string
 from peeper.models import DailySnapshot
 from tests.offline_hydro import OfflineHydro
+
+
+class TestPreflight(OfflineHydro):
+    def test_invalid_config_never_logs_in(self):
+        for key, value in (("board_name", None), ("show_unrated", 1), ("exclude_uid", ["2"]),
+                           ("exclude_reg_date", "2026-02-29")):
+            cfg = self.config.copy()
+            if value is None:
+                del cfg.get_config()[key]
+            else:
+                cfg.set_config(key, value)
+            with self.subTest(key=key), self.assertRaises(PeeperError) as caught:
+                generate_now(cfg)
+            self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+            self.assertEqual(self.paths, [])
+
+    def test_optional_exclusions(self):
+        del self.config.get_config()["exclude_uid"], self.config.get_config()["exclude_reg_date"]
+        self.assertGreater(generate_now(self.config).width, 0)
+        self.assertEqual(self.scripts, ["problemStat", "rp"])
 
 
 class TestHydro(OfflineHydro):

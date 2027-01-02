@@ -23,15 +23,26 @@ def is_unrated_user(uid: str, register_at: int, exclude_uid: list[int],
     return register_at > 0 and exclude_reg_date_timestamp > register_at
 
 
+def exclusion_rules(config: Config) -> tuple[list[int], float]:
+    cfg = config.get_config()
+    ids = cfg.get("exclude_uid", [])
+    if not isinstance(ids, list) or any(type(uid) is not int for uid in ids):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "exclude_uid 应为整数数组")
+    try:
+        stamp = datetime.strptime(cfg.get("exclude_reg_date", "1970-01-01"), "%Y-%m-%d").timestamp()
+    except (ValueError, TypeError, OSError, OverflowError) as exc:
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "exclude_reg_date 应为有效日期 YYYY-MM-DD") from exc
+    return ids, stamp
+
+
 def fetch_rankings(config: Config) -> list[RankingData]:
     logging.info("开始获取排行榜记录")
     result = []
     page = 1
     ranking_json_headers = auth_headers(config)
     ranking_raw_headers = {'Cookie': ranking_json_headers['Cookie']}
-    exclude_uid: list = config.get_config()["exclude_uid"]
-    exclude_date = config.get_config()["exclude_reg_date"]
-    exclude_time = datetime.strptime(exclude_date, "%Y-%m-%d").timestamp()
+    exclude_uid, exclude_time = exclusion_rules(config)
+    exclude_date = config.get_config().get("exclude_reg_date", "1970-01-01")
     logging.info(f"排除规则：uid 在列表 {exclude_uid} 中，或注册时间早于 {exclude_date}（换算为时间戳为 {exclude_time}）的用户")
     current_rank = 0
     seen = set()
