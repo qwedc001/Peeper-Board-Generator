@@ -70,6 +70,18 @@ class TestRankingPublication(OfflineHydro):
                     self.assertIn("/ranking", self.paths)
                     self.assertEqual(self.scripts, ["problemStat", "rp"])
 
+    def test_invalid_scores_are_source_errors_on_both_backends(self):
+        today = date.today()
+        for store in (MemoryStorage(), FileStorage(self.root / "scores")):
+            cfg = self.config.copy(storage=store)
+            for score in (None, False, float("inf"), "100"):
+                with patch.dict(self.records[-1], score=score), self.assertRaises(PeeperError) as caught:
+                    get_daily(cfg, today)
+                self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
+                for day in (today, today - timedelta(days=1)):
+                    self.assertIsNone(store.read_snapshot(cfg.board_key, day))
+            self.assertEqual(len(get_daily(cfg, today).submissions), 3)
+
     def test_matching_empty_page_is_valid(self):
         valid = self.respond
 

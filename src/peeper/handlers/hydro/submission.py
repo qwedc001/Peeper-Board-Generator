@@ -1,4 +1,6 @@
 import logging
+import re
+from math import isfinite
 
 from dateutil.parser import isoparse
 
@@ -87,6 +89,8 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             if submission_timestamp > time_end:
                 continue
             uid = str(submission['uid'])
+            if not re.fullmatch(r"-?[0-9]+", uid):
+                raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页的用户编号无效")
             name = user_json[uid]['uname']
             # 保持与排行榜用户名显示一样的逻辑
             if 'displayName' in user_json[uid] and user_json[uid]['displayName']:
@@ -95,10 +99,14 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             if 'regat' in user_json[uid]:
                 register_at = int(isoparse(user_json[uid]['regat']).timestamp())
             user = UserData(name, uid, register_at)
-            score = submission['score']
+            score = submission.get("score")
+            if type(score) not in (int, float) or not isfinite(score):
+                raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页的分数无效")
+            problem_id = str(submission["pid"])
+            problem_name = problem_json[problem_id]["title"]
+            if not isinstance(name, str) or not isinstance(problem_name, str):
+                raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页的用户或题目名称无效")
             verdict = STATUS_VERDICT[submission['status']]
-            problem_id = str(submission['pid'])
-            problem_name = problem_json[problem_id]['title']
             at = submission_timestamp
             result.append(SubmissionData(user, score, verdict, problem_id, problem_name, at))
         old_pages = old_pages + 1 if saw_old and not saw_newer else 0
