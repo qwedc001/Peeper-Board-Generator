@@ -28,11 +28,11 @@ jobs:
           persist-credentials: false
           submodules: true
       - name: Verify bundled theme fonts
-        working-directory: peeper/fonts
+        working-directory: src/peeper/assets/fonts
         run: sha256sum -c SHA256SUMS
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.13.13
       - run: uv sync --frozen --python "${{ matrix.python }}"
-      - run: .venv/bin/python -m test.audit
+      - run: .venv/bin/python -m tests.audit

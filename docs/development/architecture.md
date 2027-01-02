@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-    CLI[main.py] --> API[peeper.api]
+    CLI[peeper CLI] --> API[peeper.api]
     Bot[异步 Bot] --> Async[peeper.aio]
     Script[脚本或 GUI] --> Future[peeper.submit]
     Async --> Worker[后台线程池 · 4]
@@ -40,18 +40,26 @@ flowchart TD
 
 API 负责组合调用，CLI 负责参数、日志、退出码和文件输出。Handler 决定如何获取数据、是否刷新、如何选择历史排名。通用缓存函数只处理文件。调用方已有数据时可直接渲染，无需创建 Handler。名片中的头像和站点图标仍可能联网。
 
+CLI 实现在 `src/peeper/cli/`，控制台命令 `peeper` 与 `python -m peeper` 共用返回退出码的 `peeper.cli.main()`。帮助、版本和参数错误不创建日志、锁或数据目录。字体和提示语通过包资源接口读取；用户 Logo 和提示语由配置显式指定，缺省时不使用 Logo 并选用内置提示语，指定路径无效时报参数错误。
+
 ## 目录与职责
 
 ```text
-main.py                     CLI
-peeper/
+src/peeper/
 ├── __init__.py             公开函数
+├── __main__.py             python -m peeper
 ├── aio.py                  异步调用与后台提交
 ├── errors.py               错误码和异常封装
 ├── api.py                  获取数据、渲染及组合调用
 ├── registry.py             平台与主题注册表
-├── config.py               配置
+├── config.py               配置和显式素材路径
 ├── constants.py            版本常量
+├── cli/
+│   ├── parser.py           命令行参数定义
+│   └── runner.py           日志、退出码和文件输出
+├── assets/
+│   ├── tips.json           内置提示语
+│   └── fonts/              Na1co Sans 子模块、思源宋体、资源圆体和字体许可
 ├── handlers/
 │   ├── base.py             BasicHandler
 │   └── hydro/              handler、client、ranking、submission、user、refresh、errors、verdict
@@ -66,7 +74,6 @@ peeper/
 │   ├── worker.py           排队、超时与渲染线程生命周期
 │   ├── typography.py       字宽、字号、省略与截断重名处理
 │   └── engine.py           注册字体、测量页面、校验画布并输出 PNG
-├── fonts/                  Na1co Sans 子模块、思源宋体、资源圆体和字体许可
 ├── views/
 │   ├── shared/             基础 HTML、公共样式、标志、用户名、统计明细与页脚
 │   ├── misc/               渐变榜单与名片
@@ -74,13 +81,15 @@ peeper/
 │   ├── horizon/            朝夕、分时配色与提交曲线
 │   └── garden/             苔庭、植物插图与提交时段
 └── utils/                  HTTP、日期、缓存、文件锁和原子写入
-test/                       离线测试和 Hydro 集成测试
+tests/                      离线测试和 Hydro 集成测试
+examples/config.json        配置示例
+studio/                     仅源码仓库提供的主题编辑器
 ```
 
 ## 迁移原则
 
 - 新平台实现 `BasicHandler`，在注册表中绑定平台名称。平台特有的登录、增量排名和回退规则留在对应平台包中。
-- [新主题](themes.md)在 `views/<主题>/` 下提供 `board.html`、`user_card.html` 中的一个或两个入口，启动时自动发现。已注册主题缺失的视图回退至 Misc，未知主题报错。
+- [新主题](themes.md)在 `src/peeper/views/<主题>/` 下提供 `board.html`、`user_card.html` 中的一个或两个入口，启动时自动发现。已注册主题缺失的视图回退至 Misc，未知主题报错。
 - 每次出图用基础数据构造一个展示模型。简单字段通过 `property` 读取，重复使用的统计用 `cached_property` 在本次出图内复用。模型不做网络或文件操作。模板通过 `board` 或 `card` 读取展示数据，负责样式与版式。
 - 保留 `--full` 刷新昨日数据和 `--full YYYY-MM-DD` 仅读取历史数据的区别。
 
@@ -103,6 +112,8 @@ daily = get_daily(config, day, cache_only=True)
 render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.png")
 ```
 
+`Configs(path)` 默认把当前工作目录作为数据目录；需要固定位置时可传 `work_dir=...`。配置项 `logo` 和 `tips` 可显式指定本地 Logo 和提示语文件，相对路径以工作目录为基准。省略时使用默认图形标志和内置提示语；指定路径不存在、无法读取或图片无效时抛出 `ErrorCode.INVALID_ARGUMENT`。
+
 `generate_full(config)` 会按 Hydro 规则准备昨日和今日数据。传入 `target=date(...)` 则只读缓存。历史排名快照若位于该日结束前后四小时内，只需当日文件。其他情况下，Hydro 读取次日文件中的排名，保留原日提交并在图中注明排名来源。缺少必要文件时 Python API 抛出带有 `ErrorCode.CACHE_MISS` 的 `PeeperError`。
 
 `render_user_card(profile, config)` 接收 `UserProfileData`，也兼容已经组装好字段的 `UserCardInfo`。所有图片入口返回 `RenderedImage`，其中 `data` 是可直接发送的 PNG 字节，另有 `width`、`height` 和 `write_file(path)`。写入文件时请使用 `.png` 扩展名（不区分大小写）。其他扩展名或缺少扩展名时，`write_file` 会在打开文件前抛出 `ErrorCode.INVALID_ARGUMENT`，CLI 会在取数前报参数错误。`--version` 的文本输出不限扩展名。
@@ -111,22 +122,22 @@ render_daily(daily, config, target=day, mode="rank", limit=20).write_file("rank.
 
 | 旧入口 | 当前实现 | 状态 |
 | --- | --- | --- |
-| main.py 直接创建 Hydro 和 Misc | peeper.api、peeper.registry | CLI 复用公开函数，生成失败返回非零退出码 |
-| module/Hydro | peeper/handlers/hydro | 登录和请求头集中在 client，排名计算及回退由 Handler 负责 |
-| module/structures.py | peeper/models | 继续读取平铺式旧排名和缺少注册时间的用户记录 |
-| module/submission.py、board/misc.py 的统计函数 | peeper/statistics | 抽出提交统计、排名和展示数据整理 |
-| module/board | peeper/views | 拆分榜单、组件和名片，保留共享布局 |
-| module/utils.py | peeper/utils | 分离 HTTP、日期和 JSON 存取 |
+| 旧 main.py 直接创建 Hydro 和 Misc | src/peeper/cli、peeper.api、peeper.registry | 控制台命令与 python -m peeper 共用返回退出码的函数，生成失败返回非零退出码 |
+| module/Hydro | src/peeper/handlers/hydro | 登录和请求头集中在 client，排名计算及回退由 Handler 负责 |
+| module/structures.py | src/peeper/models | 继续读取平铺式旧排名和缺少注册时间的用户记录 |
+| module/submission.py、board/misc.py 的统计函数 | src/peeper/statistics | 抽出提交统计、排名和展示数据整理 |
+| module/board | src/peeper/views | 拆分榜单、组件和名片，保留共享布局 |
+| module/utils.py | src/peeper/utils | 分离 HTTP、日期和 JSON 存取 |
 
 第一阶段曾保留兼容层，第二阶段已移除。修复了 Hydro 缓存过题数按字符串排序的问题。命令行 `--version` 不再依赖配置或输出路径，`--performance_statistics` 将每张图片的生成及写入耗时追加到 performance.log。
 
 ### 验证与后续工作
 
-- `uv run --frozen python -m unittest test.api_tests` 单独验证公开 API、模拟平台、主题回退、资源释放和 Hydro 缓存，不访问真实站点。
-- 默认运行 `uv run --frozen python -m test.audit`，即使存在本地配置也只使用合成数据。见[离线审计与回归检查](../testing/offline-audit.md)。
+- `uv run --frozen python -m unittest tests.api_tests` 单独验证公开 API、模拟平台、主题回退、资源释放和 Hydro 缓存，不访问真实站点。
+- 默认运行 `uv run --frozen python -m tests.audit`，即使存在本地配置也只使用合成数据。见[离线审计与回归检查](../testing/offline-audit.md)。
 - 另在临时目录用单日快照生成历史 PNG，检查版本输出、未知榜单 ID 和缺少历史文件时的退出码。
 - 后续用真实 Hydro 环境复核登录、分页和用户名片。Hydro 返回结构化的 `UserProfileData`，今日统计和最近提交分别使用当日记录和跨日记录。
-- 当前支持从源码目录调用。主题和字体随源码提供，提示和可选的 `logo.png` 从工作目录下的 `data` 读取。独立安装包的资源分发尚未验证。
+- 包采用 `src` 布局，可构建并安装 wheel；四套主题、字体、提示语和许可随包分发。用户 Logo 和提示语通过配置显式传入。旧版文件存储和默认输出位置仍按本阶段工作，后续阶段再切换到存储接口与显式输出。
 
 ## 第二阶段 · 异步入口、回调和错误码
 
@@ -209,7 +220,7 @@ async def read_cached(config, day):
         raise
 ```
 
-离线验证使用 `uv run --frozen python -m unittest test.api_tests test.async_tests`，覆盖后台出图、事件循环响应、两类回调、异常链、取消与资源释放。
+离线验证使用 `uv run --frozen python -m unittest tests.api_tests tests.async_tests`，覆盖后台出图、事件循环响应、两类回调、异常链、取消与资源释放。
 
 ## 第三阶段 · 同一 Hydro 实例的并发刷新
 
@@ -300,4 +311,4 @@ CLI 在生成前取得共享目录锁，竞争者立即退出且不修改持锁�
 
 ### 离线验证
 
-`uv run --frozen python -m unittest -v test.refresh_tests` 使用临时目录和模拟的 Hydro HTTP 响应。10 个线程覆盖同实例双域。跨进程用 spawn 启动独立解释器，先确认第二个进程立即取锁会超时，再验证等待后跳过已完成脚本。另一个测试让持锁者在保存 rid 后直接退出，验证接管进程不重复提交。不同实例使用屏障验证可以同时进入提交阶段。
+`uv run --frozen python -m unittest -v tests.refresh_tests` 使用临时目录和模拟的 Hydro HTTP 响应。10 个线程覆盖同实例双域。跨进程用 spawn 启动独立解释器，先确认第二个进程立即取锁会超时，再验证等待后跳过已完成脚本。另一个测试让持锁者在保存 rid 后直接退出，验证接管进程不重复提交。不同实例使用屏障验证可以同时进入提交阶段。

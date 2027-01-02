@@ -456,7 +456,7 @@ wheels = [
 [[package]]
 name = "peeper-board-generator"
 version = "2.0.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "filelock" },
     { name = "jinja2" },

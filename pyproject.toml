@@ -1,9 +1,9 @@
 [project]
 name = "peeper-board-generator"
 version = "2.0.0"
-description = "An OJ Board Generator."
+description = "Generate online judge leaderboards and user cards as PNG images."
 license = "AGPL-3.0-only"
-license-files = ["LICENSE", "peeper/fonts/*/OFL.txt", "peeper/rendering/GRADIENTS-LICENSE.txt"]
+license-files = ["LICENSE", "src/peeper/assets/fonts/*/OFL.txt", "src/peeper/rendering/GRADIENTS-LICENSE.txt"]
 requires-python = ">=3.11"
 dependencies = [
     "filelock>=4.7.0",
@@ -16,3 +16,64 @@ dependencies = [
     "requests>=2.34.2",
     "takumi-py==0.5.0",
 ]
+
+[project.readme]
+content-type = "text/markdown"
+text = """
+# Peeper Board Generator
+
+根据 OJ 的提交记录和排名生成榜单和用户图片。安装包包含四套主题及其字体，需要 Python 3.11 或更高版本。
+
+```sh
+pip install peeper-board-generator
+```
+
+准备好本地配置后，可以生成今日榜单。
+
+```python
+from peeper import generate_now
+from peeper.config import Configs
+
+config = Configs("config.json").get_configs()[0]
+generate_now(config).write_file("today.png")
+```
+
+[Python API](https://github.com/qwedc001/Peeper-Board-Generator/blob/master/docs/development/architecture.md) · [主题预览](https://github.com/qwedc001/Peeper-Board-Generator/blob/master/docs/showcase/theme-gallery.md)
+"""
+
+[project.urls]
+Repository = "https://github.com/qwedc001/Peeper-Board-Generator"
+Documentation = "https://github.com/qwedc001/Peeper-Board-Generator/blob/master/docs/development/architecture.md"
+
+[project.scripts]
+peeper = "peeper.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+include = [
+    "/src/peeper/**/*.py",
+    "/src/peeper/views/**/*.html",
+    "/src/peeper/views/**/*.css",
+    "/src/peeper/views/**/*.svg",
+    "/src/peeper/rendering/ui-gradient.json",
+    "/src/peeper/rendering/GRADIENTS-LICENSE.txt",
+    "/src/peeper/assets/tips.json",
+    "/src/peeper/assets/fonts/*/OFL.txt",
+    "/src/peeper/assets/fonts/*/*.otf",
+    "/src/peeper/assets/fonts/*/*.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Regular.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Medium.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Bold.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Black.ttf",
+]
+exclude = [
+    "/src/peeper/assets/fonts/na1co-sans/source",
+    "/src/peeper/assets/fonts/na1co-sans/variable",
+    "/src/peeper/assets/fonts/na1co-sans/webfonts",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/peeper"]

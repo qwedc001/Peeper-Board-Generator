@@ -4,38 +4,38 @@
 
 ## 运行方式
 
-在仓库根目录运行 `uv run --frozen python -m test.audit`。先按[快速开始](../../README.md#快速开始)准备字体子模块和锁定的 Python 依赖。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
+在仓库根目录运行 `uv run --frozen python -m tests.audit`。先按[快速开始](../../README.md#快速开始)准备字体子模块和锁定的 Python 依赖。审计入口在 Python 进程内拦截常用 DNS 查询和 IP 连接，并在套件为空、失败或出现跳过时返回非零退出码。它不提供操作系统级网络隔离。单独定位问题可运行以下命令。
 
 ```sh
-uv run --frozen python -m unittest -v test.boundary_tests test.refresh_tests
-uv run --frozen python -m unittest -v test.api_tests test.async_tests test.image_tests
-uv run --frozen python -m unittest -v test.worker_tests test.typography_tests test.template_tests
-uv run --frozen python -m unittest -v test.palette_tests test.asset_tests test.model_tests
-uv run --frozen python -m unittest -v test.studio_tests test.discovery_tests
+uv run --frozen python -m unittest -v tests.boundary_tests tests.refresh_tests
+uv run --frozen python -m unittest -v tests.api_tests tests.async_tests tests.image_tests
+uv run --frozen python -m unittest -v tests.worker_tests tests.typography_tests tests.template_tests
+uv run --frozen python -m unittest -v tests.palette_tests tests.asset_tests tests.model_tests
+uv run --frozen python -m unittest -v tests.studio_tests tests.discovery_tests
 ```
 
 默认运行通用用例（`generic`）和本机对应的一组平台用例，要求零跳过。
 
-- 通用行为放在 `test/` 下的 `*_tests.py` 中，所有系统运行同一份。
+- 通用行为放在 `tests/` 下的 `*_tests.py` 中，所有系统运行同一份。
 - 只有依赖操作系统的行为才分到 `posix_tests.py` 和 `windows_tests.py`。两边用相同的测试类名和方法名配对，分别验证文件权限、打开文件时的替换、链接目录或文件、子进程渲染与事件循环使用的套接字对。
 - Windows 的 `socket.socketpair()` 需要通过本机 TCP 建立连接。审计只在创建套接字对期间允许该调用连接回环地址，普通本机连接仍会被拦截。
 
 ### 人工预览
 
-在 IDE 中单独运行 [VisualPreviewTests.test_render_theme_previews](../../test/visual_preview.py)，或执行 `uv run --frozen python -m test.visual_preview`。四个主题各生成昨日全榜、累计排名、打星与并列、用户名片共 16 张 PNG，写入 `preview/offline/`。默认测试不生成这些文件。
+在 IDE 中单独运行 [VisualPreviewTests.test_render_theme_previews](../../tests/visual_preview.py)，或执行 `uv run --frozen python -m tests.visual_preview`。四个主题各生成昨日全榜、累计排名、打星与并列、用户名片共 16 张 PNG，写入 `preview/offline/`。默认测试不生成这些文件。
 
-真实站点测试仅通过 `test.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
+真实站点测试仅通过 `tests.live_hydro` 显式运行，可能触发线上脚本，不能加入默认发现范围。GitHub Actions 在 PR 和 master 推送时使用 Linux、Python 3.11 / UTC 与 Python 3.13 / Asia/Shanghai 两组环境。
 
 ## 编辑器回归测试
 
-默认离线套件用今日榜和用户名片检查四套主题能否出图。`test.studio_tests` 还验证元素映射、缩放、草稿隔离、保存冲突和本地请求。
+默认离线套件用今日榜和用户名片检查四套主题能否出图。`tests.studio_tests` 还验证元素映射、缩放、草稿隔离、保存冲突和本地请求。
 
 修改编辑器前端时，可以在 Chromium 和 WebKit 分别运行下面的测试。首次安装 Playwright 和浏览器需要联网，使用编辑器本身无需安装它们。测试在临时目录操作主题副本，根据实际预览定位元素，检查样式修改和导出的 PNG。还会模拟保存后立即由 IDE 还原、延迟保存响应和读取头像期间改名，核对草稿、冲突、热更新和 JSON 导入导出。
 
 ```sh
 uv run --frozen --with playwright python -m playwright install chromium webkit
-uv run --frozen --with playwright python -m test.studio_browser
-uv run --frozen --with playwright python -m test.studio_browser --browser webkit
+uv run --frozen --with playwright python -m tests.studio_browser
+uv run --frozen --with playwright python -m tests.studio_browser --browser webkit
 ```
 
 ## 变更前先写出预期
@@ -73,7 +73,7 @@ uv run --frozen --with playwright python -m test.studio_browser --browser webkit
 只在专用测试站点显式执行以下命令。**它会向远端提交 problemStat 和 rp 刷新任务。**
 
 ```bash
-PEEPER_LIVE_CONFIG=/path/to/config.json uv run --frozen python -m unittest test.live_hydro
+PEEPER_LIVE_CONFIG=/path/to/config.json uv run --frozen python -m unittest tests.live_hydro
 ```
 
 验收使用配置文件中的第一个 Hydro 榜单，在独立临时目录运行。若配置了 `test.user.uid`，还会验证该用户的 QQ 号解析和名片生成。

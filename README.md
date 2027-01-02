@@ -25,7 +25,7 @@
 git clone --recursive https://github.com/qwedc001/Peeper-Board-Generator.git
 cd Peeper-Board-Generator
 uv sync --frozen
-cp -n config_example.json config.json
+cp -n examples/config.json config.json
 ```
 
 **2. 配置 Hydro**
@@ -37,16 +37,18 @@ cp -n config_example.json config.json
 **3. 生成今日榜单**
 
 ```bash
-uv run python main.py --now --id demo --output today.png
+uv run peeper --now --id demo --output today.png
 ```
 
 配置文件可包含多个榜单，并使用 `id` 进行唯一标识。上述命令指定生成 `id` 为 `demo` 的榜单，省略 `--id` 会按顺序生成全部榜单。
 
 命令执行成功后，图片将保存至 `today.png`。
 
+`uv run python -m peeper` 与 `uv run peeper` 等价。帮助、版本和参数错误不会在目录中写入文件。
+
 ## 常用命令
 
-在 `uv run python main.py` 后追加以下参数。完整选项见 `--help`。
+在 `uv run peeper` 后追加以下参数。完整选项见 `--help`。
 
 | 目标               | 参数                                     | 默认样图                                   |
 |------------------|----------------------------------------|----------------------------------------|
@@ -59,6 +61,8 @@ uv run python main.py --now --id demo --output today.png
 | 用户名片             | `--query_uid 1001` 或 `--query_name 李华` | [名片](docs/images/misc/card.png)        |
 
 默认图片保存在 `data/`。详见 [配置与输出](docs/README.md#配置与输出)。
+
+可选配置项 `logo` 和 `tips` 可分别指定自定义 Logo 图片与提示语 JSON 文件；省略时使用默认图形标志和内置提示语。相对路径以工作目录为基准，指定路径无效时会报错。
 
 ## 榜单主题
 
@@ -92,4 +96,4 @@ Copyright © 2023–2027 Floating-Ocean & qwedc001.
 
 Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）许可，请遵守相关条款。
 
-[Na1co Sans、思源宋体和资源圆体](peeper/fonts/README.md) 分别按其各自的 SIL Open Font License 1.1 许可使用。
+[Na1co Sans、思源宋体和资源圆体](src/peeper/assets/fonts/README.md) 分别按其各自的 SIL Open Font License 1.1 许可使用。
