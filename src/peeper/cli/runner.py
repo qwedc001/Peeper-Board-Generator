@@ -14,7 +14,7 @@ from unicodedata import normalize
 import peeper
 from peeper.config import Config, Configs
 from peeper.constants import VERSION_INFO
-from peeper.storage import FileStorage, MemoryStorage
+from peeper.storage import FileStorage
 
 from .parser import YESTERDAY, build_parser, parse_args
 
@@ -88,10 +88,10 @@ def _path_key(path: Path) -> str:
 
 def _jobs(args) -> list[tuple[Config, Path]]:
     """在第一次平台请求前确定所有输出，不让多个榜单写到同一路径。"""
-    storage = FileStorage(args.filestore) if args.filestore else MemoryStorage()
+    storage = FileStorage(args.filestore) if args.filestore else None
     # 存储会按需创建根目录及其父目录，不能让其中任何一级占用图片文件名。
     directories = set()
-    if isinstance(storage, FileStorage):
+    if storage is not None:
         directories = {_path_key(path) for path in (storage.root, *storage.root.parents)}
     configs = Configs(args.config, storage=storage).get_configs()
     if not configs:

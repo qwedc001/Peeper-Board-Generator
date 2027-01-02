@@ -114,7 +114,7 @@ class TestTemplates(TestCase):
         for mode in ("full", "rank"):
             doc = self.board(data, mode=mode)
             text = doc.find("body").text_content()
-            self.assertEqual(text.count("次日本地缓存"), 1)
+            self.assertEqual(text.count("次日快照"), 1)
             self.assertEqual(text.count("Peeper Board Generator"), 1)
             self.assertNotIn("EXCLUDE_ME", text)
         data.fallback_at = None
@@ -126,7 +126,7 @@ class TestTemplates(TestCase):
         history.incomplete = history.estimated = True
         history.fallback_at = datetime(2024, 6, 2, 0, 1)
         today = long_board(2)
-        today.stale = today.estimated = today.incomplete = True
+        today.estimated = today.incomplete = True
         today.snapshot_at = datetime(2024, 6, 2, 12, 35)
         for name in ("misc", "garden", "horizon", "press"):
             with self.subTest(theme=name):
@@ -139,9 +139,11 @@ class TestTemplates(TestCase):
                 for label in ("提交记录未覆盖全天", "次日", "2024-06-02 00:01", "估算"):
                     self.assertEqual(full.count(label), 1, label)
                 now = text(today)
-                for label in ("提交记录可能不完整", "12:35", "可能滞后"):
-                    self.assertIn(label, now)
-                self.assertNotIn("估算", now)
+                self.assertIn("提交记录可能不完整", now)
+                self.assertNotIn("滞后", now)
+                self.assertEqual(now.count("估算"), 1)
+                observed = long_board(2)
+                self.assertNotIn("估算", text(observed))
                 wa = text(DailyJson([], [], incomplete=True), verdict="Wrong Answer")
                 self.assertEqual(wa.count("提交记录可能不完整"), 1)
 

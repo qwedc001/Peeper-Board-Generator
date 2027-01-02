@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError
-from peeper.models import DailyJson, DailySnapshot, RankingData, UserData
+from peeper.models import DailySnapshot, RankingData, UserData
 from peeper.storage import BoardKey, FileStorage, InstanceKey, MemoryStorage
 
 
@@ -20,10 +20,24 @@ class TestStorage(unittest.TestCase):
 
     def test_profile_round_trip(self):
         user = UserData("A", "001", 42, "avatar", "status", "progress", "mail", "qq", "nick", "bio")
-        source = DailySnapshot(self.day, DailyJson([], [RankingData(user, "2", "1", False)]), self.stamp)
+        source = DailySnapshot(self.day, [], [RankingData(user, "2", "1", False)], self.stamp)
         for store in (MemoryStorage(), FileStorage(self.root)):
             store.write_snapshot(self.board, source)
             self.assertEqual(store.read_snapshot(self.board, self.day), source)
+
+    def test_invalid_accepted_preserves_previous_snapshot(self):
+        ranking = RankingData(UserData("A", "1", 0), "0", "1", False)
+        source = DailySnapshot(self.day, [], [ranking], self.stamp)
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            store.write_snapshot(self.board, source)
+            bad = store.read_snapshot(self.board, self.day)
+            for count in ("-1", "１", "", 1):
+                with self.subTest(store=type(store).__name__, count=count):
+                    bad.rankings[0].accepted = count
+                    with self.assertRaises(PeeperError) as caught:
+                        store.write_snapshot(self.board, bad)
+                    self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
+                    self.assertEqual(store.read_snapshot(self.board, self.day), source)
 
     def test_contract(self):
         for store in (MemoryStorage(), FileStorage(self.root)):
@@ -31,13 +45,13 @@ class TestStorage(unittest.TestCase):
                 self.assertIsNone(store.read_snapshot(self.board, self.day))
                 self.assertIsNone(store.read_state(self.key))
                 self.assertFalse(self.root.exists())
-                source = DailySnapshot(self.day, DailyJson([], []), self.stamp)
+                source = DailySnapshot(self.day, [], [], self.stamp)
                 store.write_snapshot(self.board, source)
-                source.data.stale = True
+                source.rankings.append(RankingData(UserData("A", "1", 0), "2", "1", False))
                 copy = store.read_snapshot(self.board, self.day)
-                self.assertFalse(copy.data.stale)
-                copy.data.estimated = True
-                self.assertFalse(store.read_snapshot(self.board, self.day).data.estimated)
+                self.assertEqual(copy.rankings, [])
+                copy.rankings.extend(source.rankings)
+                self.assertEqual(store.read_snapshot(self.board, self.day).rankings, [])
                 other = BoardKey("Hydro", "https://example.org/d/b/", "../x")
                 self.assertIsNone(store.read_snapshot(other, self.day))
                 state = {"rp": {"status": "running"}}
@@ -55,7 +69,7 @@ class TestStorage(unittest.TestCase):
 
     def test_restart_ignores_mtime_and_preserves_previous_on_failure(self):
         store = FileStorage(self.root)
-        source = DailySnapshot(self.day, DailyJson([], []), self.stamp)
+        source = DailySnapshot(self.day, [], [], self.stamp)
         store.write_snapshot(self.board, source)
         path = store.snapshot_path(self.board, self.day)
         self.assertTrue(path.resolve().is_relative_to(self.root.resolve()))

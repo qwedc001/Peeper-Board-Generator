@@ -12,19 +12,21 @@ from peeper.utils.storage import atomic_json
 
 from .base import BaseStorage, BoardKey, InstanceKey
 
+SNAPSHOT_VERSION = 2
+
 
 def _identifier(key: BoardKey | InstanceKey) -> str:
     kind = "board" if isinstance(key, BoardKey) else "instance"
     return resource_key(kind, json.dumps(astuple(key), separators=(",", ":")))
 
 
-def _read(path: Path) -> dict | None:
+def _read(path: Path, *, version: int) -> dict | None:
     try:
         with path.open(encoding="utf-8") as stream:
             record = json.load(stream)
     except FileNotFoundError:
         return None
-    if type(record["version"]) is not int or record["version"] != 1 or not isinstance(record["value"], dict):
+    if type(record["version"]) is not int or record["version"] != version or not isinstance(record["value"], dict):
         raise ValueError("未知的数据文件格式")
     return record["value"]
 
@@ -41,7 +43,7 @@ class FileStorage(BaseStorage):
 
     def read_snapshot(self, board: BoardKey, day: date) -> DailySnapshot | None:
         with wrap_errors(ErrorCode.CACHE_IO, "读取榜单快照失败"):
-            value = _read(self.snapshot_path(board, day))
+            value = _read(self.snapshot_path(board, day), version=SNAPSHOT_VERSION)
             if value is None:
                 return None
             snapshot = DailySnapshot.from_json(value)
@@ -51,11 +53,13 @@ class FileStorage(BaseStorage):
 
     def write_snapshot(self, board: BoardKey, snapshot: DailySnapshot) -> None:
         with wrap_errors(ErrorCode.CACHE_IO, "保存榜单快照失败"):
-            atomic_json(self.snapshot_path(board, snapshot.day), {"version": 1, "value": snapshot.to_json()})
+            atomic_json(self.snapshot_path(board, snapshot.day), {
+                "version": SNAPSHOT_VERSION, "value": snapshot.to_json(),
+            })
 
     def read_state(self, key: InstanceKey) -> dict | None:
         with wrap_errors(ErrorCode.CACHE_IO, "读取实例状态失败"):
-            return _read(self.state_path(key))
+            return _read(self.state_path(key), version=1)
 
     def write_state(self, key: InstanceKey, state: dict) -> None:
         atomic_json(self.state_path(key), {"version": 1, "value": state})

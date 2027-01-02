@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Peeper FileStorage board v1",
+  "type": "object",
+  "required": ["version", "value"],
+  "properties": {
+    "version": {"const": 1},
+    "value": {
+      "type": "object",
+      "required": [
+        "day",
+        "captured_at",
+        "refresh_batch",
+        "data",
+        "ranking_started_at",
+        "ranking_cutoff",
+        "submissions_through"
+      ],
+      "properties": {
+        "day": {"type": "string", "format": "date"},
+        "day_start": {"type": "string", "format": "date-time"},
+        "day_end": {"type": "string", "format": "date-time"},
+        "captured_at": {"type": "string", "format": "date-time"},
+        "refresh_batch": {"type": ["string", "null"]},
+        "data": {
+          "type": "object",
+          "required": ["submissions", "rankings", "snapshot_at", "fallback_at", "estimated", "incomplete", "stale"],
+          "properties": {
+            "submissions": {"type": "array", "items": {"$ref": "#/$defs/submission"}},
+            "rankings": {"type": "array", "items": {"$ref": "#/$defs/ranking"}},
+            "snapshot_at": {"type": ["string", "null"], "format": "date-time"},
+            "fallback_at": {"type": ["string", "null"], "format": "date-time"},
+            "estimated": {"type": "boolean"},
+            "incomplete": {"type": "boolean"},
+            "stale": {"type": "boolean"}
+          }
+        },
+        "ranking_started_at": {"type": ["string", "null"], "format": "date-time"},
+        "ranking_cutoff": {"type": ["string", "null"], "format": "date-time"},
+        "submissions_through": {"type": ["string", "null"], "format": "date-time"}
+      },
+      "dependentRequired": {"day_start": ["day_end"], "day_end": ["day_start"]}
+    }
+  },
+  "$defs": {
+    "user": {
+      "type": "object",
+      "required": ["uid", "name", "register_at"],
+      "properties": {
+        "uid": {"type": "string", "pattern": "\\S"},
+        "name": {"type": "string"},
+        "register_at": {"type": "integer"}
+      }
+    },
+    "submission": {
+      "type": "object",
+      "required": ["user", "score", "verdict", "problem_id", "problem_name", "at"],
+      "properties": {
+        "user": {"$ref": "#/$defs/user"},
+        "score": {"type": "number"},
+        "verdict": {"type": "string"},
+        "problem_id": {"type": ["string", "integer", "null"]},
+        "problem_name": {"type": "string"},
+        "at": {"type": "number"}
+      }
+    },
+    "ranking": {
+      "type": "object",
+      "required": ["user", "accepted", "rank", "unrated"],
+      "properties": {
+        "user": {"$ref": "#/$defs/user"},
+        "accepted": {"type": "string", "pattern": "^[0-9]+$"},
+        "rank": {"type": "string"},
+        "unrated": {"type": "boolean"}
+      }
+    }
+  }
+}

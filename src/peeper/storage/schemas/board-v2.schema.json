@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Peeper FileStorage board v2",
+  "type": "object",
+  "required": ["version", "value"],
+  "properties": {
+    "version": {"const": 2},
+    "value": {
+      "type": "object",
+      "required": [
+        "day",
+        "day_start",
+        "day_end",
+        "captured_at",
+        "refresh_batch",
+        "submissions",
+        "rankings",
+        "coverage"
+      ],
+      "properties": {
+        "day": {"type": "string", "format": "date"},
+        "day_start": {"type": "string", "format": "date-time"},
+        "day_end": {"type": "string", "format": "date-time"},
+        "captured_at": {"type": "string", "format": "date-time"},
+        "refresh_batch": {"type": ["string", "null"]},
+        "submissions": {"type": "array", "items": {"$ref": "#/$defs/submission"}},
+        "rankings": {"type": "array", "items": {"$ref": "#/$defs/ranking"}},
+        "coverage": {"enum": ["current", "complete", "partial"]}
+      }
+    }
+  },
+  "$defs": {
+    "user": {
+      "type": "object",
+      "required": ["uid", "name", "register_at"],
+      "properties": {
+        "uid": {"type": "string", "pattern": "\\S"},
+        "name": {"type": "string"},
+        "register_at": {"type": "integer"}
+      }
+    },
+    "submission": {
+      "type": "object",
+      "required": ["user", "score", "verdict", "problem_id", "problem_name", "at"],
+      "properties": {
+        "user": {"$ref": "#/$defs/user"},
+        "score": {"type": "number"},
+        "verdict": {"type": "string"},
+        "problem_id": {"type": ["string", "integer", "null"]},
+        "problem_name": {"type": "string"},
+        "at": {"type": "number"}
+      }
+    },
+    "ranking": {
+      "type": "object",
+      "required": ["user", "accepted", "rank", "unrated"],
+      "properties": {
+        "user": {"$ref": "#/$defs/user"},
+        "accepted": {"type": "string", "pattern": "^[0-9]+$"},
+        "rank": {"type": "string"},
+        "unrated": {"type": "boolean"}
+      }
+    }
+  }
+}

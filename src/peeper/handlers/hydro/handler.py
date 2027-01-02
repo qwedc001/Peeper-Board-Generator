@@ -20,7 +20,7 @@ from peeper.handlers.hydro.submission import (
     submission_limits,
 )
 from peeper.handlers.hydro.user import fetch_user
-from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionData, UserProfileData
+from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionCoverage, SubmissionData, UserProfileData
 from peeper.models.base.daily import local_day_bounds
 from peeper.statistics.ranking import best_rankings_by_uid, display_names
 from peeper.utils import get_site_icon_url
@@ -31,10 +31,6 @@ from .client import login
 from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
 
 logger = logging.getLogger(__name__)
-
-
-def _near_midnight(snapshot: DailySnapshot, end: datetime.datetime) -> bool:
-    return not snapshot.data.estimated and abs(snapshot.captured_at - end) <= datetime.timedelta(hours=4)
 
 
 def _uid_by_name(daily: DailyJson, name: str) -> str | None:
@@ -142,16 +138,24 @@ class HydroHandler(BasicHandler):
             return None
         if (snapshot.day_start, snapshot.day_end) != local_day_bounds(day):
             return None
+        if snapshot.captured_at.astimezone().date() not in (day, snapshot.day_end.date()):
+            return None
         # 通用快照允许任意字符串 UID，Hydro 的排除规则要求它能表示整数。
         with wrap_errors(ErrorCode.CACHE_IO, "Hydro 快照中的用户、名次或提交时间无效"):
-            for row in chain(snapshot.data.rankings, snapshot.data.submissions):
-                parse_uid(row.user.uid)
-            for ranking in snapshot.data.rankings:
+            for ranking in snapshot.rankings:
+                parse_uid(ranking.uid)
                 if not ranking.rank.isdecimal() or int(ranking.rank) < 1:
                     raise ValueError("名次无效")
             start, end = snapshot.day_start.timestamp(), snapshot.day_end.timestamp()
-            if any(not start <= row.at < end for row in snapshot.data.submissions):
+            if any(not start <= row.at < end for row in snapshot.submissions):
                 raise ValueError("提交不属于当前业务日")
+            # 手动导入的提交也需要遵循平台的统计口径。
+            submissions = [
+                row for row in snapshot.submissions
+                if parse_uid(row.user.uid) >= 0 and row.verdict != "Cancelled"
+            ]
+        if len(submissions) != len(snapshot.submissions):
+            return replace(snapshot, submissions=submissions)
         return snapshot
 
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
@@ -160,57 +164,16 @@ class HydroHandler(BasicHandler):
         if not cache_only and target in (day, day - datetime.timedelta(days=1)):
             submission_limits(self.config)
             self._refresh(day, retry_yesterday=target != day)
-        # 历史回退依赖两份快照。读者不建文件锁，重读确认目标日没有在读取期间被替换。
-        for _ in range(2):
-            snapshot = self._read_snapshot(target)
-            if snapshot is None:
-                break
-            if target == day:
-                return self._today(snapshot)
-            end = snapshot.day_end
-            incomplete = snapshot.submissions_through is None or snapshot.submissions_through < end
-            # 补抓时若已把次日原始观测与昨日提交一并保存，优先使用同一原子记录。
-            # 后续次日文件可能已被它自己的日终数据替换。
-            if (not snapshot.data.estimated and snapshot.refresh_batch
-                    and snapshot.captured_at.astimezone().date() == end.date()):
-                return self._history(snapshot, snapshot, incomplete, fallback=True)
-            if _near_midnight(snapshot, end):
-                # 手动导入的观测可能没有批次。零点之后的读数同样可能包含次日 AC。
-                return self._history(snapshot, snapshot, incomplete, fallback=snapshot.captured_at > end)
-            following = self._read_snapshot(target + datetime.timedelta(days=1))
-            if snapshot != self._read_snapshot(target):
-                continue
-            if following is None or following.data.estimated:
-                break
-            # 次日的提交日不一定是它的排名采集日。例如次日的快照也可能是补抓。
-            if following.captured_at.astimezone().date() != following.day:
-                break
-            return self._history(snapshot, following, incomplete, fallback=True)
-        raise PeeperError(ErrorCode.CACHE_MISS, f"缺少 {target} 的榜单或所需排名快照")
+        snapshot = self._read_snapshot(target)
+        if snapshot is None or (target == day and snapshot.captured_at >= snapshot.day_end):
+            raise PeeperError(ErrorCode.CACHE_MISS, f"缺少 {target} 的榜单快照")
 
-    def _history(self, target, source, incomplete, *, fallback=False) -> DailyJson:
-        data = target.data
-        data.incomplete |= incomplete
-        data.snapshot_at = None if fallback else source.captured_at
-        data.fallback_at = source.captured_at if fallback else None
-        data.estimated = source.data.estimated
-        data.stale = source.data.stale
-        # API 与今日榜均按 AC 数返回顺序编号，打星与并列由展示模型另行计算。
-        data.rankings = self.calculate_ranking([], source.data, 0)
-        return data
-
-    def _today(self, snapshot: DailySnapshot) -> DailyJson:
-        data = snapshot.data
-        data.snapshot_at = snapshot.captured_at
-        cutoff = snapshot.ranking_cutoff
-        if cutoff is not None and not data.estimated and cutoff >= snapshot.day_start:
-            data.rankings = self.calculate_ranking(data.submissions, data, cutoff.timestamp())
-        else:
-            # Hydro 只返回观测到的总数。提交时间和任务完成时间都不是统计截止点。
-            data.rankings = self.calculate_ranking([], data, 0)
-            data.stale = True
-        data.estimated = True
-        return data
+        # 历史排名已归档。今日分页截断时可能漏掉截止点前的 AC，无法可靠去重。
+        daily = snapshot.to_daily()
+        daily.rankings, daily.estimated = self._calculate_ranking(
+            daily.submissions if target == day and not daily.incomplete else [], daily, snapshot.captured_at.timestamp(),
+        )
+        return daily
 
     @staticmethod
     def _check_day(day: datetime.date):
@@ -229,129 +192,108 @@ class HydroHandler(BasicHandler):
             with self.instance_lock():
                 batch = HydroRefresh(self).ensure_locked()
                 self._check_day(day)
-                base, published = self._ensure_yesterday(
-                    day, batch, previous, current, retry_yesterday=retry_yesterday,
-                )
-                if not published:
-                    # 昨日保留了更好的日终观测，本次新排名要等写入今日快照才可见。
+                # 昨日已归档、今日提交抓取失败时，也能复用同批次排名。
+                observed = [
+                    item for item in (previous, current)
+                    if item and item.captured_at.astimezone().date() == day
+                ]
+                cached = next((item for item in reversed(observed) if item.refresh_batch == batch), None)
+                if cached and not self.refetch_ranking:
+                    base = cached
+                else:
+                    rankings = fetch_rankings(self.config)
+                    self._check_day(day)
+                    base = DailySnapshot(day, [], rankings, datetime.datetime.now().astimezone(), refresh_batch=batch)
+
+                # 归档固定首次次日排名，换批次、重读和补抓都不能用较晚的观测覆盖它。
+                first = observed[0] if observed else base
+                self._archive_yesterday(day, previous, first, retry=retry_yesterday or not cached)
+                if base is not cached and base is not first:
+                    # 新排名尚未落在任何快照，持有实例锁直到今日发布。
                     self._publish_today(day, base)
                     return
             self._publish_today(day, base)
 
     def _publish_today(self, day: datetime.date, base: DailySnapshot):
-        through = datetime.datetime.now().astimezone()
-        submissions = fetch_submissions(self.config, False)
+        rows = fetch_submissions(self.config, False)
         self._check_day(day)
-        partial = isinstance(submissions, PartialSubmissions)
-        self.config.storage.write_snapshot(self.config.board_key, replace(
-            base, day=day, day_start=None, day_end=None, submissions_through=None if partial else through,
-            data=DailyJson(list(submissions), base.data.rankings, incomplete=partial),
+        coverage = SubmissionCoverage.PARTIAL if isinstance(rows, PartialSubmissions) else SubmissionCoverage.CURRENT
+        self.config.storage.write_snapshot(self.config.board_key, DailySnapshot(
+            day, list(rows), base.rankings, base.captured_at, coverage, refresh_batch=base.refresh_batch,
         ))
 
-    def _ensure_yesterday(
-        self, day: datetime.date, batch: str, previous: DailySnapshot | None, current: DailySnapshot | None,
-        *, retry_yesterday: bool,
-    ) -> tuple[DailySnapshot, bool]:
-        storage, key = self.config.storage, self.config.board_key
-        yesterday = day - datetime.timedelta(days=1)
-        end, _ = local_day_bounds(day)
-        # 昨日已保存、今日提交抓取失败时，仍可复用同一批次的原始排名。
-        base = next((
-            item for item in (current, previous)
-            if item and not item.data.estimated and item.refresh_batch == batch
-            and item.captured_at.astimezone().date() == day
-        ), None)
-        same_batch = base is not None
-        if self.refetch_ranking:
-            # 只重读平台观测，实例脚本是否需要执行仍由 ensure_locked 判断。
-            base = None
-        published = base is not None
-        if base is None:
-            started = datetime.datetime.now().astimezone()
-            ranking = fetch_rankings(self.config)
-            self._check_day(day)
-            base = DailySnapshot(
-                day, DailyJson([], ranking), datetime.datetime.now().astimezone(),
-                ranking_started_at=started, refresh_batch=batch,
-            )
-
-        # 日终窗口只衡量排名的参考价值，不能证明昨天的提交已抓全。
-        if (previous and not previous.data.incomplete
-                and previous.submissions_through is not None and previous.submissions_through >= end):
-            submissions = previous.data.submissions
-            partial = False
-        elif previous and previous.data.incomplete and same_batch and not retry_yesterday:
-            # 同一批次已尝试补抓，今日榜不用每次重扫昨日。在线查询昨日榜时允许重新补抓。
-            return base, published
+    def _archive_yesterday(
+        self, day: datetime.date, previous: DailySnapshot | None, first: DailySnapshot, *, retry: bool,
+    ):
+        if previous and previous.coverage == SubmissionCoverage.COMPLETE:
+            if previous is first:
+                return
+            submissions = previous.submissions
+            coverage = SubmissionCoverage.COMPLETE
         else:
+            # 当日截断的记录到次日必须补抓。归档后仍有缺口，按需重试昨日榜。
+            if previous is first and previous.coverage == SubmissionCoverage.PARTIAL and not retry:
+                return
             rows = fetch_submissions(self.config, True)
             partial = isinstance(rows, PartialSubmissions)
+            coverage = SubmissionCoverage.PARTIAL if partial else SubmissionCoverage.COMPLETE
+            # 新提交可能把昨日记录挤到更深的页面，截断重试不应丢失更多记录。
             submissions = list(rows)
-            # 新提交会把昨日记录挤到更深的页面。截断的重试不能用更少的行覆盖旧观测。
-            # 提交模型不含稳定记录 ID，不能拼接两次结果，否则可能重复统计。
-            if partial and previous and len(previous.data.submissions) > len(submissions):
-                submissions = previous.data.submissions
-        best = base
-        if previous and not previous.data.estimated and (
-            (previous.refresh_batch == batch and previous.captured_at == base.captured_at)
-            # 同一天多次读取时保留最早的次日回退，不把午后的新增 AC 带回昨日。
-            or (previous.refresh_batch and end <= previous.captured_at <= base.captured_at)
-            # 日终前的实测优先于次日补抓，后者可能已包含新一天的 AC。
-            or (_near_midnight(previous, end) and previous.captured_at <= base.captured_at)
-        ):
-            best = previous
+            if partial and previous and len(previous.submissions) > len(submissions):
+                submissions = previous.submissions
         self._check_day(day)
-        if best is not previous or submissions is not previous.data.submissions:
-            storage.write_snapshot(key, replace(
-                best, day=yesterday, day_start=None, day_end=None, submissions_through=None if partial else end,
-                data=DailyJson(submissions, best.data.rankings, incomplete=partial),
-            ))
-        return base, published or best is base
+        self.config.storage.write_snapshot(self.config.board_key, DailySnapshot(
+            day - datetime.timedelta(days=1), submissions, first.rankings, first.captured_at,
+            coverage, refresh_batch=first.refresh_batch,
+        ))
 
     def login(self, credentials: dict) -> requests.Session:
         return login(self.url, credentials)
 
-    def _rankings(self, prior: DailyJson) -> list[RankingData]:
-        exclude_uid, exclude_time = exclusion_rules(self.config)
-        return [
-            replace(row, unrated=is_unrated_user(row.uid, row.user.register_at, exclude_uid, exclude_time))
-            for row in best_rankings_by_uid(prior.rankings).values()
-        ]
-
     def calculate_ranking(
         self, submissions: list[SubmissionData], prior: DailyJson, cutoff: float,
     ) -> list[RankingData]:
-        ranking_by_uid = best_rankings_by_uid(self._rankings(prior))
+        return self._calculate_ranking(submissions, prior, cutoff)[0]
+
+    def _calculate_ranking(
+        self, submissions: list[SubmissionData], prior: DailyJson, cutoff: float,
+    ) -> tuple[list[RankingData], bool]:
+        """同时记录是否实际补入了 AC，重复提交和重新排序都不算估算。"""
+        added = False
         exclude_uid, exclude_time = exclusion_rules(self.config)
+        # 每个 UID 只复制一次，随后修改副本，保留原始快照。
+        ranking_by_uid = {uid: replace(row) for uid, row in best_rankings_by_uid(prior.rankings).items()}
         # 至少能排除今日截止点之前已经过掉的题。更早历史未知，结果仍然是估算。
         solved = {
             (row.user.uid, row.problem_key) for row in submissions
             if row.at <= cutoff and row.verdict == "Accepted"
         }
         for submission in submissions:
-            if submission.at <= cutoff or submission.verdict != "Accepted":
+            if submission.at <= cutoff or submission.verdict != "Accepted" or parse_uid(submission.user.uid) < 0:
                 continue
             key = submission.user.uid, submission.problem_key
             if key in solved:
                 continue  # 排除同一道题重复ac
             solved.add(key)
-            rank = ranking_by_uid.get(submission.user.uid)
-            if rank is None:
-                # 新用户不会被昨日的 ranking 收录，需要根据今日提交补建记录
-                unrated = is_unrated_user(
-                    submission.user.uid, submission.user.register_at, exclude_uid, exclude_time
-                )
-                rank = RankingData(submission.user, "0", str(len(ranking_by_uid) + 1), unrated)
-                ranking_by_uid[submission.user.uid] = rank
-                logger.info("检测到新用户 (UID %s)，已补入今日榜单。", submission.user.uid)
+            uid = submission.user.uid
+            if uid not in ranking_by_uid:
+                ranking_by_uid[uid] = RankingData(submission.user, "0", "", False)
+            rank = ranking_by_uid[uid]
             rank.accepted = str(int(rank.accepted) + 1)
-        # 根据新的 accepted 数量重新排序
-        ranking = sorted(ranking_by_uid.values(), key=lambda x: int(x.accepted), reverse=True)
-        for i in range(len(ranking)):
-            ranking[i].rank = str(i + 1)
-        return ranking
+            added = True
+
+        ranking = sorted(ranking_by_uid.values(), key=lambda row: int(row.accepted), reverse=True)
+        for position, row in enumerate(ranking, 1):
+            row.rank = str(position)
+            row.unrated = is_unrated_user(row.uid, row.user.register_at, exclude_uid, exclude_time)
+        return ranking, added
 
     def get_user(self, *, uid: str | None = None, name: str | None = None) -> UserProfileData | None:
+        if uid is not None:
+            try:
+                parse_uid(uid)
+            except (TypeError, ValueError) as exc:
+                raise PeeperError(ErrorCode.INVALID_ARGUMENT, "Hydro UID 应为整数") from exc
         daily = self.get_daily(datetime.date.today())
         if name is not None:
             uid = _uid_by_name(daily, name)

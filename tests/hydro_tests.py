@@ -10,7 +10,7 @@ from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.ranking import fetch_rankings
 from peeper.handlers.hydro.submission import fetch_submissions
 from peeper.handlers.hydro.user import _extract_description, fetch_user
-from peeper.models import DailyJson, SubmissionData, UserData
+from peeper.models import DailyJson, DailySnapshot, SubmissionData, UserData
 from peeper.statistics.ranking import display_names, rank_submissions
 from peeper.statistics.submission import (
     analyze_hourly,
@@ -19,7 +19,6 @@ from peeper.statistics.submission import (
     summarize,
 )
 from peeper.utils import get_date_string
-from peeper.models import DailySnapshot
 from tests.offline_hydro import OfflineHydro
 
 
@@ -99,10 +98,10 @@ class TestHydro(OfflineHydro):
         self.assertEqual((user.name, user.qq), ("Alice", "123456"))
 
     def test_daily_json_save(self):
-        daily = DailyJson(fetch_submissions(self.config, False), fetch_rankings(self.config))
-        snapshot = DailySnapshot(date.today(), daily, datetime.now().astimezone())
+        rows = fetch_submissions(self.config, False)
+        snapshot = DailySnapshot(date.today(), rows, fetch_rankings(self.config), datetime.now().astimezone())
         self.config.storage.write_snapshot(self.config.board_key, snapshot)
-        self.assertEqual(self.handler.get_daily(date.today(), cache_only=True).submissions, daily.submissions)
+        self.assertEqual(self.handler.get_daily(date.today(), cache_only=True).submissions, rows)
 
     def test_daily_json_load(self):
         self.handler.get_daily(date.today())

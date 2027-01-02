@@ -145,11 +145,11 @@ class TestAPI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             config = Config({"handler": "Hydro", "url": "https://example.org/", "id": "demo"})
             config.storage.write_snapshot(config.board_key, DailySnapshot(
-                date(2025, 1, 1), DailyJson([], self.daily.rankings), datetime(2025, 1, 2).astimezone(),
+                date(2025, 1, 1), [], self.daily.rankings, datetime(2025, 1, 2).astimezone(),
             ))
             with patch.object(HydroHandler, "begin_session", side_effect=AssertionError):
                 result = get_daily(config, date(2025, 1, 1), cache_only=True, storage=config.storage)
-            self.assertIsNotNone(result.snapshot_at)
+            self.assertIsNotNone(result.fallback_at)
             self.assertEqual(result.rankings[0].uid, "1")
 
     def test_cleanup_on_failure(self):
@@ -186,6 +186,6 @@ class TestAPI(unittest.TestCase):
                 result = get_daily(config, date.today())
             login.return_value.close.assert_called_once()
             self.assertNotIn("session", config.get_config())
-            self.assertTrue(result.estimated)
+            self.assertFalse(result.estimated)
             self.assertEqual([row.accepted for row in result.rankings], ["100", "10", "9"])
             self.assertEqual(list(data_dir.iterdir()), [])

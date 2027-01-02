@@ -35,6 +35,8 @@ class TestEntryPoints(unittest.TestCase):
             [str(script), "--version"],
             [*module],
             [*module, "--now", "--full"],
+            [*module, "--rank", "0", "--request-dir", "request", "--filestore", "cache"],
+            [str(script), "--rank", "-1", "--filestore", "cache"],
             [*module, "--full", "2024-02-30"],
             [*module, "--now", "--filestore", ""],
             [*module, "--now", "--request-dir", " "],

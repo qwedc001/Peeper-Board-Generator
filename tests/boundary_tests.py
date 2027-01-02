@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from peeper import ErrorCode, PeeperError, generate_rank, get_daily, render_daily
+from peeper import ErrorCode, PeeperError, generate_rank, generate_user_card, get_daily, render_daily
 from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.errors import HydroErrorCode
 from peeper.handlers.hydro.refresh import HydroRefresh
@@ -313,11 +313,21 @@ class TestContracts(OfflineHydro):
         self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
         self.assertIsNone(self.config.storage.read_snapshot(self.config.board_key, date.today()))
 
+    def test_invalid_hydro_uid_never_refreshes(self):
+        for uid in ("foo", "1_2", " 42", "2/3", "1?x=2"):
+            with self.subTest(uid=uid), self.assertRaises(PeeperError) as caught:
+                generate_user_card(self.config, uid=uid)
+            self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+        self.assertFalse(self.paths)
+        self.assertFalse(self.scripts)
+
     def test_invalid_arguments_never_fetch(self):
         for call in [
             lambda: render_daily(None, self.config, target=date.today()),
             lambda: render_daily({}, self.config, target=date.today()),
             lambda: generate_rank(self.config, limit=True),
+            lambda: generate_rank(self.config, limit=0),
+            lambda: generate_rank(self.config, limit=-1),
             lambda: render_daily(
                 DailyJson([], []), self.config, target=date.today(), verdict=[]
             ),

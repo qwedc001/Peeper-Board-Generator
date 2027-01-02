@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError, get_daily, render_user_card
-from peeper.models import DailyJson, DailySnapshot, UserCardInfo
+from peeper.models import DailySnapshot, UserCardInfo
 from peeper.utils.storage import atomic_json
 from studio.workspace import Workspace
 from tests.refresh_tests import config
@@ -63,7 +63,7 @@ class TestPublication(unittest.TestCase):
         cfg = config(self.root)
         day = date(2024, 1, 1)
         midnight = datetime(2024, 1, 2).astimezone()
-        snapshot = DailySnapshot(day, DailyJson([], []), midnight)
+        snapshot = DailySnapshot(day, [], [], midnight)
         cfg.storage.write_snapshot(cfg.board_key, snapshot)
         path = cfg.storage.snapshot_path(cfg.board_key, day)
         os.utime(path, (1, 1))
@@ -72,7 +72,7 @@ class TestPublication(unittest.TestCase):
                 cfg.storage.write_snapshot(cfg.board_key, snapshot)
             self.assertEqual(exc.exception.code, ErrorCode.CACHE_IO)
             self.assertEqual(json.load(held)["value"], snapshot.to_json())
-            self.assertEqual(get_daily(cfg, day, cache_only=True).snapshot_at, midnight)
+            self.assertEqual(get_daily(cfg, day, cache_only=True).fallback_at, midnight)
         cfg.storage.write_snapshot(cfg.board_key, snapshot)
 
 

@@ -254,16 +254,9 @@ class BoardViewDataModel:
             stamp = data.fallback_at.strftime("%Y-%m-%d %H:%M")
             notes.append(
                 f"累计排名取自次日快照 · {stamp}" if compact
-                else f"{self.day}榜单数据过时，累计排名取自次日本地缓存（{stamp}）"
+                else f"累计排名取自次日快照（{stamp}）"
             )
-        if data.stale:
-            if data.snapshot_at and not data.fallback_at:
-                stamp = data.snapshot_at.strftime("%H:%M")
-                notes.append(f"累计排名采于 {stamp}，可能滞后" if compact else f"累计排名采于 {stamp}，平台统计可能滞后。")
-            else:
-                notes.append("累计排名可能滞后" if compact else "累计排名可能滞后。")
-        # 今日缺少可靠截止点时仅展示观测值，不能暗示又叠加了估算增量。
-        if data.estimated and not data.stale and self.cumulative_ranking and self.cumulative_ranking.rows:
+        if data.estimated and self.cumulative_ranking and self.cumulative_ranking.rows:
             notes.append(
                 "累计过题数为估算值" if compact else "累计过题数为估算值，重复通过往日已 AC 的题目可能被再次计入。"
             )

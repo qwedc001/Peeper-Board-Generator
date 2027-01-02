@@ -61,7 +61,7 @@ def build_parser() -> Parser:
         default=None,
         type=int,
         metavar="LIMIT",
-        help="生成当前过题数榜单，可附加查询上限 (默认 10，最多 100)",
+        help="生成当前过题数榜单，可附加查询上限 (正整数，默认 10，按 5 至 100 取值)",
     )
     required_para.add_argument("--query_uid", type=str, help="根据 uid 查询指定用户的信息，生成用户名片图片")
     required_para.add_argument(
@@ -93,6 +93,8 @@ def build_parser() -> Parser:
 
 def parse_args(parser: Parser, argv=None) -> argparse.Namespace:
     args = parser.parse_args(argv)
+    if args.rank is not None and args.rank <= 0:
+        parser.error("--rank 的排名上限应为正整数")
     if not args.config.strip():
         parser.error("--config 不能为空")
     if args.request_dir and args.output is not None:

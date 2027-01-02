@@ -25,12 +25,10 @@ def _theme(config: Config, override: str | None) -> str:
 
 
 def get_daily(config: Config, target: date, *, cache_only: bool = False, storage: BaseStorage | None = None) -> DailyJson:
-    if storage is not None:
-        config = config.copy(storage=storage)
     _validate_target(target)
     if type(cache_only) is not bool:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "cache_only 应为布尔值")
-    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request()) as handler:
+    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request(storage)) as handler:
         return handler.get_daily(target, cache_only=cache_only)
 
 
@@ -67,6 +65,7 @@ def _generate(
     mode: str,
     *,
     daily: DailyJson | None = None,
+    storage: BaseStorage | None = None,
     cache_only=False,
     verdict="Accepted",
     limit=10,
@@ -79,8 +78,8 @@ def _generate(
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "board_name 应为非空字符串")
     if type(config.get_config()["show_unrated"]) is not bool:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "show_unrated 应为布尔值")
-    if type(limit) is not int:
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为整数")
+    if type(limit) is not int or limit <= 0:
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "排名上限应为正整数")
     if type(separate_columns) is not bool:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "separate_columns 应为布尔值")
     if mode not in ("now", "rank", "full"):
@@ -94,9 +93,9 @@ def _generate(
     validate_config(config)
     if daily is None:
         if verdict == "Accepted":
-            daily = get_daily(config, target, cache_only=cache_only)
+            daily = get_daily(config, target, cache_only=cache_only, storage=storage)
         else:
-            with wrap_errors(ErrorCode.SOURCE, "获取当日提交失败"), get_handler(config.for_request()) as handler:
+            with wrap_errors(ErrorCode.SOURCE, "获取当日提交失败"), get_handler(config.for_request(storage)) as handler:
                 daily = handler.get_today_submissions()
     model = BoardViewDataModel(
         daily,
@@ -115,10 +114,9 @@ def generate_now(
     config: Config, *, verdict: str = "Accepted", theme: str | None = None, separate_columns: bool = True,
     storage: BaseStorage | None = None,
 ) -> RenderedImage:
-    if storage is not None:
-        config = config.copy(storage=storage)
     return _generate(
-        config, date.today(), "now", verdict=verdict, theme=theme, separate_columns=separate_columns
+        config, date.today(), "now", storage=storage,
+        verdict=verdict, theme=theme, separate_columns=separate_columns
     )
 
 
@@ -126,11 +124,10 @@ def generate_full(
     config: Config, *, target: date | None = None, theme: str | None = None, separate_columns: bool = True,
     storage: BaseStorage | None = None,
 ) -> RenderedImage:
-    if storage is not None:
-        config = config.copy(storage=storage)
     day = target if target is not None else date.today() - timedelta(days=1)
     return _generate(
-        config, day, "full", cache_only=target is not None, theme=theme, separate_columns=separate_columns
+        config, day, "full", storage=storage,
+        cache_only=target is not None, theme=theme, separate_columns=separate_columns
     )
 
 
@@ -138,10 +135,9 @@ def generate_rank(
     config: Config, *, limit: int = 10, theme: str | None = None, separate_columns: bool = True,
     storage: BaseStorage | None = None,
 ) -> RenderedImage:
-    if storage is not None:
-        config = config.copy(storage=storage)
     return _generate(
-        config, date.today(), "rank", limit=limit, theme=theme, separate_columns=separate_columns
+        config, date.today(), "rank", storage=storage,
+        limit=limit, theme=theme, separate_columns=separate_columns
     )
 
 
@@ -149,14 +145,12 @@ def generate_user_card(
     config: Config, *, uid: str | None = None, name: str | None = None, theme: str | None = None,
     storage: BaseStorage | None = None,
 ) -> RenderedImage:
-    if storage is not None:
-        config = config.copy(storage=storage)
     query = uid if uid is not None else name
     if (uid is not None and name is not None) or not isinstance(query, str) or not query.strip():
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "请指定 UID 或用户名中的一项")
     view = get_view(_theme(config, theme), "user")
     validate_config(config)
-    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request()) as handler:
+    with wrap_errors(ErrorCode.SOURCE, "获取平台数据失败"), get_handler(config.for_request(storage)) as handler:
         info = handler.get_user(uid=uid, name=name)
     if info is None:
         info = UserCardInfo(

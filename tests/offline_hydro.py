@@ -15,7 +15,7 @@ import requests
 from PIL import Image
 
 from peeper.config import Config
-from peeper.storage import MemoryStorage
+from peeper.storage import FileStorage, MemoryStorage
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,6 +42,9 @@ class OfflineHydro(unittest.TestCase):
         self.jitter = random.Random(185)
         self.records = []
         midnight = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        self.midnight = midnight.astimezone()
+        self.today = midnight.date()
+        self.yesterday = self.today - timedelta(days=1)
         for day in (midnight, midnight - timedelta(days=1)):
             for uid, status in [(2, 2), (3, 1), (2, 1)]:
                 self.records.append(
@@ -75,6 +78,13 @@ class OfflineHydro(unittest.TestCase):
 
         self.enterContext(patch("peeper.rendering.assets._fetch_image", fetch_image))
         self.enterContext(patch.object(requests.Session, "send", send))
+
+    def configs(self):
+        """同一场景分别验证客户端内存和文件快照。"""
+        for store in (MemoryStorage(), FileStorage(self.root / "snapshots")):
+            self.paths.clear()
+            self.scripts.clear()
+            yield self.config.copy(storage=store)
 
     def respond(self, session, request):
         url = urlsplit(request.url)

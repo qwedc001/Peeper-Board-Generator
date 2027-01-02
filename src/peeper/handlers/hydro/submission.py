@@ -5,7 +5,7 @@ from dateutil.parser import isoparse
 
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
-from peeper.handlers.hydro.verdict import STATUS_VERDICT
+from peeper.handlers.hydro.verdict import STATUS_VERDICT, VERDICT_MAP
 from peeper.models import SubmissionData, UserData
 from peeper.utils import (
     fetch_url,
@@ -16,11 +16,12 @@ from peeper.utils import (
 from .client import auth_headers
 from .ranking import parse_uid
 
+# Hydro RecordModel 的自测和生成数据使用保留的比赛 ID，普通比赛提交仍计入。
+_SPECIAL_CONTESTS = {"0" * 24, "0" * 23 + "1"}
+
 
 def _check_need_skip(submission: dict) -> bool:
-    if submission['lang'] == '-' or (
-            'contest' in submission and submission['contest'] == '0' * 24):
-        # 自测提交记录，不计入
+    if submission["lang"] == "-" or submission.get("contest") in _SPECIAL_CONTESTS:
         return True
     if "hackTarget" in submission:
         # hack记录，不计入
@@ -29,7 +30,11 @@ def _check_need_skip(submission: dict) -> bool:
         # pending or 异常数据，不计入
         return True
 
-    return False
+    # 与 problemStat.udoc 的过滤条件保持一致。布尔值 True 也会命中字典键 1。
+    status = submission["status"]
+    if type(status) is not int:
+        raise PeeperError(ErrorCode.SOURCE, "提交记录的判题状态无效")
+    return status == VERDICT_MAP["Cancelled"] or parse_uid(str(submission["uid"])) < 0
 
 
 class PartialSubmissions(list[SubmissionData]):
@@ -54,13 +59,15 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
         time_start, time_end = get_yesterday_timestamp()
     else:
         time_start, time_end = get_today_timestamp()
-    seen_ids = set()
+    seen = {}
     lookback, limit = submission_limits(config)
     old_pages = 0
     submission_headers = auth_headers(config)
     for page in range(1, limit + 1):
         url = config.get_config()["url"] + f'record?all=1&page={page}'
         response_json = fetch_url(url, method='get', headers=submission_headers).json()
+        if response_json.get("page", page) != page:
+            raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页返回了其他页")
         record_json = response_json['rdocs']
         user_json = response_json['udict']
         problem_json = response_json['pdict']
@@ -69,18 +76,24 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
         if not record_json:
             return result
         page_ids = {str(row["_id"]) for row in record_json if row.get("_id") is not None}
-        if page_ids and page_ids <= seen_ids and all(row.get("_id") is not None for row in record_json):
+        if page_ids and page_ids.issubset(seen) and all(row.get("_id") is not None for row in record_json):
             raise PeeperError(ErrorCode.SOURCE, f"提交记录第 {page} 页未返回新记录")
         # Hydro 按记录 ID 分页。迟判或重判可能在更深页，不能按 judgeAt 推断后续页。
         saw_old = saw_newer = False
         for submission in record_json:
             if submission.get("_id") is not None:
                 record_id = str(submission["_id"])
-                if record_id in seen_ids:
+                # 记录被重判后 ID 不变。若已读到的判题结果改变，不能把旧 AC 写进快照。
+                observation = (submission.get("judgeAt"), submission.get("status"))
+                previous = seen.get(record_id)
+                if previous is not None and previous[0] is not None:
+                    if observation != previous:
+                        raise PeeperError(ErrorCode.SOURCE, "翻页期间提交判题结果发生变化")
                     continue
-                seen_ids.add(record_id)
-            if _check_need_skip(submission):
-                continue
+                seen[record_id] = observation
+            with wrap_errors(ErrorCode.SOURCE, f"提交记录第 {page} 页格式错误"):
+                if _check_need_skip(submission):
+                    continue
             submission_timestamp = isoparse(submission['judgeAt']).timestamp()
             if submission_timestamp < time_start:
                 saw_old = True
@@ -89,8 +102,6 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             if submission_timestamp > time_end:
                 continue
             uid = str(submission['uid'])
-            with wrap_errors(ErrorCode.SOURCE, f"提交记录第 {page} 页的用户编号无效"):
-                parse_uid(uid)
             name = user_json[uid]['uname']
             # 保持与排行榜用户名显示一样的逻辑
             if 'displayName' in user_json[uid] and user_json[uid]['displayName']:

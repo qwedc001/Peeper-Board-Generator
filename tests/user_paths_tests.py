@@ -96,7 +96,7 @@ class CommandPaths(OfflineHydro):
         day = date(2024, 1, 1)
         store = FileStorage(self.root / "history")
         stamp = datetime(2024, 1, 2).astimezone()
-        store.write_snapshot(self.config.board_key, DailySnapshot(day, DailyJson([], []), stamp))
+        store.write_snapshot(self.config.board_key, DailySnapshot(day, [], [], stamp))
         flags = ("--full", day.isoformat(), "--filestore", "history")
         chosen = self.root / "chosen.png"
         self.assertEqual(

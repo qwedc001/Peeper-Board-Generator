@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError, get_daily
-from peeper.models import DailyJson, DailySnapshot, RankingData, UserData
+from peeper.models import DailySnapshot, RankingData, UserData
 from peeper.storage import FileStorage, MemoryStorage
 from tests.offline_hydro import OfflineHydro
 
@@ -26,7 +26,7 @@ class TestRankingPublication(OfflineHydro):
         today = date.today()
         yesterday = today - timedelta(days=1)
         old = DailySnapshot(
-            today, DailyJson([], [RankingData(UserData("A", "2", 0), "8", "1", False)]),
+            today, [], [RankingData(UserData("A", "2", 0), "8", "1", False)],
             datetime.now().astimezone(), refresh_batch="old",
         )
         valid = self.respond

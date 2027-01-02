@@ -49,17 +49,25 @@ def fetch_rankings(config: Config) -> list[RankingData]:
     page = 1
     ranking_json_headers = auth_headers(config)
     ranking_raw_headers = {'Cookie': ranking_json_headers['Cookie']}
-    exclude_uid, exclude_time = exclusion_rules(config)
-    exclude_date = config.get_config().get("exclude_reg_date", "1970-01-01")
-    logging.info(f"排除规则：uid 在列表 {exclude_uid} 中，或注册时间早于 {exclude_date}（换算为时间戳为 {exclude_time}）的用户")
     seen = set()
+    expected_count = None
     while True:
         logging.debug(f'正在爬取第 {page} 页的排行榜记录')
         url = config.get_config()["url"] + f'ranking?page={page}'
         with wrap_errors(ErrorCode.SOURCE, f"排行榜第 {page} 页格式错误"):
             html = etree.HTML(fetch_url(url, method="get", headers=ranking_raw_headers).text)
-            users = fetch_url(url, method="get", headers=ranking_json_headers).json()["udocs"]
-            rows = _parse_page(html, users, len(result) + 1, exclude_uid, exclude_time)
+            payload = fetch_url(url, method="get", headers=ranking_json_headers).json()
+            if payload.get("page", page) != page:
+                raise PeeperError(ErrorCode.SOURCE, f"排行榜第 {page} 页返回了其他页")
+            # Hydro 按 RP 翻页，HTML 和 JSON 的当页用户吻合也可能跨页漏人。
+            if "ucount" in payload:
+                count = payload["ucount"]
+                if type(count) is not int or count < 0:
+                    raise PeeperError(ErrorCode.SOURCE, "排行榜用户总数无效")
+                if expected_count is not None and count != expected_count:
+                    raise PeeperError(ErrorCode.SOURCE, "翻页期间排行榜用户总数发生变化")
+                expected_count = count
+            rows = _parse_page(html, payload["udocs"], len(result) + 1)
         if not rows:
             break
         previous_size = len(seen)
@@ -68,10 +76,12 @@ def fetch_rankings(config: Config) -> list[RankingData]:
             raise PeeperError(ErrorCode.SOURCE, f"排行榜第 {page} 页未返回新用户或结束标记")
         result.extend(rows)
         page += 1
+    if expected_count is not None and len(seen) != expected_count:
+        raise PeeperError(ErrorCode.SOURCE, "排行榜实际用户数与平台总数不符")
     return result
 
 
-def _parse_page(html, users, first_rank, exclude_uid, exclude_time) -> list[RankingData]:
+def _parse_page(html, users, first_rank) -> list[RankingData]:
     """HTML 和 JSON 是两次请求。页内用户必须一致，才能把这次观测写入快照。"""
     if not isinstance(users, list):
         raise ValueError("排行榜用户列表格式错误")
@@ -99,6 +109,7 @@ def _parse_page(html, users, first_rank, exclude_uid, exclude_time) -> list[Rank
             raise ValueError("排行榜过题数或排名无效")
         href = person.xpath("./td[@class='col--user']/span/a[contains(@class, 'user-profile-name')]/@href")[0]
         uid = href.split("/user/")[1]
+        parse_uid(uid)
         user = by_uid.pop(uid)
         name = user["uname"]
         if not isinstance(name, str):
@@ -106,6 +117,6 @@ def _parse_page(html, users, first_rank, exclude_uid, exclude_time) -> list[Rank
         if user.get("displayName"):
             name = f"{user['displayName']} ({name})"
         registered = int(isoparse(user["regat"]).timestamp())
-        unrated = is_unrated_user(uid, registered, exclude_uid, exclude_time)
-        result.append(RankingData(UserData(name, uid, registered), str(int(accepted)), rank, unrated))
+        # 排除名单可能改变，取榜时再按当前配置打星。
+        result.append(RankingData(UserData(name, uid, registered), str(int(accepted)), rank, False))
     return result

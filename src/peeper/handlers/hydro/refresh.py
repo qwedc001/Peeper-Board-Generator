@@ -3,8 +3,8 @@
 import re
 import time
 from datetime import date, datetime
-from urllib.parse import urlsplit
 
+from peeper.config import site_parts
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.utils.http import fetch_url
 from peeper.utils.lock import timeout_seconds
@@ -25,19 +25,8 @@ def validate_scripts(scripts):
 
 
 def site_url(url: str) -> str:
-    parts = urlsplit(url)
-    if (
-        parts.scheme not in ("https", "http") or not parts.hostname or parts.username is not None
-        or parts.query or parts.fragment or "\\" in url
-    ):
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "Hydro 地址应为不带凭据、查询串或片段的站点 URL")
-    host = parts.netloc.lower()
-    if parts.scheme == "https":
-        host = host.removesuffix(":443")
-    elif parts.scheme == "http":
-        host = host.removesuffix(":80")
-    path = re.sub(r"/d/[^/]+$", "", parts.path.rstrip("/"))
-    return f"{parts.scheme}://{host}{path}"
+    origin, path = site_parts(url)
+    return origin + re.sub(r"/d/[^/]+$", "", path)
 
 
 def _unknown():
@@ -57,10 +46,7 @@ def _validate_state(state):
         raise TypeError("刷新记录格式错误")
     if set(state) - set(SCRIPTS):
         raise ValueError("未知的刷新任务")
-    for key in SCRIPTS:
-        if key not in state:
-            continue
-        entry = state[key]
+    for entry in state.values():
         if not isinstance(entry, dict):
             raise TypeError("刷新任务格式错误")
         if set(entry) - {"record_id", "started_at", "status", "completed_at", "observed_at", "source_url", "verdict"}:
@@ -121,10 +107,10 @@ class HydroRefresh:
     def _submit(self, script, state):
         headers = auth_headers(self.config)
         payload = {"id": script, "args": ""}
-        # A crash after POST but before receiving rid must not cause a second POST.
-        state[script] = {"status": "unknown", "started_at": time.time(), "source_url": self.url}
-        self._save(state)
         for attempt in range(2):
+            # 每次 POST 前持久化本次发起时间，避免 sudo 跨日或收到 rid 前中断后重复提交。
+            state[script] = {"status": "unknown", "started_at": time.time(), "source_url": self.url}
+            self._save(state)
             try:
                 response = fetch_url(self.url + "manage/script", headers=headers, json=payload).json()
                 rid = response.get("rid")
@@ -156,8 +142,6 @@ class HydroRefresh:
                 )
             except Exception as exc:
                 raise PeeperError(ErrorCode.AUTH, "Hydro sudo 验证失败", HydroErrorCode.SUDO_FAILED) from exc
-            state[script]["status"] = "unknown"
-            self._save(state)
 
     def _poll(self, script, state):
         entry = state[script]

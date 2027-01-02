@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from threading import Lock
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -10,6 +9,16 @@ from peeper.errors import ErrorCode, PeeperError
 
 if TYPE_CHECKING:
     from peeper.storage import BaseStorage, BoardKey
+
+
+def site_parts(url: str) -> tuple[str, str]:
+    """榜单与实例共用站点地址规则，返回规范化的源和不带尾斜杠的路径。"""
+    parts = urlsplit(url)
+    if (parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None
+            or parts.query or parts.fragment or "\\" in url):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "站点地址无效")
+    host = parts.netloc.lower().removesuffix(":443" if parts.scheme == "https" else ":80")
+    return f"{parts.scheme}://{host}", parts.path.rstrip("/")
 
 
 class Configs:
@@ -33,11 +42,12 @@ class Configs:
 class Config:
     def __init__(self, json_cfg: dict, *, storage: BaseStorage | None = None,
                  asset_root: str | Path | None = None):
+        from peeper.storage import MemoryStorage
+
         self.jsonCfg = json_cfg.copy()
         self.jsonCfg.setdefault("show_unrated", True)
         self._configured_storage = storage
-        self._storage = storage
-        self._init_lock = Lock()
+        self._storage = MemoryStorage() if storage is None else storage
         self.asset_root = Path(asset_root).resolve() if asset_root is not None else Path.cwd()
         if self.jsonCfg.get("url"):
             self.jsonCfg["url"] = self.jsonCfg["url"].rstrip("/") + "/"
@@ -52,12 +62,6 @@ class Config:
 
     @property
     def storage(self) -> BaseStorage:
-        from peeper.storage import MemoryStorage
-
-        if self._storage is None:
-            with self._init_lock:
-                if self._storage is None:
-                    self._storage = MemoryStorage()
         return self._storage
 
     @property
@@ -66,12 +70,8 @@ class Config:
 
         url = self.jsonCfg.get("url", "")
         if url:
-            parts = urlsplit(url)
-            if (parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None
-                    or parts.query or parts.fragment):
-                raise PeeperError(ErrorCode.INVALID_ARGUMENT, "站点地址无效")
-            host = parts.netloc.lower().removesuffix(":443" if parts.scheme == "https" else ":80")
-            url = f"{parts.scheme}://{host}{parts.path.rstrip('/')}/"
+            origin, path = site_parts(url)
+            url = f"{origin}{path}/"
         namespace = self.jsonCfg.get("namespace", "")
         if not isinstance(namespace, str):
             raise PeeperError(ErrorCode.INVALID_ARGUMENT, "namespace 应为字符串")

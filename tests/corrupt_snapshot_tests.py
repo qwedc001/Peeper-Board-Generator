@@ -23,7 +23,7 @@ class TestCorruptSnapshot(OfflineHydro):
             original = path.read_bytes()
             for name in ("submissions", "rankings"):
                 payload = json.loads(original)
-                payload["value"]["data"][name] = {}
+                payload["value"][name] = {}
                 path.write_text(json.dumps(payload))
                 before = [item.read_bytes() for item in paths]
                 for only in (True, False):
@@ -34,18 +34,18 @@ class TestCorruptSnapshot(OfflineHydro):
                     self.assertEqual(self.paths, [])
             path.write_bytes(original)
 
-    def test_invalid_rows_flags_and_version(self):
+    def test_invalid_rows_coverage_and_version(self):
         path = self.store.snapshot_path(self.config.board_key, self.day)
         original = path.read_bytes()
         for keys, bad in (
             (("version",), True),
-            (("value", "data", "rankings", 0, "accepted"), "—"),
-            (("value", "data", "rankings", 0, "unrated"), 0),
-            (("value", "data", "rankings", 0, "user", "uid"), None),
-            (("value", "data", "submissions", 0, "score"), True),
-            (("value", "data", "submissions", 0, "at"), float("nan")),
-            (("value", "data", "submissions", 0, "problem_id"), []),
-            (("value", "data", "incomplete"), "false"),
+            (("value", "rankings", 0, "accepted"), "—"),
+            (("value", "rankings", 0, "unrated"), 0),
+            (("value", "rankings", 0, "user", "uid"), None),
+            (("value", "submissions", 0, "score"), True),
+            (("value", "submissions", 0, "at"), float("nan")),
+            (("value", "submissions", 0, "problem_id"), []),
+            (("value", "coverage"), "unknown"),
         ):
             payload = json.loads(original)
             obj = payload
@@ -64,7 +64,7 @@ class TestCorruptSnapshot(OfflineHydro):
         for table, field, value in (("rankings", "uid", "oops"), ("rankings", "rank", "-2"),
                                     ("submissions", "uid", "bad"), ("submissions", "at", 0)):
             payload = json.loads(original)
-            row = payload["value"]["data"][table][0]
+            row = payload["value"][table][0]
             target = row["user"] if field == "uid" else row
             target[field] = value
             bad = json.dumps(payload).encode()
@@ -76,11 +76,21 @@ class TestCorruptSnapshot(OfflineHydro):
                 self.assertEqual(path.read_bytes(), bad)
                 self.assertEqual(self.paths, [])
 
+    def test_old_snapshot_stops_before_network_without_overwriting(self):
+        path = self.store.snapshot_path(self.config.board_key, self.day)
+        old = b'{"version": 1, "value": {"data": {}}}'
+        path.write_bytes(old)
+        with self.assertRaises(PeeperError) as caught:
+            get_daily(self.config, self.day)
+        self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
+        self.assertEqual(path.read_bytes(), old)
+        self.assertFalse(self.paths)
+
     def test_invalid_write_preserves_good_snapshot(self):
         key = self.config.board_key
         before = self.store.read_snapshot(key, self.day)
         bad = self.store.read_snapshot(key, self.day)
-        bad.data.rankings[0].accepted = "-1"
+        bad.rankings[0].accepted = "-1"
         with self.assertRaises(PeeperError) as error:
             self.store.write_snapshot(key, bad)
         self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)

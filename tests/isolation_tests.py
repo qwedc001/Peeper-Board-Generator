@@ -11,7 +11,7 @@ from PIL import Image
 
 from peeper import ErrorCode, PeeperError, get_daily
 from peeper.config import Configs
-from peeper.models import DailyJson, DailySnapshot
+from peeper.models import DailySnapshot
 from peeper.storage import FileStorage
 from tests.offline_hydro import OfflineHydro
 
@@ -25,7 +25,7 @@ class Isolation(OfflineHydro):
         self.args = ["--full", self.day.isoformat(), "--filestore", "history"]
         self.store = FileStorage(self.root / "history")
         captured_at = datetime(2024, 1, 2).astimezone()
-        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.day, DailyJson([], []), captured_at))
+        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.day, [], [], captured_at))
         self.cache = self.store.snapshot_path(self.config.board_key, self.day)
 
     def cli(self, *args):

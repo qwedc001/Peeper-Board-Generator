@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from peeper import ErrorCode, PeeperError, generate_user_card, get_daily, render_daily
 from peeper.cli.parser import parse_full_date
 from peeper.config import Config, Configs
-from peeper.models import DailyJson, DailySnapshot
+from peeper.models import DailySnapshot, RankingData, SubmissionCoverage, SubmissionData, UserData
 from peeper.models.view import BoardViewDataModel
 from peeper.storage import FileStorage
 from peeper.utils import rand_tips
@@ -63,7 +63,7 @@ class TestCLI(unittest.TestCase):
                 self.assertIn('url', cfg.get_config(), f"URL not found in {file}")
 
 
-class TestCacheFreshTime(unittest.TestCase):
+class TestHistoryCache(unittest.TestCase):
     """只看与榜单日对应的排名采集时间。修改文件时间不影响历史排名选择。"""
 
     DAY = date(2026, 7, 25)
@@ -77,28 +77,26 @@ class TestCacheFreshTime(unittest.TestCase):
         }, storage=self.store)
 
     def observe(self, moment):
-        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.DAY, DailyJson([], []), moment))
+        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.DAY, [], [], moment))
 
-    def test_fresh_time_is_capture_time_including_window_edges(self):
-        for delta in (timedelta(hours=-4), timedelta(0), timedelta(minutes=5), timedelta(hours=4)):
+    def test_midnight_starts_fallback_regardless_of_file_time(self):
+        for delta in (timedelta(hours=-9), timedelta(0), timedelta(hours=10)):
             with self.subTest(delta=delta):
                 self.observe(self.MIDNIGHT + delta)
                 path = self.store.snapshot_path(self.config.board_key, self.DAY)
                 os.utime(path, (1, 1))
                 daily = get_daily(self.config, self.DAY, cache_only=True)
-                if delta > timedelta(0):
+                if delta >= timedelta(0):
                     self.assertEqual(daily.fallback_at, self.MIDNIGHT + delta)
                     self.assertIsNone(daily.snapshot_at)
                 else:
                     self.assertEqual(daily.snapshot_at, self.MIDNIGHT + delta)
                     self.assertIsNone(daily.fallback_at)
 
-    def test_stale_cache_without_following_snapshot_is_unusable(self):
-        for delta in (timedelta(hours=-4, seconds=-1), timedelta(hours=4, seconds=1), timedelta(days=1)):
+    def test_observations_outside_the_two_local_days_are_unusable(self):
+        for delta in (timedelta(days=-2), timedelta(days=1)):
             with self.subTest(delta=delta):
                 self.observe(self.MIDNIGHT + delta)
-                path = self.store.snapshot_path(self.config.board_key, self.DAY)
-                os.utime(path, (self.MIDNIGHT.timestamp(), self.MIDNIGHT.timestamp()))
                 with self.assertRaises(PeeperError) as caught:
                     get_daily(self.config, self.DAY, cache_only=True)
                 self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
@@ -109,34 +107,21 @@ class TestCacheFreshTime(unittest.TestCase):
         self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
         self.assertEqual(list(self.store.root.iterdir()), [])
 
-    def test_falls_back_to_next_day_cache(self):
-        self._write_daily(self.DAY, self.MIDNIGHT - timedelta(hours=6), {"alice": 5, "bob": 3})
-        following = self.MIDNIGHT + timedelta(hours=5)
-        self._write_daily(self.DAY + timedelta(days=1), following, {"alice": 7, "bob": 3, "carol": 1})
+    def test_archived_fallback_renders_even_if_the_following_file_is_corrupt(self):
+        key = self.config.board_key
+        user = UserData("Alice", "2", 0)
+        row = SubmissionData(user, 100, "Accepted", "A", "A", self.MIDNIGHT.timestamp() - 60)
+        after = self.MIDNIGHT + timedelta(hours=5)
+        self.store.write_snapshot(key, DailySnapshot(
+            self.DAY, [row], [RankingData(user, "7", "1", False)], after, SubmissionCoverage.COMPLETE,
+        ))
+        self.store.snapshot_path(key, self.DAY + timedelta(days=1)).write_text("{")
         daily = get_daily(self.config, self.DAY, cache_only=True)
+        self.assertEqual(daily.fallback_at, after)
+        self.assertEqual(daily.submissions, [row])
         model = BoardViewDataModel(daily, self.DAY, mode="full", show_unrated=False)
-        self.assertIsNone(daily.snapshot_at)
-        self.assertEqual(daily.fallback_at, following)
-        self.assertEqual([row.user.name for row in model.cumulative_ranking.rows], ["alice", "bob", "carol"])
-        self.assertEqual(len(daily.submissions), 2)
         self.assertIn("次日", model.note)
         self.assertGreater(render_daily(daily, self.config, target=self.DAY, mode="full").width, 0)
-        original = self.store.read_snapshot(self.config.board_key, self.DAY)
-        self.assertEqual(len(original.data.rankings), 2)
-
-    def _write_daily(self, day: date, moment: datetime, accepted: dict[str, int]):
-        users = list(accepted)
-        submissions = [{
-            "user": {"name": name, "uid": str(idx + 1), "register_at": 0},
-            "score": 100, "verdict": "Accepted", "problem_id": f"p{idx}",
-            "problem_name": f"Problem {idx}", "at": datetime.combine(day, datetime.min.time()).timestamp() + idx,
-        } for idx, name in enumerate(users)]
-        rankings = [{
-            "user": {"name": name, "uid": str(idx + 1), "register_at": 0},
-            "accepted": str(cnt), "rank": str(idx + 1), "unrated": False,
-        } for idx, (name, cnt) in enumerate(accepted.items())]
-        daily = DailyJson.from_json({"submissions": submissions, "rankings": rankings})
-        self.store.write_snapshot(self.config.board_key, DailySnapshot(day, daily, moment))
 
 
 class TestParseFullDate(unittest.TestCase):

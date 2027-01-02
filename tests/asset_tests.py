@@ -26,13 +26,14 @@ class TestAssets(TestCase):
         from peeper import ErrorCode, PeeperError, generate_now
 
         folder = Path(self.enterContext(TemporaryDirectory()))
-        config = Config({"tips": "tips.json"}, asset_root=folder)
+        config = Config({"board_name": "OJ", "tips": "tips.json"}, asset_root=folder)
         with patch("peeper.api.get_daily", side_effect=AssertionError("unexpected refresh")) as fetch:
             for text in ('{}', '[{}]', '[{"tips":"一句话"}]', '[{"tips":[123]}]', '[{"tips":[],"theme":1}]'):
                 (folder / "tips.json").write_text(text, encoding="utf-8")
-                with self.subTest(text=text), self.assertRaises(PeeperError) as caught:
-                    generate_now(config)
-                self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+                with self.subTest(text=text):
+                    with self.assertRaisesRegex(PeeperError, "提示语文件格式无效") as caught:
+                        generate_now(config)
+                    self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
             fetch.assert_not_called()
 
     def test_bundled_fonts_and_tips_are_package_resources(self):

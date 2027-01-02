@@ -1,6 +1,6 @@
 [project]
 name = "peeper-board-generator"
-version = "2.0.0"
+version = "2.1.0"
 description = "Generate online judge leaderboards and user cards as PNG images."
 license = "AGPL-3.0-only"
 license-files = ["LICENSE", "src/peeper/assets/fonts/*/OFL.txt", "src/peeper/themes/misc/GRADIENTS-LICENSE.txt"]
@@ -47,6 +47,7 @@ Documentation = "https://github.com/qwedc001/Peeper-Board-Generator/blob/master/
 
 [project.scripts]
 peeper = "peeper.cli:main"
+peeper-migrate = "peeper.storage.migrate:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]
@@ -55,6 +56,7 @@ build-backend = "hatchling.build"
 [tool.hatch.build]
 include = [
     "/src/peeper/**/*.py",
+    "/src/peeper/storage/schemas/*.json",
     "/src/peeper/themes/**/*.html",
     "/src/peeper/themes/**/*.css",
     "/src/peeper/themes/**/*.svg",

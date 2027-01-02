@@ -152,7 +152,7 @@ class TestRefresh(unittest.TestCase):
             ThreadPoolExecutor(10) as pool,
         ):
             results = list(pool.map(run, range(10)))
-            self.assertTrue(all(item.estimated for item in results))
+            self.assertFalse(any(item.estimated for item in results))
             self.assertEqual(ranking.call_count, 2)
         self.assertEqual(submitted, ["problemStat", "rp"])
         self.assertEqual(len(list((self.root / "storage/boards").glob("*/*.json"))), 4)
@@ -361,6 +361,32 @@ class TestRefresh(unittest.TestCase):
         with patch(HTTP) as http:
             HydroHandler(cfg).reload_all(("rp",))
             http.assert_not_called()
+
+    def test_sudo_retry_after_midnight_dates_the_actual_post(self):
+        yesterday = (datetime.now() - timedelta(days=1)).timestamp()
+        today = time.time()
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            cfg = config(self.root, credentials={"password": "fixture"}).copy(storage=store)
+            owner = HydroHandler(cfg)
+            posts = []
+
+            def request(url, **kwargs):
+                if url.endswith("manage/script"):
+                    posts.append(store.read_state(owner.instance_key)["rp"])
+                    return reply(url="user/sudo") if len(posts) == 1 else reply(rid="abc")
+                if url.endswith("user/sudo"):
+                    return reply()
+                return reply(rdoc={"status": 1})
+
+            with patch("peeper.handlers.hydro.refresh.time") as clock, patch(HTTP, request):
+                clock.time.side_effect = [yesterday, today, today]
+                owner.reload_all(("rp",))
+                owner.reload_all(("rp",))
+            self.assertEqual([(p["status"], p["started_at"]) for p in posts],
+                             [("unknown", yesterday), ("unknown", today)])
+            saved = store.read_state(owner.instance_key)["rp"]
+            self.assertEqual(saved["status"], "completed")
+            self.assertEqual(saved["completed_at"], today)
 
     def test_lock_io_error(self):
         (self.root / "storage").write_text("not a directory")

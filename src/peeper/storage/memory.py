@@ -6,8 +6,8 @@ from copy import deepcopy
 from datetime import date
 from threading import Lock
 
-from peeper.errors import ErrorCode, PeeperError
-from peeper.models.base.daily import DailySnapshot
+from peeper.errors import ErrorCode, PeeperError, wrap_errors
+from peeper.models.base.daily import DailySnapshot, validate_snapshot_ranking
 from peeper.utils.lock import timeout_seconds
 
 from .base import BaseStorage, BoardKey, InstanceKey
@@ -33,7 +33,10 @@ class MemoryStorage(BaseStorage):
 
     def write_snapshot(self, board: BoardKey, snapshot: DailySnapshot) -> None:
         self._check_process()
-        value = deepcopy(snapshot)
+        with wrap_errors(ErrorCode.CACHE_IO, "保存榜单快照失败"):
+            value = deepcopy(snapshot)
+            for row in value.rankings:
+                validate_snapshot_ranking(row.accepted, row.rank, row.unrated)
         with self._guard:
             self._snapshots[board, snapshot.day] = value
 
