@@ -8,7 +8,7 @@
   <div class="credits">
     <div>
       <p class="brand"><b>Peeper Board Generator</b><span>{{ version }}</span></p>
-      <p>{{ "Data cutoff" if cutoff else "Generated at" }} {{ (cutoff or now).strftime("%Y/%m/%d %H:%M:%S") }}{{ period }}</p>
+      <p>{{ "Ranking observed at" if snapshot_at else "Generated at" }} {{ (snapshot_at or now).strftime("%Y/%m/%d %H:%M:%S") }}{{ period }}</p>
       {% if source %}<p class="source">From {{ source }}{{ period }}</p>{% endif %}
       {% if detailed %}<p>{{ palette.name }}.</p>{% endif %}
     </div>

@@ -4,7 +4,7 @@
 
 | 入口 | 调用方式 | 主要数据 |
 | --- | --- | --- |
-| `board.html` | `--now`、`--full`、`--rank` | `board`、`logo`、`tip`、`cutoff` |
+| `board.html` | `--now`、`--full`、`--rank` | `board`、`logo`、`tip`、`snapshot_at` |
 | `user_card.html` | `--query_uid`、`--query_name` | `card`、`timeline`、`social`、`metrics`、`avatar`、`logo`、Misc 的 `accent` |
 
 只提供一个入口时，其他视图回退到 Misc。未知主题会报错。`shared`、以点或下划线开头的目录不会被注册。每个入口还能访问 `source`、`now`、`version` 和 `copyright`。

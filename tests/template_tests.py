@@ -119,7 +119,7 @@ class TestTemplates(TestCase):
             self.assertNotIn("EXCLUDE_ME", text)
         data.fallback_at = None
         data.snapshot_at = datetime(2024, 6, 1, 23, 58)
-        self.assertIn("Data cutoff 2024/06/01 23:58:00", self.board(data).text_content())
+        self.assertIn("Ranking observed at 2024/06/01 23:58:00", self.board(data).text_content())
 
     def test_card_escapes_text_and_untrusted_style_values(self):
         card = UserCardInfo(
