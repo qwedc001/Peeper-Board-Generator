@@ -1,5 +1,6 @@
 """No OJ credentials or HTTP server required. Processes share only the data directory and test signals."""
 
+import json
 import multiprocessing
 import os
 import tempfile

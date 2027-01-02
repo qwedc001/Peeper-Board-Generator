@@ -3,6 +3,7 @@ import difflib
 import logging
 import re
 from collections import defaultdict
+from dataclasses import replace
 from decimal import Decimal
 from itertools import chain
 
@@ -14,22 +15,24 @@ from peeper.handlers.base import BasicHandler
 from peeper.handlers.hydro.ranking import fetch_rankings, is_unrated_user
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
 from peeper.handlers.hydro.user import fetch_user
-from peeper.models import DailyJson, RankingData, SubmissionData, UserProfileData
+from peeper.models import DailyJson, DailySnapshot, RankingData, SubmissionData, UserProfileData
 from peeper.statistics.ranking import best_rankings_by_uid, display_names
-from peeper.utils import get_site_icon_url, save_json
-from peeper.utils.cache import (
-    fresh_time,
-    get_cache_modified_time,
-    get_daily_json_path,
-    load_snapshot,
-)
-from peeper.utils.lock import file_mutex, resource_key, timeout_seconds
+from peeper.utils import get_site_icon_url
+from peeper.utils.lock import timeout_seconds
 from peeper.utils.text import matches_label, visible_name
 
 from .client import login
 from .refresh import SCRIPTS, HydroRefresh, site_url, validate_scripts
 
 logger = logging.getLogger(__name__)
+
+
+def _midnight(day: datetime.date) -> datetime.datetime:
+    return datetime.datetime.combine(day, datetime.time.min).astimezone()
+
+
+def _near_midnight(snapshot: DailySnapshot, end: datetime.datetime) -> bool:
+    return not snapshot.data.estimated and abs(snapshot.captured_at - end) <= datetime.timedelta(hours=4)
 
 
 def _uid_by_name(daily: DailyJson, name: str) -> str | None:
@@ -115,28 +118,57 @@ class HydroHandler(BasicHandler):
             self.config.get_config().pop("session", None)
 
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
-        today = datetime.date.today()
-        if not cache_only:
-            if target == today:
-                self.save_daily("now")
-            elif target == today - datetime.timedelta(days=1):
-                self.save_daily("full")
+        day = datetime.date.today()
+        if not cache_only and target in (day, day - datetime.timedelta(days=1)):
+            self._refresh(day)
+        # 历史回退依赖两份快照。读者不建文件锁，重读确认目标日没有在读取期间被替换。
+        storage, key = self.config.storage, self.config.board_key
+        for _ in range(2):
+            snapshot = storage.read_snapshot(key, target)
+            if snapshot is None:
+                break
+            if target == day:
+                return self._today(snapshot)
+            end = _midnight(target + datetime.timedelta(days=1))
+            incomplete = snapshot.submissions_through is not None and snapshot.submissions_through < end
+            if _near_midnight(snapshot, end):
+                return self._history(snapshot, snapshot, incomplete)
+            # 补抓时若已把次日原始观测与昨日提交一并保存，优先使用同一原子记录。
+            # 后续次日文件可能已被它自己的日终数据替换。
+            if snapshot.refresh_batch and snapshot.captured_at.astimezone().date() == end.date():
+                return self._history(snapshot, snapshot, incomplete, fallback=True)
+            following = storage.read_snapshot(key, target + datetime.timedelta(days=1))
+            if snapshot != storage.read_snapshot(key, target):
+                continue
+            if following is None:
+                break
+            # 次日的提交日不一定是它的排名采集日。例如次日的快照也可能是补抓。
+            if following.captured_at.astimezone().date() != following.day:
+                break
+            return self._history(snapshot, following, incomplete, fallback=True)
+        raise PeeperError(ErrorCode.CACHE_MISS, f"缺少 {target} 的榜单或所需排名快照")
 
-        day = target.isoformat()
-        data, modified = load_snapshot(self.config, False, day)
-        if target == today:
-            data.estimated = True
-            return data
-        return self._resolve_history(target, data, modified)
+    def _history(self, target, source, incomplete, *, fallback=False) -> DailyJson:
+        data = target.data
+        data.incomplete |= incomplete
+        data.snapshot_at = None if fallback else source.captured_at
+        data.fallback_at = source.captured_at if fallback else None
+        data.estimated = source.data.estimated
+        data.stale = source.data.stale
+        data.rankings = self._rankings(source.data)
+        return data
 
-    def _resolve_history(self, target: datetime.date, data: DailyJson, modified: float) -> DailyJson:
-        path = get_daily_json_path(self.config, False, target.isoformat())
-        data.snapshot_at = fresh_time(path, datetime.datetime.fromtimestamp(modified))
-        if data.snapshot_at is None:
-            following = (target + datetime.timedelta(days=1)).isoformat()
-            next_day, next_modified = load_snapshot(self.config, False, following)
-            data.rankings = next_day.rankings
-            data.fallback_at = datetime.datetime.fromtimestamp(next_modified)
+    def _today(self, snapshot: DailySnapshot) -> DailyJson:
+        data = snapshot.data
+        data.snapshot_at = snapshot.captured_at
+        cutoff = snapshot.ranking_cutoff
+        if cutoff is not None and not data.estimated and cutoff >= _midnight(snapshot.day):
+            data.rankings = self.calculate_ranking(data.submissions, data, cutoff.timestamp())
+        else:
+            # Hydro 只返回观测到的总数。提交时间和任务完成时间都不是统计截止点。
+            data.rankings = self.calculate_ranking([], data, 0)
+            data.stale = True
+        data.estimated = True
         return data
 
     @staticmethod
@@ -144,67 +176,88 @@ class HydroHandler(BasicHandler):
         if day != datetime.date.today():
             raise PeeperError(ErrorCode.SOURCE, "刷新期间日期发生变化，请重新获取榜单")
 
-    def _ensure_yesterday(self, mode: str, day: datetime.date):
-        path = get_daily_json_path(self.config, True)
-
-        def usable():
-            modified = get_cache_modified_time(path)
-            return modified is not None and (mode == "now" or modified.date() == datetime.date.today())
-
-        if usable():
-            return
-        with self.instance_lock():
-            if usable():
-                return
-            HydroRefresh(self).ensure_locked()
-            self._check_day(day)
-            ranking = fetch_rankings(self.config)
-            daily = DailyJson(fetch_submissions(self.config, True), ranking)
-            self._check_day(day)
-            save_json(self.config, daily, True)
-
-    def save_daily(self, mode: str):
-        day = datetime.date.today()
+    def _refresh(self, day: datetime.date):
+        storage, key = self.config.storage, self.config.board_key
         self._begin_refresh()
-        cfg = self.config.get_config()
-        # One board refresh touches yesterday and today. Always lock board before instance.
-        key = resource_key("board", self.config.board_id)
-        path = self.config.board_dir / ".locks" / f"{key}.lock"
-        with file_mutex(path, cfg.get("lock_timeout", 660)):
+        # 先锁本榜两日数据，再锁 Hydro 实例。直到排名发布都不能让另一个域发起刷新。
+        with storage.lock(key, timeout=self.config.get_config().get("lock_timeout", 660)):
             self._check_day(day)
-            self._ensure_yesterday(mode, day)
-            today_submissions = fetch_submissions(self.config, False)
+            with self.instance_lock():
+                batch = HydroRefresh(self).ensure_locked()
+                self._check_day(day)
+                base = self._ensure_yesterday(day, batch)
+            through = datetime.datetime.now().astimezone()
+            submissions = fetch_submissions(self.config, False)
             self._check_day(day)
-            ranking = self.calculate_ranking(today_submissions)
-            self._check_day(day)
-            save_json(self.config, DailyJson(today_submissions, ranking), False)
+            storage.write_snapshot(key, replace(
+                base, day=day, submissions_through=through,
+                data=DailyJson(submissions, base.data.rankings),
+            ))
+
+    def _ensure_yesterday(self, day: datetime.date, batch: str) -> DailySnapshot:
+        storage, key = self.config.storage, self.config.board_key
+        yesterday = day - datetime.timedelta(days=1)
+        end = _midnight(day)
+        previous = storage.read_snapshot(key, yesterday)
+        current = storage.read_snapshot(key, day)
+        # 昨日已保存、今日提交抓取失败时，仍可复用同一批次的原始排名。
+        base = next((
+            item for item in (current, previous)
+            if item and not item.data.estimated and item.refresh_batch == batch
+            and item.captured_at.astimezone().date() == day
+        ), None)
+        if base is None:
+            started = datetime.datetime.now().astimezone()
+            ranking = fetch_rankings(self.config)
+            base = DailySnapshot(
+                day, DailyJson([], ranking), datetime.datetime.now().astimezone(),
+                ranking_started_at=started, refresh_batch=batch,
+            )
+
+        # 日终窗口只衡量排名的参考价值，不能证明昨天的提交已抓全。
+        if previous and previous.submissions_through is not None and previous.submissions_through >= end:
+            submissions = previous.data.submissions
+        else:
+            submissions = fetch_submissions(self.config, True)
+        best = base
+        if previous and _near_midnight(previous, end) and (
+            abs(previous.captured_at - end) <= abs(base.captured_at - end)
+        ):
+            best = previous
+        self._check_day(day)
+        if best is not previous or submissions is not previous.data.submissions:
+            storage.write_snapshot(key, replace(
+                best, day=yesterday, submissions_through=end,
+                data=DailyJson(submissions, best.data.rankings),
+            ))
+        return base
 
     def login(self, credentials: dict) -> requests.Session:
         return login(self.url, credentials)
 
-    def calculate_ranking(self, submissions: list[SubmissionData]) -> list[RankingData]:
-        logger.info("正在根据昨日排名和今日提交计算当前排名")
-        yesterday, file_timestamp = load_snapshot(self.config, True)
-        ranking_by_uid = best_rankings_by_uid(yesterday.rankings)
+    def _rankings(self, prior: DailyJson) -> list[RankingData]:
+        cfg = self.config.get_config()
+        exclude_uid = cfg.get("exclude_uid", [])
+        exclude_time = datetime.datetime.strptime(cfg.get("exclude_reg_date", "1970-01-01"), "%Y-%m-%d").timestamp()
+        return [
+            replace(row, unrated=is_unrated_user(row.uid, row.user.register_at, exclude_uid, exclude_time))
+            for row in best_rankings_by_uid(prior.rankings).values()
+        ]
 
-        # 获取当前配置中的排除规则
-        exclude_uid: list = self.config.get_config()["exclude_uid"]
-        exclude_time = datetime.datetime.strptime(
-            self.config.get_config()["exclude_reg_date"], "%Y-%m-%d"
-        ).timestamp()
-
-        # 按当前配置重新判定所有用户的 unrated 状态。
-        for rank in ranking_by_uid.values():
-            if rank.user.register_at > 0:
-                rank.unrated = is_unrated_user(
-                    rank.user.uid, rank.user.register_at, exclude_uid, exclude_time
-                )
-            else:
-                rank.unrated |= int(rank.user.uid) in exclude_uid  # fallback
-
-        solved = set()
+    def calculate_ranking(
+        self, submissions: list[SubmissionData], prior: DailyJson, cutoff: float,
+    ) -> list[RankingData]:
+        ranking_by_uid = best_rankings_by_uid(self._rankings(prior))
+        cfg = self.config.get_config()
+        exclude_uid = cfg.get("exclude_uid", [])
+        exclude_time = datetime.datetime.strptime(cfg.get("exclude_reg_date", "1970-01-01"), "%Y-%m-%d").timestamp()
+        # 至少能排除今日截止点之前已经过掉的题。更早历史未知，结果仍然是估算。
+        solved = {
+            (row.user.uid, row.problem_key) for row in submissions
+            if row.at <= cutoff and row.verdict == "Accepted"
+        }
         for submission in submissions:
-            if submission.at < file_timestamp or submission.verdict != "Accepted":
+            if submission.at <= cutoff or submission.verdict != "Accepted":
                 continue
             key = submission.user.uid, submission.problem_key
             if key in solved:

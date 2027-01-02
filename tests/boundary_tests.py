@@ -318,13 +318,12 @@ class TestContracts(OfflineHydro):
             return []
 
         with (
-            patch.object(HydroHandler, "_ensure_yesterday"),
             patch("peeper.handlers.hydro.handler.fetch_submissions", side_effect=fetch),
             self.assertRaises(PeeperError) as caught,
         ):
             get_daily(self.config, date.today())
         self.assertEqual(caught.exception.code, ErrorCode.SOURCE)
-        self.assertEqual(list((self.root / "data").glob("demo-*.json")), [])
+        self.assertIsNone(self.config.storage.read_snapshot(self.config.board_key, date.today()))
 
     def test_invalid_arguments_never_fetch(self):
         for call in [
@@ -350,7 +349,7 @@ class TestContracts(OfflineHydro):
         with HydroHandler(self.config) as handler:
             handler.begin_session()
             rows = fetch_submissions(handler.config, True)
-        self.assertEqual([r.at for r in rows], [int(stamp.timestamp())])
+        self.assertEqual([r.at for r in rows], [stamp.timestamp()])
 
     def test_live_config_selection_without_live_requests(self):
         path = self.root / "boards.json"
