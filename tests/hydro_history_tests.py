@@ -1,0 +1,52 @@
+"""双后端复核日终观测、提交覆盖和次日排名来源。"""
+
+from datetime import date, datetime, time, timedelta
+from unittest.mock import patch
+
+from peeper import get_daily
+from peeper.handlers.hydro.handler import HydroRefresh
+from peeper.models import DailyJson, DailySnapshot, RankingData, UserData
+from peeper.storage import FileStorage, MemoryStorage
+from tests.offline_hydro import OfflineHydro
+
+
+class TestHistory(OfflineHydro):
+    def setUp(self):
+        super().setUp()
+        self.today = date.today()
+        self.yesterday = self.today - timedelta(days=1)
+        self.midnight = datetime.combine(self.today, time.min).astimezone()
+
+    def configs(self):
+        for store in (MemoryStorage(), FileStorage(self.root / "history")):
+            self.paths.clear()
+            yield self.config.copy(storage=store)
+
+    @staticmethod
+    def rankings(count):
+        return [RankingData(UserData("Alice", "2", 0), str(count), "1", False)]
+
+    def test_yesterday_observation_takes_priority_over_closer_next_day(self):
+        before = self.midnight - timedelta(minutes=30)
+        after = self.midnight + timedelta(minutes=6)
+        for cfg in self.configs():
+            store, key = cfg.storage, cfg.board_key
+            store.write_snapshot(key, DailySnapshot(
+                self.yesterday, DailyJson([], self.rankings(100)), before,
+                submissions_through=before, refresh_batch="old",
+            ))
+            store.write_snapshot(key, DailySnapshot(
+                self.today, DailyJson([], self.rankings(102)), after, refresh_batch="new",
+            ))
+            with patch.object(HydroRefresh, "ensure_locked", return_value="new"):
+                result = get_daily(cfg, self.yesterday)
+            self.assertEqual(result.snapshot_at, before)
+            self.assertIsNone(result.fallback_at)
+            self.assertEqual(len(result.submissions), 3)
+            self.assertEqual(result.rankings[0].accepted, "100")
+            stored = store.read_snapshot(key, self.yesterday)
+            self.assertEqual(stored.captured_at, before)
+            self.assertEqual(stored.refresh_batch, "old")
+            self.assertEqual(stored.submissions_through, self.midnight)
+            self.assertEqual(get_daily(cfg, self.today, cache_only=True).rankings[0].accepted, "102")
+            self.assertNotIn("/ranking", self.paths)

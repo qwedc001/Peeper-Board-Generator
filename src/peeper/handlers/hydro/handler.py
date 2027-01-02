@@ -245,7 +245,8 @@ class HydroHandler(BasicHandler):
         best = base
         if previous and not previous.data.estimated and (
             (previous.refresh_batch == batch and previous.captured_at == base.captured_at)
-            or (_near_midnight(previous, end) and abs(previous.captured_at - end) <= abs(base.captured_at - end))
+            # 日终前的实测优先于次日补抓，后者可能已包含新一天的 AC。
+            or (_near_midnight(previous, end) and previous.captured_at <= base.captured_at)
         ):
             best = previous
         self._check_day(day)
