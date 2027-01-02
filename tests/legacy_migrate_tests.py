@@ -3,13 +3,15 @@
 import json
 import time
 from contextlib import redirect_stderr, redirect_stdout
-from datetime import datetime, time as clock, timedelta
+from datetime import datetime, timedelta
+from datetime import time as clock
 from io import StringIO
 
 from peeper import Peeper, PeeperError
+from peeper.cli.migrate import main
 from peeper.handlers.hydro import HydroHandler
+from peeper.migration.legacy import import_data
 from peeper.storage import DailySnapshot, FileStorage
-from peeper.migration.migrate import main
 from peeper.utils.lock import resource_key
 from tests.offline_hydro import OfflineHydro
 
@@ -44,6 +46,21 @@ class TestLegacyImport(OfflineHydro):
         args = [str(self.store.root), "--from-data", str(source or self.source), "--config", str(self.cfg)]
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
             return main([*args, *extra])
+
+    def test_skipped_board_warns_without_failing_the_import(self):
+        path = self.write_day(self.day)
+        skipped = self.source / "another-2026-01-02.json"
+        skipped.write_bytes(path.read_bytes())
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            results = list(import_data(self.source, self.store.root, self.cfg, zone=None, dry_run=True))
+        self.assertEqual((out.getvalue(), err.getvalue()), ("", ""))
+        self.assertEqual([item.level for item in results], ["warning", "info"])
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            code = main([str(self.store.root), "--from-data", str(self.source), "--config", str(self.cfg), "--dry-run"])
+        self.assertEqual(code, 0)
+        self.assertIn(str(skipped), err.getvalue())
+        self.assertIn(str(path), out.getvalue())
+        self.assertFalse(self.store.root.exists())
 
     def test_read_only_import_and_repeat(self):
         path = self.write_day(self.day)

@@ -56,9 +56,10 @@ src/peeper/
 ├── config.py               加载扁平配置、绑定存储和素材路径
 ├── constants.py            版本常量
 ├── client.py               Peeper 客户端
-├── migration/              peeper-migrate 入口和旧 data/ 导入逻辑
+├── migration/              upgrade.py 升级 v1 榜单，legacy.py 导入旧 data/
 ├── storage/                BaseStorage、MemoryStorage、FileStorage
 ├── cli/
+│   ├── migrate.py          peeper-migrate 参数、终端输出和退出码
 │   ├── parser.py           命令行参数定义
 │   └── runner.py           日志、退出码和文件输出
 ├── assets/
@@ -268,6 +269,8 @@ async def read_cached(config, day):
 | [v2](../../src/peeper/storage/schemas/board-v2.schema.json) | 自 2.1.0 起使用。提交和排名直接放在 `value` 下，保留业务日、日界、采集时刻和刷新批次。 |
 
 从 2.0.0 的 `data/` 导入时，文件名提供业务日，原排名可能包含增量。v2 用 `captured_at: null` 表示采集时间未知，此时只允许 `coverage: partial` 且 `refresh_batch: null`。只读查询保留过题数，不用文件修改时间推算采集时间。在线刷新不会把它当作原始排名。
+
+`peeper.cli.migrate` 负责解析参数、输出提示和返回退出码。`migration.upgrade.upgrade_boards` 和 `migration.legacy.import_data` 逐项返回迁移结果，遍历时才执行文件操作。警告写到标准错误，只有发生错误才返回 1。命令行参数错误返回 2。
 
 [迁移命令](../README.md#升级-v1-榜单) 逐份处理文件，不查相邻日期。替换 v1 文件前，逐条检查提交时间是否落在 `[day_start, day_end)`，次日零点的提交归入次日。v1 的 `incomplete` 为真或 `submissions_through` 为空时记为 `partial`，否则覆盖到次日零点时记为 `complete`，其余记为 `current`。迁移不会补算排名。旧的采集起点、统计截止时间和展示标记只留在备份里。
 

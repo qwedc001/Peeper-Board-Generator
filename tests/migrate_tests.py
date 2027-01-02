@@ -11,9 +11,10 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from peeper import Peeper
+from peeper.cli.migrate import main
+from peeper.migration.upgrade import upgrade_boards, upgrade_v1
 from peeper.models.base.daily import local_day_bounds
 from peeper.storage import BoardKey, FileStorage, InstanceKey
-from peeper.migration.migrate import main, upgrade_v1
 
 
 class TestMigration(unittest.TestCase):
@@ -46,6 +47,24 @@ class TestMigration(unittest.TestCase):
     def run_cli(self, *args):
         with redirect_stderr(StringIO()), redirect_stdout(StringIO()):
             return main([str(self.root), *args])
+
+    def test_core_reports_each_file_without_terminal_output(self):
+        bad = self.path.with_name("2000-01-01.json")
+        bad.write_text("{}")
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            results = list(upgrade_boards(self.root, zone=None, dry_run=True))
+        self.assertEqual((out.getvalue(), err.getvalue()), ("", ""))
+        self.assertEqual([item.level for item in results], ["error", "info"])
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            self.assertEqual(main([str(self.store.root), "--dry-run"]), 1)
+        self.assertIn(str(bad), err.getvalue())
+        self.assertIn(str(self.path), out.getvalue())
+        self.assertEqual(self.path.read_bytes(), self.original)
+
+    def test_missing_boards_is_an_argument_error(self):
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as error:
+            main([str(self.root / "missing")])
+        self.assertEqual(error.exception.code, 2)
 
     def test_dry_run_backup_idempotence_and_instance_isolation(self):
         instance = InstanceKey(handler="Hydro", instance_id="instance")

@@ -1,19 +1,19 @@
-"""离线导入旧 data/ 或升级 FileStorage 的榜单文件。普通取榜路径不执行迁移。"""
+"""离线升级 FileStorage 的 v1 榜单文件。"""
 
-import argparse
 import json
 import os
 import stat
-import sys
+from collections.abc import Iterator
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
-from peeper.errors import PeeperError
 from peeper.models.base.daily import DailySnapshot, SubmissionCoverage
 from peeper.storage.file import SNAPSHOT_VERSION
 from peeper.utils.lock import file_mutex
 from peeper.utils.storage import atomic_json
+
+from . import MIGRATION_ERRORS, MigrationResult
 
 
 def _timestamp(value: str) -> datetime:
@@ -34,7 +34,7 @@ def upgrade_v1(value: dict, zone: ZoneInfo | None = None) -> dict:
     day = date.fromisoformat(value["day"])
     if "day_start" not in value and "day_end" not in value:
         if zone is None:
-            raise ValueError("旧快照缺少日界，请指定原业务时区 --timezone")
+            raise ValueError("旧快照缺少日界，请指定原业务时区")
         start = datetime.combine(day, time.min, zone)
         end = datetime.combine(day + timedelta(days=1), time.min, zone)
     else:
@@ -105,58 +105,35 @@ def _migrate(path: Path, zone: ZoneInfo | None, dry_run: bool) -> str:
     return "已升级"
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="离线导入旧 data/ 或升级 FileStorage 榜单 v1 → v2")
-    parser.add_argument("root", type=Path, help="传给 --filestore 的根目录")
-    parser.add_argument("--from-data", type=Path, metavar="DIR", help="从旧 data/ 或 data/.boards/<摘要> 只读导入")
-    parser.add_argument("--config", type=Path, help="旧榜单对应的 Hydro 配置文件")
-    parser.add_argument("--dry-run", action="store_true", help="只检查，不写文件")
-    parser.add_argument("--timezone", help="原业务时区，例如 Asia/Shanghai。导入 data/ 默认使用本地时区")
-    args = parser.parse_args(argv)
-    try:
-        zone = ZoneInfo(args.timezone) if args.timezone else None
-    except (ZoneInfoNotFoundError, ValueError):
-        parser.error("无法读取指定的时区，请检查名称和本机时区数据库")
-
-    if args.from_data is not None:
-        from .legacy import import_data
-
-        if args.config is None:
-            parser.error("--from-data 需要 --config")
-        return import_data(args.from_data, args.root, args.config, zone, args.dry_run)
-    if args.config is not None:
-        parser.error("--config 仅用于 --from-data")
-    boards = args.root / "boards"
+def upgrade_boards(root: Path, zone: ZoneInfo | None, dry_run: bool) -> Iterator[MigrationResult]:
+    """逐份升级 FileStorage 榜单，单个文件失败不影响其他文件。"""
+    boards = root / "boards"
     if boards.is_symlink() or not boards.is_dir():
-        parser.error("根目录下缺少普通 boards 目录")
-    failed = 0
+        raise ValueError("根目录下缺少普通 boards 目录")
+    return _upgrade_files(boards, zone, dry_run)
+
+
+def _upgrade_files(boards: Path, zone: ZoneInfo | None, dry_run: bool) -> Iterator[MigrationResult]:
     try:
         entries = sorted(boards.iterdir())
     except OSError as exc:
-        print(f"无法读取目录  {boards}  {exc}", file=sys.stderr)
-        return 1
+        yield MigrationResult(level="error", message=f"无法读取目录  {boards}  {exc}")
+        return
     for board in entries:
         try:
             if not stat.S_ISDIR(board.lstat().st_mode):
                 continue
             paths = sorted(path for path in board.iterdir() if path.match("????-??-??.json"))
         except OSError as exc:
-            failed += 1
-            print(f"无法读取目录  {board}  {exc}", file=sys.stderr)
+            yield MigrationResult(level="error", message=f"无法读取目录  {board}  {exc}")
             continue
         for path in paths:
             try:
-                if args.dry_run:
+                if dry_run:
                     status = _migrate(path, zone, True)
                 else:
-                    with file_mutex(args.root / ".locks" / f"{board.name}.lock", timeout=0):
+                    with file_mutex(boards.parent / ".locks" / f"{board.name}.lock", timeout=0):
                         status = _migrate(path, zone, False)
-                print(f"{status}  {path}")
-            except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, PeeperError) as exc:
-                failed += 1
-                print(f"未升级  {path}  {exc}", file=sys.stderr)
-    return int(bool(failed))
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+                yield MigrationResult(message=f"{status}  {path}")
+            except MIGRATION_ERRORS as exc:
+                yield MigrationResult(level="error", message=f"未升级  {path}  {exc}")

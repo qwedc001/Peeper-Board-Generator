@@ -2,22 +2,27 @@
 
 import json
 import re
-import sys
+from collections.abc import Iterator
 from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from peeper.config import Configs
-from peeper.errors import PeeperError
 from peeper.handlers.hydro.handler import HydroHandler, validate_hydro_snapshot
 from peeper.handlers.hydro.refresh import SCRIPTS, _validate_state, site_url
-from peeper.models.base.daily import DailyJson, DailySnapshot, SubmissionCoverage, local_day_bounds
+from peeper.models.base.daily import (
+    DailyJson,
+    DailySnapshot,
+    SubmissionCoverage,
+    local_day_bounds,
+)
 from peeper.storage import FileStorage
 from peeper.utils.lock import resource_key
 
+from . import MIGRATION_ERRORS, MigrationResult
+
 _DATE_FILE = re.compile(r"(.+)-(\d{4}-\d{2}-\d{2})\.json")
-_ERRORS = (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, PeeperError)
 
 
 def _read(path: Path) -> dict:
@@ -82,13 +87,18 @@ def _import_state(store, handler, data_dir, dry_run):
             raise ValueError("目标已有不同的刷新记录，请核对后再导入")
         if existing is None and not dry_run:
             store.write_state(key, state)
-    print("已检查刷新记录" if dry_run else "已保留刷新记录", store.state_path(key))
+    status = "已检查刷新记录" if dry_run else "已保留刷新记录"
+    yield MigrationResult(message=f"{status} {store.state_path(key)}")
     for script, entry in state.items():
         if entry.get("status") in ("running", "unknown"):
-            print(f"{script} 状态为 {entry['status']}，在线取榜前请核对原站任务和来源地址", file=sys.stderr)
+            yield MigrationResult(
+                level="warning", message=f"{script} 状态为 {entry['status']}，在线取榜前请核对原站任务和来源地址"
+            )
 
 
-def import_data(source: Path, root: Path, config: Path, zone: ZoneInfo | None, dry_run: bool) -> int:
+def import_data(
+    source: Path, root: Path, config: Path, zone: ZoneInfo | None, dry_run: bool
+) -> Iterator[MigrationResult]:
     store = FileStorage(root)
     data_dir = source.parent.parent if source.parent.name == ".boards" else source
     try:
@@ -104,21 +114,21 @@ def import_data(source: Path, root: Path, config: Path, zone: ZoneInfo | None, d
                 raise ValueError("配置中需要唯一的 Hydro 榜单 id")
             boards[cfg.board_id] = HydroHandler(cfg)
         files = sorted(source.iterdir())
-    except _ERRORS as exc:
-        print(f"无法导入 {source}  {exc}", file=sys.stderr)
-        return 1
+    except MIGRATION_ERRORS as exc:
+        yield MigrationResult(level="error", message=f"无法导入 {source}  {exc}")
+        return
 
-    failed = matched = 0
+    matched = 0
     instances = set()
     for path in files:
         if path.name == ".boards":
-            print("自定义配置的缓存请分别指定 --from-data data/.boards/<摘要> 和对应配置", file=sys.stderr)
+            yield MigrationResult(level="warning", message="自定义配置的缓存请分别指定 data/.boards/<摘要> 和对应配置")
         match = _DATE_FILE.fullmatch(path.name)
         if not match:
             continue
         board_id, stamp = match.groups()
         if board_id not in boards:
-            print(f"配置中没有对应榜单，跳过 {path}", file=sys.stderr)
+            yield MigrationResult(level="warning", message=f"配置中没有对应榜单，跳过 {path}")
             continue
         matched += 1
         handler = boards[board_id]
@@ -126,22 +136,20 @@ def import_data(source: Path, root: Path, config: Path, zone: ZoneInfo | None, d
             key = handler.config.board_key
             item = _snapshot(path, date.fromisoformat(stamp), zone)
             if handler.instance_key not in instances:
-                _import_state(store, handler, data_dir, dry_run)
+                yield from _import_state(store, handler, data_dir, dry_run)
                 instances.add(handler.instance_key)
             with nullcontext() if dry_run else store.lock(key, timeout=0):
                 existing = store.read_snapshot(key, item.day)
-                if existing is not None:
-                    if existing != item:
-                        raise ValueError("目标已有不同榜单，保留原文件")
-                    print("已导入", path)
-                    continue
-                if not dry_run:
+                if existing is not None and existing != item:
+                    raise ValueError("目标已有不同榜单，保留原文件")
+                if existing is None and not dry_run:
                     store.write_snapshot(key, item)
-            print("待导入" if dry_run else "已导入", path, "→", store.snapshot_path(key, item.day))
-        except _ERRORS as exc:
-            failed += 1
-            print(f"未导入 {path}  {exc}", file=sys.stderr)
+            if existing is not None:
+                yield MigrationResult(message=f"已导入 {path}")
+            else:
+                status = "待导入" if dry_run else "已导入"
+                yield MigrationResult(message=f"{status} {path} → {store.snapshot_path(key, item.day)}")
+        except MIGRATION_ERRORS as exc:
+            yield MigrationResult(level="error", message=f"未导入 {path}  {exc}")
     if not matched:
-        print("未找到匹配的 <id>-YYYY-MM-DD.json，请核对配置和旧榜单目录", file=sys.stderr)
-        return 1
-    return int(bool(failed))
+        yield MigrationResult(level="error", message="未找到匹配的 <id>-YYYY-MM-DD.json，请核对配置和旧榜单目录")
