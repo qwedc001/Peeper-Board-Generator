@@ -46,6 +46,12 @@ def _unknown():
     )
 
 
+def _undated():
+    return PeeperError(
+        ErrorCode.SOURCE, "刷新已成功，无法确认完成日，请核查 Hydro 任务时间", HydroErrorCode.REFRESH_UNKNOWN
+    )
+
+
 def _validate_state(state):
     if not isinstance(state, dict):
         raise TypeError("刷新记录格式错误")
@@ -57,21 +63,23 @@ def _validate_state(state):
         entry = state[key]
         if not isinstance(entry, dict):
             raise TypeError("刷新任务格式错误")
-        if set(entry) - {"record_id", "started_at", "status", "completed_at", "source_url", "verdict"}:
+        if set(entry) - {"record_id", "started_at", "status", "completed_at", "observed_at", "source_url", "verdict"}:
             raise ValueError("刷新记录含未知字段")
         if "source_url" in entry:
             site_url(entry["source_url"])
-        if entry.get("status") == "running":
+        if entry.get("status") in ("running", "undated"):
             rid = entry.get("record_id")
             if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", rid):
                 raise ValueError("刷新任务 ID 无效")
-        if entry.get("status") == "completed":
-            date.fromtimestamp(entry["completed_at"])
-        if "started_at" in entry:
-            date.fromtimestamp(entry["started_at"])
+        required = {"completed": "completed_at", "undated": "observed_at"}.get(entry.get("status"))
+        for key in ("completed_at", "started_at", "observed_at"):
+            if key == required or key in entry:
+                if type(entry[key]) not in (int, float):
+                    raise ValueError("刷新时间格式错误")
+                date.fromtimestamp(entry[key])
 
 
-def _completion_time(record, entry):
+def _completion_time(record, entry, observed_at: float) -> float | None:
     # A resumed task may have completed before midnight. Never date it by the GET.
     stamp = record.get("judgeAt")
     if isinstance(stamp, str):
@@ -81,9 +89,11 @@ def _completion_time(record, entry):
                 return finished.timestamp()
         except (ValueError, OverflowError, OSError):
             pass
-    # Without a server timestamp only a task started today can be reused today.
-    # Old manually recovered entries may lack even a start time.
-    return entry.get("started_at", 0)
+    # 只有发起和观测成功都在同一业务日，才能在缺少 judgeAt 时确定完成日。
+    started = entry.get("started_at")
+    if started is not None and date.fromtimestamp(started) == date.fromtimestamp(observed_at):
+        return started
+    return None
 
 
 class HydroRefresh:
@@ -167,7 +177,14 @@ class HydroRefresh:
             if type(status) is not int:
                 raise _unknown()
             if status == VERDICT_MAP["Accepted"]:
-                entry.update(status="completed", completed_at=_completion_time(record, entry))
+                observed_at = time.time()
+                completed_at = _completion_time(record, entry, observed_at)
+                if completed_at is None:
+                    # 已知任务最晚在此刻完成。等到下一业务日就能安全发起新一轮。
+                    entry.update(status="undated", observed_at=observed_at)
+                    self._save(state)
+                    raise _undated()
+                entry.update(status="completed", completed_at=completed_at)
                 self._save(state)
                 return
             if status not in _PENDING:
@@ -192,6 +209,9 @@ class HydroRefresh:
             status = state.get(script, {}).get("status")
             if status == "running":
                 self._poll(script, state)
+            elif status == "undated":
+                if date.fromtimestamp(state[script]["observed_at"]) >= date.today():
+                    raise _undated()
             elif script in state and status not in ("completed", "failed"):
                 raise _unknown()
         for script in scripts:

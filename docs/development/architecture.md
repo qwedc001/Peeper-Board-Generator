@@ -251,12 +251,15 @@ async def read_cached(config, day):
 |---|---|
 | completed | 按脚本判断服务端 judgeAt 对应的本地自然日。无可靠完成时间时，只有当天发起的任务可当日复用 |
 | running | 同站点接管时使用提交方 source_url 和 record_id，缺少源地址时停止查询。不同站点需从原站点恢复。轮询超时返回 timeout / hydro.refresh_timeout，保留任务 |
+| undated | 已确认成功，缺少可靠完成日。当日返回 source / hydro.refresh_unknown，不重复提交。观测成功的次日可正常发起新一轮 |
 | failed | 远端明确失败时返回 source / hydro.refresh_failed。下次允许重试，已完成的另一脚本继续复用 |
 | unknown | 提交前先写入。若连接断开或进程在记录 rid 前退出，返回 source / hydro.refresh_unknown，停止自动重提 |
 | sudo 验证失败 | 返回 auth / hydro.sudo_failed |
 | 等锁超时 | 返回 lock_timeout，持锁者继续处理 |
 
 遇到 unknown 时，先暂停该实例的调用并核对 Hydro 管理记录。若已找到任务，在原记录上把 `status` 改为 `running` 并填入 `record_id`，保留 `source_url` 和 `started_at`，再从原站调用。旧记录缺少 `source_url` 时，核实提交站点及域后补全原地址。只有确认未提交或已明确失败时才把对应条目标记为 failed。保留其他脚本的记录。切勿删除正在使用中的锁文件。跨进程互斥无法替代服务器端幂等保证。
+
+遇到 `undated` 时，`observed_at` 仅记录首次确认成功的时间。若当天必须恢复，先暂停共享实例的调用，在原站核实任务号与实际完成时间。将对应脚本的 `status` 改为 `completed`，把真实完成时间以 Unix 秒数填入 `completed_at`，保留其他信息后重新取榜。无法核实就等到下一业务日，切勿把查询时间当作脚本完成时间。
 
 ### 离线验证
 

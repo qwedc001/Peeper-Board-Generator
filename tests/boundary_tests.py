@@ -68,8 +68,6 @@ class TestRecovery(unittest.TestCase):
         for stamp, reuse in [
             (previous.astimezone(UTC).isoformat(), False),
             (self.midnight.astimezone(UTC).isoformat(), True),
-            (None, False),
-            ("not a timestamp", False),
         ]:
             with self.subTest(stamp=stamp):
                 self.storage.write_state(
@@ -120,6 +118,8 @@ class TestRecovery(unittest.TestCase):
             [],
             {"status": "running"},
             {"status": "completed", "completed_at": "bad"},
+            {"status": "undated", "record_id": "old"},
+            {"status": "undated", "record_id": "old", "observed_at": False},
         ]:
             with self.subTest(entry=entry), patch(HTTP) as http:
                 self.storage.write_state(self.owner.instance_key, {"rp": entry})
@@ -161,7 +161,7 @@ class TestRecovery(unittest.TestCase):
         with patch(
             HTTP,
             side_effect=[
-                reply(rdoc={"status": 1}),
+                reply(rdoc={"status": 1, "judgeAt": yesterday.isoformat()}),
                 reply(rid="new"),
                 reply(rdoc={"status": 1}),
             ],
@@ -182,22 +182,6 @@ class TestRecovery(unittest.TestCase):
                     caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN
                 )
             http.assert_called_once()
-
-    def test_legacy_running_task_without_times_is_not_reused_as_today(self):
-        self.storage.write_state(self.owner.instance_key, {
-            "rp": {"status": "running", "record_id": "old", "source_url": self.owner.url}
-        })
-        with patch(
-            HTTP,
-            side_effect=[
-                reply(rdoc={"status": 1}),
-                reply(rid="new"),
-                reply(rdoc={"status": 1}),
-            ],
-        ) as http:
-            self.owner.reload_all(("rp",))
-        self.assertEqual(http.call_count, 3)
-        self.assertTrue(http.call_args_list[0].args[0].endswith("record/old"))
 
     def test_independent_instances_do_not_inherit_legacy_refresh(self):
         legacy = self.root / "data/reload_cache.json"
