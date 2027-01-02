@@ -4,7 +4,6 @@ import io
 import json
 import logging
 import os
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import chdir, redirect_stderr, redirect_stdout
 from contextvars import ContextVar
@@ -50,23 +49,12 @@ class CommandPaths(OfflineHydro):
 
     def invoke(self, *args):
         logger = logging.getLogger()
+        level, handlers = logger.level, logger.handlers.copy()
         output = io.StringIO()
-        with (
-            chdir(self.root),
-            patch.object(sys, "argv", ["peeper", *args]),
-            redirect_stderr(output),
-            redirect_stdout(output),
-            patch.object(logger, "handlers", []),
-        ):
-            level = logger.level
-            try:
-                code = cli_main()
-            except SystemExit as exc:
-                code = exc.code
-            finally:
-                for handler in logger.handlers:
-                    handler.close()
-                logger.setLevel(level)
+        with chdir(self.root), redirect_stderr(output), redirect_stdout(output):
+            code = cli_main(args)
+        self.assertEqual(logger.level, level)
+        self.assertEqual(logger.handlers, handlers)
         self.output = output.getvalue()
         return code
 

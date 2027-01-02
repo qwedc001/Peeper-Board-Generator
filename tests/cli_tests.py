@@ -42,6 +42,26 @@ class TestEntryPoints(unittest.TestCase):
                     self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(list(root.iterdir()), [])
 
+    def test_empty_queries_leave_existing_files_untouched(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / "config.json").write_text('[{"handler":"Hydro","id":"demo"}]', encoding="utf-8")
+        (root / "data").mkdir()
+        for folder in (root, root / "data"):
+            for suffix in ("user", "output"):
+                (folder / f"demo-{suffix}.png").write_bytes(b"previous")
+
+        def files():
+            return {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+        before = files()
+        for flag in ("--query_uid", "--query_name"):
+            for query in ("", "   "):
+                with self.subTest(flag=flag, query=query):
+                    result = self.run_command([sys.executable, "-m", "peeper", flag, query], root)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn(flag, result.stderr)
+                    self.assertEqual(files(), before)
+
     def test_help_matches_between_both_entries(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         module = self.run_command([sys.executable, "-m", "peeper", "--help"], root)

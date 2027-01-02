@@ -48,17 +48,20 @@ def generate(config: Config, args):
     return peeper.generate_user_card(config, uid=args.query_uid, name=args.query_name, theme=args.theme)
 
 
-def _log_arguments(directory: Path, args):
-    console_handler = logging.StreamHandler(sys.stderr)
-    console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-    file_handler = logging.FileHandler(directory / "info.log", encoding="utf-8")
-    file_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-
+@contextmanager
+def _logging(directory: Path, args):
     logger = logging.getLogger()
-    logger.setLevel(logging.DEBUG if args.verbose else logging.INFO)
-    logger.addHandler(console_handler)
-    logger.addHandler(file_handler)
-    return logger
+    formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    with ExitStack() as stack:
+        stack.callback(logger.setLevel, logger.level)
+        logger.setLevel(logging.DEBUG if args.verbose else logging.INFO)
+        handlers = [logging.StreamHandler(sys.stderr), logging.FileHandler(directory / "info.log", encoding="utf-8")]
+        for handler in handlers:
+            stack.callback(handler.close)
+            handler.setFormatter(formatter)
+            logger.addHandler(handler)
+            stack.callback(logger.removeHandler, handler)
+        yield logger
 
 
 def _version(args) -> int:
@@ -74,8 +77,7 @@ def _version(args) -> int:
     return 0
 
 
-def _execute(directory: Path, args) -> int:
-    logger = _log_arguments(directory, args)
+def _execute(directory: Path, args, logger: logging.Logger) -> int:
     write_status(directory, "running")
     try:
         configs = Configs(args.config, work_dir=Path.cwd()).get_configs()
@@ -99,8 +101,6 @@ def _execute(directory: Path, args) -> int:
                 folder = directory if args.request_dir else config.board_dir
                 folder.mkdir(parents=True, exist_ok=True)
                 output = folder / f"{config.board_id}-{suffix}.png"
-                # Invalidate the entire managed batch before attempting the first board.
-                output.unlink(missing_ok=True)
             outputs.append(output)
         for config, output in zip(configs, outputs, strict=True):
             board_id = config.board_id
@@ -138,7 +138,8 @@ def _run(args) -> int:
             except (OSError, PeeperError) as exc:
                 print(f"无法独占输出目录，请使用新的 --request-dir 路径。{exc}", file=sys.stderr)
                 return 1
-        return _execute(directory, args)
+        with _logging(directory, args) as logger:
+            return _execute(directory, args, logger)
 
 
 def main(argv=None) -> int:

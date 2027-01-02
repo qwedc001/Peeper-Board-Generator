@@ -74,13 +74,13 @@ class Isolation(OfflineHydro):
             get_daily(Configs(source, work_dir=self.root).get_configs()[0], date.today(), cache_only=True)
         self.assertEqual(error.exception.code, ErrorCode.CACHE_MISS)
 
-    def test_failed_retry_cannot_leave_old_managed_image(self):
+    def test_failed_retry_preserves_old_managed_image(self):
         self.assertEqual(self.cli(*self.args).returncode, 0)
         image = self.root / "data/demo-output.png"
-        self.assertTrue(image.exists())
+        original = image.read_bytes()
         self.cache.unlink()
         self.assertEqual(self.cli(*self.args).returncode, 1)
-        self.assertFalse(image.exists())
+        self.assertEqual(image.read_bytes(), original)
         self.assertNotEqual((self.root / "last_traceback.log").read_text(), "ok")
 
     def test_request_directories_are_exclusive(self):

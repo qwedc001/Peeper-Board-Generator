@@ -91,6 +91,9 @@ def parse_args(parser: Parser, argv=None) -> argparse.Namespace:
         parser.error("--full 的日期不能为空，生成昨日榜单请省略日期")
     if args.id is not None and not args.id.strip():
         parser.error("--id 不能为空，生成全部榜单请省略 --id")
+    for flag, query in (("--query_uid", args.query_uid), ("--query_name", args.query_name)):
+        if query is not None and not query.strip():
+            parser.error(f"{flag} 不能为空")
     if not args.version and args.output is not None:
         try:
             args.output = png_path(args.output)
