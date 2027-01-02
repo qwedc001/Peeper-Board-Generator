@@ -14,7 +14,8 @@ from peeper import render_user_card
 from peeper.config import Config
 from peeper.models import DailyJson, UserCardInfo
 from peeper.models.view import BoardViewDataModel
-from peeper.rendering import palette, renderer
+from peeper.rendering import renderer
+from peeper.themes.misc import palette
 from tests.rendering import inspect_render, long_board
 
 

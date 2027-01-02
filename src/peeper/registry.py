@@ -3,7 +3,7 @@ from pathlib import Path
 from .errors import ErrorCode, PeeperError
 from .handlers import BasicHandler
 from .handlers.hydro import HydroHandler
-from .views import ROOT
+from .themes import ROOT
 
 HANDLERS: dict[str, type[BasicHandler]] = {"Hydro": HydroHandler}
 

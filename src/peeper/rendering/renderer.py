@@ -17,9 +17,10 @@ from peeper.models import UserCardInfo
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
 from peeper.models.view.board import submission_clock
 from peeper.utils import load_tips, rand_tips
-from peeper.views import ROOT
+from peeper.themes import ROOT
+from peeper.themes.misc import palette
 
-from . import palette, worker
+from . import worker
 from .assets import download_image, local_logo
 from .engine import Engine
 from .typography import Typography

@@ -20,7 +20,7 @@ from peeper.models import (
 from peeper.models.base.verdict import ALIAS_MAP
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
 from peeper.rendering.assets import _thumbnail
-from peeper.rendering.palette import gradients, normalize_accent
+from peeper.themes.misc.palette import gradients, normalize_accent
 from peeper.rendering.renderer import card_fields
 
 DAY = "2022-01-01"
