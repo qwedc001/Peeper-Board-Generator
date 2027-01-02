@@ -14,14 +14,15 @@ from peeper import render_user_card
 from peeper.config import Config
 from peeper.models import DailyJson, UserCardInfo
 from peeper.models.view import BoardViewDataModel
-from peeper.rendering import palette, renderer
+from peeper.rendering import renderer
+from peeper.themes.misc import palette
 from tests.rendering import inspect_render, long_board
 
 
 class PaletteTests(TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
-        self.config = Config(str(root), {"board_name": "OJ", "theme": "horizon"})
+        self.config = Config({"board_name": "OJ", "theme": "horizon"})
 
     def test_horizon_scene_follows_render_time_on_boards_and_cards(self):
         board = BoardViewDataModel(DailyJson([], []), date(2025, 12, 31))

@@ -15,6 +15,8 @@ from peeper.models import DailyJson, UserCardInfo
 from peeper.models.view import BoardViewDataModel
 from peeper.registry import THEMES, discover_themes, get_view
 from peeper.rendering import renderer
+from peeper.themes import BaseTheme, register_theme
+from peeper.themes.base import card_fields
 from peeper.rendering.renderer import render_html
 from tests.rendering import long_board
 
@@ -23,7 +25,7 @@ class TestTemplates(TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.config = Config(
-            str(self.root), {"board_name": "合成 OJ", "credentials": {"password": "EXCLUDE_ME"}}
+            {"board_name": "合成 OJ", "credentials": {"password": "EXCLUDE_ME"}}
         )
 
     def board(self, daily, **kwargs):
@@ -44,8 +46,8 @@ class TestTemplates(TestCase):
         themes = discover_themes(self.root)
         self.assertEqual(set(themes), {"board", "card"})
         with patch.dict(THEMES, themes):
-            self.assertEqual(get_view("board", "rank"), "board/board.html")
-            self.assertEqual(get_view("card", "user"), "card/user_card.html")
+            self.assertEqual(get_view("board", "rank").template, "board/board.html")
+            self.assertEqual(get_view("card", "user").template, "card/user_card.html")
             self.assertEqual(get_view("card", "daily"), get_view("misc", "daily"))
             self.assertEqual(get_view("board", "user"), get_view("misc", "user"))
 
@@ -64,6 +66,27 @@ class TestTemplates(TestCase):
             image = render_daily(DailyJson([], []), self.config, target=date.today(), theme="example")
         self.assertEqual(image.width, 464)
 
+    def test_explicit_binding_can_add_fields_and_fallback_keeps_misc(self):
+        class Headline(BaseTheme):
+            def fields(self, model, context):
+                return {"headline": f"{context.source} · {model.summary.total}"}
+
+        path = "custom/board.html"
+        env = renderer._templates
+        loader = DictLoader({path: "<h1>{{ headline }}</h1>"})
+        with (
+            patch.dict("peeper.themes._BINDINGS"),
+            patch.dict(THEMES, custom={"daily": path}),
+            patch.object(env, "loader", loader),
+        ):
+            register_theme("custom", Headline())
+            with self.assertRaisesRegex(ValueError, "已注册"):
+                register_theme("custom", Headline())
+            model = BoardViewDataModel(DailyJson([], []), date.today())
+            page = render_html(get_view("custom", "daily"), self.config, model)
+            self.assertIn("合成 OJ · 0", page)
+            self.assertEqual(get_view("custom", "user").options, ("accent_color",))
+
     def test_standalone_entry_uses_its_own_font_or_the_default(self):
         env = renderer.template_environment(DictLoader({}))
         source = "{% set canvas_width = 400 %}<p>独立主题</p>"
@@ -80,7 +103,7 @@ class TestTemplates(TestCase):
 
     def test_card_fields_trim_input_without_rewriting_it(self):
         card = UserCardInfo("OJ", "甲", timeline=[" ", " UID 17 "], social=[" a@b.c ", ""])
-        fields = renderer.card_fields(card)
+        fields = card_fields(card)
         self.assertEqual(fields["timeline"], ("UID 17",))
         self.assertEqual(fields["social"], ("a@b.c",))
         self.assertEqual(card.timeline, [" ", " UID 17 "])

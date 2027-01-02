@@ -9,7 +9,7 @@ from pathlib import Path
 from jinja2 import TemplateSyntaxError
 
 from peeper.models.base.verdict import ALIAS_MAP
-from peeper.rendering.palette import gradients
+from peeper.themes.misc.palette import gradients
 
 from .preview import preview, theme_entries
 from .samples import presets

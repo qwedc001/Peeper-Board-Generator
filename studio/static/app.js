@@ -24,22 +24,27 @@ const isCard = () => {
         return canvas.used?.[0].endsWith("user_card.html");
     }
 };
-function entry(ext) {
+function activeView() {
     const html = isCard() ? "user_card.html" : "board.html";
-    return (entries[theme()]?.[html] ?? `${theme()}/${html}`).replace(/\.html$/, "." + ext);
+    return entries[theme()]?.[html] ?? { path: `${theme()}/${html}`, options: [] };
+}
+function entry(ext) {
+    return activeView().path.replace(/\.html$/, "." + ext);
 }
 
 // 只覆盖本次请求，不改样例 JSON 和磁盘文件。
 function previewData() {
     const values = data();
-    const path = entry("html");
-    if (path.startsWith("horizon/")) {
+    const { options } = activeView();
+    if (options.includes("sky_time")) {
         if ($("fix-sky").checked) values.sky_time = $("sky-time").value;
         else $("sky-time").value = values.time || "22:30";
-    } else if (path === "misc/board.html") {
+    }
+    if (options.includes("gradient")) {
         if ($("gradient").value) values.gradient = Number($("gradient").value);
         values.reverse = $("reverse").checked;
-    } else if (path === "misc/user_card.html") {
+    }
+    if (options.includes("accent_color")) {
         if ($("accent").value) values.accent_color = $("accent").value;
         const hex = String(values.accent_color || "0072FF").replace(/^#/, "");
         const rgb = hex.length <= 4 ? hex.slice(0, 3).replace(/./g, "$&$&") : hex.slice(0, 6);
@@ -75,12 +80,12 @@ function refreshState() {
 }
 
 function openTab(next, name) {
-    const path = entry("html");
+    const { path, options } = activeView();
     const folder = path.split("/")[0];
-    $("params-tab").hidden = folder !== "horizon" && folder !== "misc";
-    $("sky-params").hidden = folder !== "horizon";
-    $("gradient-params").hidden = path !== "misc/board.html";
-    $("accent-params").hidden = path !== "misc/user_card.html";
+    $("params-tab").hidden = options.length === 0;
+    $("sky-params").hidden = !options.includes("sky_time");
+    $("gradient-params").hidden = !options.includes("gradient");
+    $("accent-params").hidden = !options.includes("accent_color");
     tab = next === "params" && $("params-tab").hidden ? "data" : next;
     const editing = tab === "css" || tab === "html";
     for (const button of document.querySelectorAll("[data-tab]")) {

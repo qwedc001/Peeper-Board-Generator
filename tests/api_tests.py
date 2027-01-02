@@ -120,10 +120,10 @@ class TestAPI(unittest.TestCase):
             target = date(2025, 1, 1)
             model = generate_full(self.config, target=target, theme="custom")
             self.assertEqual(self.events, [(target, True), "closed"])
-            self.assertEqual(render.call_args.args[0], "custom/board.html")
+            self.assertEqual(render.call_args.args[0].template, "custom/board.html")
             self.assertEqual(model.summary.total, 2)
             self.assertEqual(model.target, target)
-            self.assertIs(get_view("custom", "user"), get_view("misc", "user"))
+            self.assertEqual(get_view("custom", "user"), get_view("misc", "user"))
         with self.assertRaises(PeeperError) as caught:
             get_view("missing", "daily")
         self.assertEqual(caught.exception.code, ErrorCode.UNKNOWN_THEME)

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 
-from peeper.views import ROOT
+from peeper.themes import ROOT
 
 
 class ConflictError(ValueError):

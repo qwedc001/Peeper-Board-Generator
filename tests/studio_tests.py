@@ -15,10 +15,17 @@ from lxml import html
 
 from peeper.config import Config
 from peeper.rendering import renderer
+from peeper.themes import get_view
 from studio.__main__ import MAX_BODY, Handler, StudioServer
-from studio.preview import preview
-from studio.samples import context, presets
+from studio.preview import preview, theme_entries
+from studio.samples import sample_input, presets
 from studio.workspace import ConflictError, Workspace
+
+
+def context(data):
+    model, inputs = sample_input(data)
+    kind = "user" if data.get("mode") == "card" else "daily"
+    return get_view("misc", kind).bind(model, inputs).values
 
 
 class TestStudio(TestCase):
@@ -78,7 +85,7 @@ class TestStudio(TestCase):
         return preview({"demo/board.html": template}, "demo", self.samples["今日榜"], {})
 
     def test_png_matches_production_renderer_for_same_inputs(self):
-        config = Config(self.enterContext(TemporaryDirectory()), {"board_name": "Offline"})
+        config = Config({"board_name": "Offline"})
         for theme, name in (
             ("misc", "今日榜"),
             ("garden", "用户名片"),
@@ -87,13 +94,22 @@ class TestStudio(TestCase):
         ):
             with self.subTest(theme=theme):
                 data = self.samples[name]
-                values = context(data)
-                model = values.get("card") or values["board"]
-                entry = "user_card" if "card" in values else "board"
-                with patch.object(renderer, "_context", return_value=values):
-                    expected = renderer.render(f"{theme}/{entry}.html", config, model)
+                model, inputs = sample_input(data)
+                kind = "user" if data["mode"] == "card" else "daily"
+                with patch.object(renderer, "_context", return_value=inputs):
+                    expected = renderer.render(get_view(theme, kind), config, model)
                 result = preview(self.files, theme, data, {})
                 self.assertEqual(result["png"], expected.data)
+
+    def test_workspace_uses_the_effective_theme_options(self):
+        files = self.files | {"minimal/board.html": "<h1>Demo</h1>"}
+        entries = theme_entries(files)
+        self.assertEqual(entries["minimal"]["board.html"]["options"], ())
+        self.assertEqual(entries["minimal"]["user_card.html"], entries["misc"]["user_card.html"])
+        self.assertEqual(entries["minimal"]["user_card.html"]["options"], ("accent_color",))
+        self.assertEqual(entries["horizon"]["board.html"]["options"], ("sky_time",))
+        self.assertEqual(entries["misc"]["board.html"]["options"], ("gradient", "reverse"))
+        self.assertEqual(set(theme_entries({"minimal/board.html": ""})["minimal"]), {"board.html"})
 
     def test_missing_entry_uses_misc_only_for_a_known_theme(self):
         for entry, sample in (("board", "用户名片"), ("user_card", "今日榜")):

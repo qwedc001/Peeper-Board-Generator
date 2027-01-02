@@ -2,7 +2,6 @@
 {% set canvas_inset = 32 %}
 {% set canvas_width = 256 + 1056 * board.columns %}
 {% from "shared/components/common.html" import logo as mark, username %}
-{% set palette = pick_gradient() %}
 {% from "misc/ranking.html" import ranking %}
 {% from "misc/summary.html" import summary %}
 {% set full = board.mode == "full" %}

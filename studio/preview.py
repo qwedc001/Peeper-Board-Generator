@@ -1,16 +1,17 @@
 """使用实际主题、字体和出图线程。模板只能引用当前工作区的内存快照。"""
 
-from datetime import time
 from struct import unpack_from
 
 from jinja2 import DictLoader
 from jinja2.sandbox import SandboxedEnvironment
 
+from peeper.errors import ErrorCode, PeeperError
+from peeper.themes import entries_from_paths, get_view
 from peeper.rendering import worker
 from peeper.rendering.renderer import template_environment, template_page
 
 from .layout import inspect_layout
-from .samples import context
+from .samples import sample_input
 
 
 class Sources(DictLoader):
@@ -26,15 +27,22 @@ class Sources(DictLoader):
         return text, template, uptodate
 
 
-def theme_entries(files: dict[str, str]) -> dict[str, dict[str, str]]:
-    """按当前文件快照发现入口，让文件选择器和出图使用同一套 Misc 回退。"""
-    entries = {}
-    for path in files:
-        folder, _, name = path.partition("/")
-        if folder != "shared" and name in ("board.html", "user_card.html"):
-            entries.setdefault(folder, {})[name] = path
-    defaults = entries.get("misc", {})
-    return {name: defaults | paths for name, paths in entries.items()}
+def theme_entries(files: dict[str, str]) -> dict:
+    """返回实际入口和参数能力，包括模板缺失时的回退。"""
+    entries = entries_from_paths(files)
+    result = {}
+    for theme in entries:
+        views = {}
+        for entry, kind in (("board.html", "daily"), ("user_card.html", "user")):
+            try:
+                view = get_view(theme, kind, entries=entries)
+            except PeeperError as exc:
+                if exc.code != ErrorCode.UNKNOWN_VIEW:
+                    raise
+                continue
+            views[entry] = {"path": view.template, "options": view.options}
+        result[theme] = views
+    return result
 
 
 def preview(files: dict[str, str], theme: str, data: dict, drafts: dict):
@@ -42,23 +50,21 @@ def preview(files: dict[str, str], theme: str, data: dict, drafts: dict):
         raise ValueError("草稿中有未知文件")
     if not isinstance(data, dict):
         raise TypeError("请填写一个 JSON 对象")
-    entry = "user_card.html" if data.get("mode") == "card" else "board.html"
-    entries = theme_entries(files)
-    if theme not in entries:
-        raise ValueError(f"未知主题 {theme}")
-    if entry not in entries[theme]:
-        raise ValueError(f"{theme} 没有 {entry} 入口")
-    path = entries[theme][entry]
-    values = context(data, misc=path.startswith("misc/"))
-    if path.startswith("horizon/") and "sky_time" in data:
-        values["sky_time"] = time.fromisoformat(data["sky_time"])
+    kind = "user" if data.get("mode") == "card" else "rank" if data.get("mode") == "rank" else "daily"
+    try:
+        entry = get_view(theme, kind, entries=entries_from_paths(files))
+    except PeeperError as exc:
+        if exc.code == ErrorCode.UNKNOWN_THEME:
+            raise ValueError(f"未知主题 {theme}") from exc
+        raise ValueError(f"{theme} 没有 {kind} 入口") from exc
+    model, context = sample_input(data)
+    bound = entry.bind(model, context)
     sources = Sources(files | drafts)
     env = template_environment(sources, SandboxedEnvironment)
-    env.globals["pick_accent"] = lambda: "#0072FF"
-    view = env.get_template(path)
+    view = env.get_template(bound.template)
 
     def draw(engine):
-        page = template_page(view, values, engine)
+        page = template_page(view, bound.values, engine)
         html = str(page)
         width = page.canvas_width
         inset = getattr(page, "canvas_inset", 0)
@@ -69,7 +75,7 @@ def preview(files: dict[str, str], theme: str, data: dict, drafts: dict):
         def collect(layout, ratio, diagonal):
             result.update(inspect_layout(engine, html, layout, ratio, diagonal))
 
-        png = engine.render(html, width, inset=inset, fit="board" in values, on_layout=collect)
+        png = engine.render(html, width, inset=inset, fit=kind != "user", on_layout=collect)
         # 长榜降采样时高度可能有小数，PNG 的 IHDR 给出实际像素数。
         result["width"], result["height"] = unpack_from(">II", png, 16)
         result["png"] = png
