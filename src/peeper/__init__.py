@@ -8,10 +8,15 @@ from .api import (
     render_daily,
     render_user_card,
 )
+from .client import Peeper
+from .config import Config, Configs
 from .errors import ErrorCode, PeeperError
 from .rendering.renderer import RenderedImage
 
 __all__ = [
+    "Config",
+    "Configs",
+    "Peeper",
     "ErrorCode",
     "PeeperError",
     "RenderedImage",

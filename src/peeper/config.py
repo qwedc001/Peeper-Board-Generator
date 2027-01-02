@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -35,6 +36,7 @@ class Config:
         self.jsonCfg = json_cfg.copy()
         self.jsonCfg.setdefault("show_unrated", True)
         self._storage = storage
+        self._init_lock = Lock()
         self.asset_root = Path(asset_root).resolve() if asset_root is not None else Path.cwd()
         if self.jsonCfg.get("url"):
             self.jsonCfg["url"] = self.jsonCfg["url"].rstrip("/") + "/"
@@ -47,7 +49,9 @@ class Config:
         from peeper.storage import MemoryStorage
 
         if self._storage is None:
-            self._storage = MemoryStorage()
+            with self._init_lock:
+                if self._storage is None:
+                    self._storage = MemoryStorage()
         return self._storage
 
     @property

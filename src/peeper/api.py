@@ -7,6 +7,7 @@ from .errors import ErrorCode, PeeperError, wrap_errors
 from .models import DailyJson, UserCardInfo, UserProfileData
 from .models.base.verdict import ALIAS_MAP
 from .models.view import BoardViewDataModel, UserCardViewDataModel
+from .storage import BaseStorage
 from .registry import get_handler, get_view
 from .rendering.renderer import RenderedImage, render, validate_config
 
@@ -23,7 +24,9 @@ def _theme(config: Config, override: str | None) -> str:
     return theme
 
 
-def get_daily(config: Config, target: date, *, cache_only: bool = False) -> DailyJson:
+def get_daily(config: Config, target: date, *, cache_only: bool = False, storage: BaseStorage | None = None) -> DailyJson:
+    if storage is not None:
+        config = config.copy(storage=storage)
     _validate_target(target)
     if type(cache_only) is not bool:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "cache_only 应为布尔值")
@@ -100,16 +103,22 @@ def _generate(
 
 
 def generate_now(
-    config: Config, *, verdict: str = "Accepted", theme: str | None = None, separate_columns: bool = True
+    config: Config, *, verdict: str = "Accepted", theme: str | None = None, separate_columns: bool = True,
+    storage: BaseStorage | None = None,
 ) -> RenderedImage:
+    if storage is not None:
+        config = config.copy(storage=storage)
     return _generate(
         config, date.today(), "now", verdict=verdict, theme=theme, separate_columns=separate_columns
     )
 
 
 def generate_full(
-    config: Config, *, target: date | None = None, theme: str | None = None, separate_columns: bool = True
+    config: Config, *, target: date | None = None, theme: str | None = None, separate_columns: bool = True,
+    storage: BaseStorage | None = None,
 ) -> RenderedImage:
+    if storage is not None:
+        config = config.copy(storage=storage)
     day = target if target is not None else date.today() - timedelta(days=1)
     return _generate(
         config, day, "full", cache_only=target is not None, theme=theme, separate_columns=separate_columns
@@ -117,16 +126,22 @@ def generate_full(
 
 
 def generate_rank(
-    config: Config, *, limit: int = 10, theme: str | None = None, separate_columns: bool = True
+    config: Config, *, limit: int = 10, theme: str | None = None, separate_columns: bool = True,
+    storage: BaseStorage | None = None,
 ) -> RenderedImage:
+    if storage is not None:
+        config = config.copy(storage=storage)
     return _generate(
         config, date.today(), "rank", limit=limit, theme=theme, separate_columns=separate_columns
     )
 
 
 def generate_user_card(
-    config: Config, *, uid: str | None = None, name: str | None = None, theme: str | None = None
+    config: Config, *, uid: str | None = None, name: str | None = None, theme: str | None = None,
+    storage: BaseStorage | None = None,
 ) -> RenderedImage:
+    if storage is not None:
+        config = config.copy(storage=storage)
     query = uid if uid is not None else name
     if (uid is not None and name is not None) or not isinstance(query, str) or not query.strip():
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, "请指定 UID 或用户名中的一项")

@@ -1,6 +1,3 @@
-import json
-import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,15 +19,14 @@ from peeper import (
 from peeper.config import Config
 from peeper.handlers import BasicHandler
 from peeper.handlers.hydro import HydroHandler
-from peeper.models import DailyJson, RankingData, SubmissionData, UserCardInfo, UserData
+from peeper.models import DailySnapshot, DailyJson, RankingData, SubmissionData, UserCardInfo, UserData
 from peeper.registry import HANDLERS, THEMES, get_view
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestAPI(unittest.TestCase):
     def setUp(self):
-        self.config = Config(str(ROOT), {"id": "demo", "handler": "Demo", "board_name": "Demo"})
+        self.config = Config({"id": "demo", "handler": "Demo", "board_name": "Demo"})
         user = UserData("Alice", "1", 0)
         daily = DailyJson(
             [
@@ -147,12 +143,10 @@ class TestAPI(unittest.TestCase):
 
     def test_fresh_snapshot_without_following_day(self):
         with tempfile.TemporaryDirectory() as folder:
-            config = Config(folder, {"handler": "Hydro", "url": "https://example.org/", "id": "demo"})
-            path = Path(folder) / "data/demo-2025-01-01.json"
-            path.parent.mkdir()
-            path.write_text(json.dumps(vars(self.daily), default=vars))
-            midnight = datetime(2025, 1, 2).timestamp()
-            os.utime(path, (midnight, midnight))
+            config = Config({"handler": "Hydro", "url": "https://example.org/", "id": "demo"})
+            config.storage.write_snapshot(config.board_key, DailySnapshot(
+                date(2025, 1, 1), self.daily, datetime(2025, 1, 2).astimezone(),
+            ))
             with patch.object(HydroHandler, "begin_session", side_effect=AssertionError):
                 result = get_daily(config, date(2025, 1, 1), cache_only=True)
             self.assertIsNotNone(result.snapshot_at)
@@ -173,7 +167,6 @@ class TestAPI(unittest.TestCase):
             data_dir = Path(folder) / "data"
             data_dir.mkdir()
             config = Config(
-                folder,
                 {
                     "handler": "Hydro",
                     "id": "demo",
@@ -186,7 +179,7 @@ class TestAPI(unittest.TestCase):
             ranks = [RankingData(UserData(n, n, 0), n, "1", False) for n in ("9", "100", "10")]
             with (
                 patch.object(HydroHandler, "login") as login,
-                patch("peeper.handlers.hydro.handler.HydroRefresh.ensure_locked"),
+                patch("peeper.handlers.hydro.handler.HydroRefresh.ensure_locked", return_value="batch"),
                 patch("peeper.handlers.hydro.handler.fetch_rankings", return_value=ranks),
                 patch("peeper.handlers.hydro.handler.fetch_submissions", return_value=[]),
             ):
@@ -195,4 +188,4 @@ class TestAPI(unittest.TestCase):
             self.assertNotIn("session", config.get_config())
             self.assertTrue(result.estimated)
             self.assertEqual([row.accepted for row in result.rankings], ["100", "10", "9"])
-            self.assertEqual(len(list(data_dir.glob("*.json"))), 2)
+            self.assertEqual(list(data_dir.iterdir()), [])

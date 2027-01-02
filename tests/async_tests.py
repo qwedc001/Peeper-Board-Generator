@@ -27,7 +27,7 @@ from peeper.utils.http import fetch_url
 
 
 def config():
-    return Config(str(Path(__file__).resolve().parents[1]), {"handler": "Fake", "board_name": "Demo"})
+    return Config({"handler": "Fake", "board_name": "Demo"})
 
 
 class TestAsync(unittest.IsolatedAsyncioTestCase):
@@ -96,14 +96,14 @@ class TestAsync(unittest.IsolatedAsyncioTestCase):
         loop = asyncio.get_running_loop()
         done = loop.create_future()
         with tempfile.TemporaryDirectory() as root:
-            cfg = Config(root, {"handler": "Hydro", "url": "https://example.org/", "id": "test"})
+            cfg = Config({"handler": "Hydro", "url": "https://example.org/", "id": "test"})
             task = asyncio.create_task(aio.get_daily(cfg, date.today(), cache_only=True))
             task.add_done_callback(lambda t: done.set_result(t.exception()))
             with self.assertRaises(PeeperError) as caught:
                 await task
             self.assertIs(await done, caught.exception)
             self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
-            self.assertIsInstance(caught.exception.__cause__, FileNotFoundError)
+            self.assertEqual(list(Path(root).iterdir()), [])
 
     async def test_cancel_running_task_still_closes_handler(self):
         loop = asyncio.get_running_loop()
