@@ -119,7 +119,7 @@ def _context(config: Config, model: ViewModel, theme: str) -> dict:
         "source": model.data_source or model.platform_name,
         "accent": palette.normalize_accent(accent),
         "avatar": download_image(model.avatar_url),
-        "logo": download_image(model.logo_url) or logo,
+        "logo": logo or download_image(model.logo_url),
         "now": now,
         "cutoff": None,
         "tip": "",

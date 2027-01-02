@@ -126,6 +126,16 @@ class GenerateTest(OfflineHydro):
         logo = doc.xpath('//h1/span[@class="logo custom"]/@style')
         self.assertIn("data:image/png;base64,", logo[0])
 
+    def test_local_card_logo_skips_site_icon(self):
+        logo = self.root / "logo.png"
+        Image.new("RGBA", (32, 32), "navy").save(logo)
+        self.config.set_config("logo", str(logo))
+        card = UserCardInfo("OJ", "小明", logo_url="https://example.invalid/favicon.png")
+        with patch("peeper.rendering.renderer.download_image", return_value=None) as fetch, inspect_render() as pages:
+            render_user_card(card, self.config)
+        self.assertNotIn(card.logo_url, [c.args[0] for c in fetch.call_args_list])
+        self.assertIn("data:image/png;base64,", pages[0].html)
+
     def test_explicit_logo_and_tips_inputs(self):
         board = long_board(2)
         for key, message in (("logo", "Logo"), ("tips", "提示语")):
