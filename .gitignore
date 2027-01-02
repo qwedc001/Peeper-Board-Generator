@@ -28,6 +28,9 @@ config.json
 
 # Generated images, snapshots, locks and refresh state
 /data/*
+/history/
+/*-output.png
+/*-user.png
 /jobs/
 /preview/
 
