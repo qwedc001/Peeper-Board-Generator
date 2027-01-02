@@ -7,13 +7,6 @@ from importlib.resources import files
 from peeper.config import Config
 from peeper.errors import ErrorCode, PeeperError
 
-from .cache import (
-    get_cache_fresh_time,
-    get_cache_modified_time,
-    get_daily_json_path,
-    load_json,
-    save_json,
-)
 from .date import (
     format_date_string,
     get_date_string,
@@ -88,17 +81,12 @@ __all__ = [
     "default_headers",
     "fetch_url",
     "format_date_string",
-    "get_cache_fresh_time",
-    "get_cache_modified_time",
-    "get_daily_json_path",
     "get_date_string",
     "get_site_icon_url",
     "get_today_timestamp",
     "get_yesterday_timestamp",
     "json_headers",
-    "load_json",
     "load_tips",
     "performance_test",
     "rand_tips",
-    "save_json",
 ]

@@ -3,13 +3,15 @@ import json
 import os
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
-from peeper import generate_user_card, get_daily, render_daily
+from peeper import ErrorCode, PeeperError, generate_user_card, get_daily, render_daily
 from peeper.cli.parser import parse_full_date
 from peeper.config import Config, Configs
+from peeper.models import DailyJson, DailySnapshot
 from peeper.models.view import BoardViewDataModel
-from peeper.utils import get_cache_fresh_time, rand_tips
+from peeper.storage import FileStorage
+from peeper.utils import rand_tips
 from tests.offline_hydro import OfflineHydro
 
 
@@ -33,14 +35,12 @@ MULTI_CONFIG_FIXTURE = [
     {
         "handler": "Hydro",
         "url": "http://example.com/",
-        "data": "data",
         "id": "group-a",
         "board_name": "Group A Board",
     },
     {
         "handler": "Hydro",
         "url": "http://example.com/",
-        "data": "data",
         "id": "group-b",
         "board_name": "Group B Board",
     },
@@ -64,78 +64,62 @@ class TestCLI(unittest.TestCase):
 
 
 class TestCacheFreshTime(unittest.TestCase):
-    """榜单缓存文件的新鲜度判定：mtime 需在「文件名所记录日期结束（次日 0 点）」前后 4 小时内"""
+    """只看与榜单日对应的排名采集时间。修改文件时间不影响历史排名选择。"""
 
-    CACHE_DATE = "2026-07-25"
-    MIDNIGHT = datetime(2026, 7, 26)  # 该日结束的时刻，新鲜窗口的中心
-
-    def setUp(self):
-        self.temp_dir = self.enterContext(tempfile.TemporaryDirectory())
-        self.file_path = os.path.join(self.temp_dir, f"some-board-{self.CACHE_DATE}.json")
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            f.write("{}")
-
-    def _set_mtime(self, moment: datetime):
-        os.utime(self.file_path, (moment.timestamp(), moment.timestamp()))
-
-    def test_fresh_cache(self):
-        for delta in (timedelta(hours=-3, minutes=-59), timedelta(hours=-1), timedelta(0),
-                      timedelta(hours=3, minutes=59)):
-            with self.subTest(delta=delta):
-                self._set_mtime(self.MIDNIGHT + delta)
-                self.assertIsNotNone(get_cache_fresh_time(self.file_path))
-
-    def test_stale_cache(self):
-        for delta in (timedelta(hours=-4, minutes=-1), timedelta(hours=-12),
-                      timedelta(hours=4, minutes=1), timedelta(days=1)):
-            with self.subTest(delta=delta):
-                self._set_mtime(self.MIDNIGHT + delta)
-                self.assertIsNone(get_cache_fresh_time(self.file_path))
-
-    def test_fresh_time_is_mtime(self):
-        moment = self.MIDNIGHT + timedelta(minutes=30)
-        self._set_mtime(moment)
-        self.assertEqual(get_cache_fresh_time(self.file_path).replace(microsecond=0), moment)
-
-    def test_rewritten_near_other_midnight(self):
-        """历史缓存若在别的日子的 0 点附近被重写，不能当作新鲜"""
-        rewritten = datetime(2026, 8, 1, 0, 2)
-        self._set_mtime(rewritten)
-        # 该 mtime 紧邻「它自己那天」的 0 点：只看 mtime 的实现会误判为新鲜
-        self.assertLessEqual(abs(rewritten - rewritten.replace(hour=0, minute=0, second=0)),
-                             timedelta(hours=4))
-        self.assertIsNone(get_cache_fresh_time(self.file_path))
-
-    def test_missing_file(self):
-        self.assertIsNone(get_cache_fresh_time(os.path.join(self.temp_dir, "not-exist.json")))
-
-
-class TestStaleRankingFallback(unittest.TestCase):
-    """目标日期缓存不新鲜时，榜单要回退到次日缓存里的 ranking 而不是它的 ranking"""
-
-    TARGET_DATE = "2026-07-25"
-    NEXT_DATE = "2026-07-26"
-    BOARD_ID = "cache-fallback-test"
+    DAY = date(2026, 7, 25)
+    MIDNIGHT = datetime(2026, 7, 26).astimezone()
 
     def setUp(self):
-        work_dir = self.enterContext(tempfile.TemporaryDirectory())
-        self.data_dir = os.path.join(work_dir, "data")
-        os.mkdir(self.data_dir)
-        self.target_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.TARGET_DATE}.json")
-        self.next_path = os.path.join(self.data_dir, f"{self.BOARD_ID}-{self.NEXT_DATE}.json")
-        self.config = Config(work_dir, {
-            "handler": "Hydro", "credentials": None, "exclude_uid": [],
-            "exclude_reg_date": "2000-01-01", "show_unrated": False, "data": "data",
-            "url": "http://example.com/", "id": self.BOARD_ID, "board_name": "Cache Test Board",
-        })
-        # 目标日期缓存里只有两个人，次日缓存里多一个 carol，用于区分取到了哪份 ranking
-        self._write_daily(self.target_path, {"alice": 5, "bob": 3})
-        self._write_daily(self.next_path, {"alice": 7, "bob": 3, "carol": 1})
-        rewritten = datetime(2026, 8, 1, 0, 2)  # 别的日子的 0 点附近 => 不新鲜
-        os.utime(self.target_path, (rewritten.timestamp(), rewritten.timestamp()))
+        self.store = FileStorage(self.enterContext(tempfile.TemporaryDirectory()))
+        self.config = Config({
+            "handler": "Hydro", "exclude_uid": [], "exclude_reg_date": "2000-01-01",
+            "url": "https://example.org/", "id": "history", "board_name": "Cache Test Board",
+        }, storage=self.store)
 
-    @staticmethod
-    def _write_daily(path: str, accepted: dict[str, int]):
+    def observe(self, moment):
+        self.store.write_snapshot(self.config.board_key, DailySnapshot(self.DAY, DailyJson([], []), moment))
+
+    def test_fresh_time_is_capture_time_including_window_edges(self):
+        for delta in (timedelta(hours=-4), timedelta(0), timedelta(hours=4)):
+            with self.subTest(delta=delta):
+                self.observe(self.MIDNIGHT + delta)
+                path = self.store.snapshot_path(self.config.board_key, self.DAY)
+                os.utime(path, (1, 1))
+                daily = get_daily(self.config, self.DAY, cache_only=True)
+                self.assertEqual(daily.snapshot_at, self.MIDNIGHT + delta)
+
+    def test_stale_cache_without_following_snapshot_is_unusable(self):
+        for delta in (timedelta(hours=-4, seconds=-1), timedelta(hours=4, seconds=1), timedelta(days=1)):
+            with self.subTest(delta=delta):
+                self.observe(self.MIDNIGHT + delta)
+                path = self.store.snapshot_path(self.config.board_key, self.DAY)
+                os.utime(path, (self.MIDNIGHT.timestamp(), self.MIDNIGHT.timestamp()))
+                with self.assertRaises(PeeperError) as caught:
+                    get_daily(self.config, self.DAY, cache_only=True)
+                self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
+
+    def test_missing_snapshot_does_not_create_files(self):
+        with self.assertRaises(PeeperError) as caught:
+            get_daily(self.config, self.DAY, cache_only=True)
+        self.assertEqual(caught.exception.code, ErrorCode.CACHE_MISS)
+        self.assertEqual(list(self.store.root.iterdir()), [])
+
+    def test_falls_back_to_next_day_cache(self):
+        self._write_daily(self.DAY, self.MIDNIGHT - timedelta(hours=6), {"alice": 5, "bob": 3})
+        following = self.MIDNIGHT + timedelta(hours=5)
+        self._write_daily(self.DAY + timedelta(days=1), following, {"alice": 7, "bob": 3, "carol": 1})
+        daily = get_daily(self.config, self.DAY, cache_only=True)
+        model = BoardViewDataModel(daily, self.DAY, mode="full", show_unrated=False)
+        self.assertIsNone(daily.snapshot_at)
+        self.assertEqual(daily.fallback_at, following)
+        self.assertEqual([row.user.name for row in model.cumulative_ranking.rows], ["alice", "bob", "carol"])
+        self.assertEqual(len(daily.submissions), 2)
+        self.assertIn("次日", model.note)
+        self.assertGreater(render_daily(daily, self.config, target=self.DAY, mode="full").width, 0)
+        original = self.store.read_snapshot(self.config.board_key, self.DAY)
+        self.assertEqual(len(original.data.rankings), 2)
+
+    def _write_daily(self, day: date, moment: datetime, accepted: dict[str, int]):
         users = list(accepted)
         submissions = [{
             "user": {"name": name, "uid": str(idx + 1), "register_at": 0},
@@ -146,17 +130,8 @@ class TestStaleRankingFallback(unittest.TestCase):
             "user": {"name": name, "uid": str(idx + 1), "register_at": 0},
             "accepted": str(cnt), "rank": str(idx + 1), "unrated": False,
         } for idx, (name, cnt) in enumerate(accepted.items())]
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump({"submissions": submissions, "rankings": rankings}, f, ensure_ascii=False)
-
-    def test_falls_back_to_next_day_cache(self):
-        target = datetime.fromisoformat(self.TARGET_DATE).date()
-        daily = get_daily(self.config, target, cache_only=True)
-        model = BoardViewDataModel(daily, target, mode="full", show_unrated=False)
-        self.assertIsNone(daily.snapshot_at)
-        self.assertEqual([row.user.name for row in model.cumulative_ranking.rows], ["alice", "bob", "carol"])
-        self.assertIn("次日本地缓存", model.note)
-        self.assertGreater(render_daily(daily, self.config, target=target, mode="full").width, 0)
+        daily = DailyJson.from_json({"submissions": submissions, "rankings": rankings})
+        self.store.write_snapshot(self.config.board_key, DailySnapshot(day, daily, moment))
 
 
 class TestParseFullDate(unittest.TestCase):

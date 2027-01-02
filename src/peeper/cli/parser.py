@@ -31,6 +31,12 @@ def parse_full_date(value: str) -> str:
         raise argparse.ArgumentTypeError(f"日期格式应为 YYYY-MM-DD，得到 {value!r}")
 
 
+def directory(value: str) -> Path:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("目录不能为空")
+    return Path(value)
+
+
 def build_parser() -> Parser:
     parser = Parser(
         prog="peeper",
@@ -78,19 +84,25 @@ def build_parser() -> Parser:
         help="指定配置文件路径",
         default=str(Path.cwd() / "config.json"),
     )
-    parser.add_argument("--request-dir", type=Path, help="独占新建目录，隔离本次图片和日志")
+    parser.add_argument("--filestore", type=directory, metavar="DIR", help="将快照和刷新记录保存到指定目录，默认只用内存")
+    parser.add_argument("--request-dir", type=directory, help="独占新建目录，隔离本次图片和日志")
     parser.add_argument("--verbose", action="store_true", help="显示更详细的日志")
     return parser
 
 
 def parse_args(parser: Parser, argv=None) -> argparse.Namespace:
     args = parser.parse_args(argv)
+    if not args.config.strip():
+        parser.error("--config 不能为空")
     if args.request_dir and args.output is not None:
         parser.error("--request-dir 与 --output 不能同时使用")
     if args.full == "":
         parser.error("--full 的日期不能为空，生成昨日榜单请省略日期")
     if args.id is not None and not args.id.strip():
         parser.error("--id 不能为空，生成全部榜单请省略 --id")
+    for flag, query in (("--query_uid", args.query_uid), ("--query_name", args.query_name)):
+        if query is not None and not query.strip():
+            parser.error(f"{flag} 不能为空")
     if not args.version and args.output is not None:
         try:
             args.output = png_path(args.output)

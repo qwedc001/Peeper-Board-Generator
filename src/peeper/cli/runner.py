@@ -1,4 +1,4 @@
-"""命令行执行。参数解析完成后才创建工作目录、锁和日志。"""
+"""命令行出图。图片目标、请求日志和榜单持久化分别指定。"""
 
 import logging
 import os
@@ -9,12 +9,12 @@ from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
+from unicodedata import normalize
 
 import peeper
 from peeper.config import Config, Configs
 from peeper.constants import VERSION_INFO
-from peeper.errors import PeeperError
-from peeper.utils.lock import file_mutex
+from peeper.storage import FileStorage, MemoryStorage
 
 from .parser import YESTERDAY, build_parser, parse_args
 
@@ -31,8 +31,10 @@ def publication(path: Path):
         tmp.unlink(missing_ok=True)
 
 
-def write_status(directory, message):
-    with publication(Path(directory) / "last_traceback.log") as tmp:
+def write_status(directory: Path | None, message: str) -> None:
+    if directory is None:
+        return
+    with publication(directory / "last_traceback.log") as tmp:
         tmp.write_text(message, encoding="utf-8")
 
 
@@ -48,17 +50,22 @@ def generate(config: Config, args):
     return peeper.generate_user_card(config, uid=args.query_uid, name=args.query_name, theme=args.theme)
 
 
-def _log_arguments(directory: Path, args):
-    console_handler = logging.StreamHandler(sys.stderr)
-    console_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-    file_handler = logging.FileHandler(directory / "info.log", encoding="utf-8")
-    file_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
-
+@contextmanager
+def _logging(args):
     logger = logging.getLogger()
-    logger.setLevel(logging.DEBUG if args.verbose else logging.INFO)
-    logger.addHandler(console_handler)
-    logger.addHandler(file_handler)
-    return logger
+    formatter = logging.Formatter("%(asctime)s - %(levelname)s - %(message)s")
+    with ExitStack() as stack:
+        stack.callback(logger.setLevel, logger.level)
+        logger.setLevel(logging.DEBUG if args.verbose else logging.INFO)
+        handlers = [logging.StreamHandler(sys.stderr)]
+        if args.request_dir:
+            handlers.append(logging.FileHandler(args.request_dir / "info.log", encoding="utf-8"))
+        for handler in handlers:
+            stack.callback(handler.close)
+            handler.setFormatter(formatter)
+            logger.addHandler(handler)
+            stack.callback(logger.removeHandler, handler)
+        yield logger
 
 
 def _version(args) -> int:
@@ -74,71 +81,88 @@ def _version(args) -> int:
     return 0
 
 
-def _execute(directory: Path, args) -> int:
-    logger = _log_arguments(directory, args)
-    write_status(directory, "running")
+def _jobs(args) -> list[tuple[Config, Path]]:
+    """在第一次平台请求前确定所有输出，不让多个榜单写到同一路径。"""
+    storage = FileStorage(args.filestore) if args.filestore else MemoryStorage()
+    configs = Configs(args.config, storage=storage).get_configs()
+    if not configs:
+        raise ValueError("配置必须包含有效的榜单 id")
+    if len({cfg.board_id for cfg in configs}) != len(configs):
+        raise ValueError("配置中的榜单 id 不能重复")
+    if args.id:
+        configs = [cfg for cfg in configs if cfg.board_id == args.id]
+        if not configs:
+            raise ValueError(f"未找到榜单 {args.id}")
+    if args.output and len(configs) != 1:
+        raise ValueError("多个榜单不能共用 --output，请用 --id 选择一个榜单")
+
+    suffix = "user" if args.query_uid is not None or args.query_name is not None else "output"
+    directory = args.request_dir or Path.cwd()
+    jobs = []
+    seen = set()
+    for cfg in configs:
+        filename = f"{cfg.board_id}-{suffix}.png"
+        if Path(filename).name != filename or "\0" in filename:
+            raise ValueError("榜单 id 不能用于生成文件名")
+        # 同一批默认输出共用一个目录。macOS 常见文件系统会折叠大小写和 Unicode 等价形式。
+        key = normalize("NFC", filename).casefold() if sys.platform == "darwin" else os.path.normcase(filename)
+        if key in seen:
+            raise ValueError("多个榜单的输出路径相同")
+        seen.add(key)
+        jobs.append((cfg, args.output or directory / filename))
+    return jobs
+
+
+def _publish(config: Config, output: Path, args, logger: logging.Logger) -> None:
+    start = perf_counter()
+    with publication(output) as tmp:
+        image = generate(config, args)
+        image.write_file(str(tmp))
+        if tmp.stat().st_size == 0:
+            raise OSError("未生成图片")
+    logger.info("[%s] 生成图片成功，路径为 %s", config.board_id, output)
+    if args.performance_statistics:
+        timing = f"[{config.board_id}] {perf_counter() - start:.3f}s"
+        if args.request_dir:
+            with (args.request_dir / "performance.log").open("a", encoding="utf-8") as log:
+                print(timing, file=log)
+        else:
+            logger.info("%s", timing)
+
+
+def _execute(args, logger: logging.Logger) -> int:
+    write_status(args.request_dir, "running")
     try:
-        configs = Configs(args.config, work_dir=Path.cwd()).get_configs()
-        ids = [config.board_id for config in configs]
-        if not ids:
-            raise ValueError("配置必须包含有效的榜单 id")
-        if len(set(ids)) != len(ids):
-            raise ValueError("配置中的榜单 id 不能重复")
-        if args.id:
-            configs = [config for config in configs if config.board_id == args.id]
-            if not configs:
-                raise ValueError(f"未找到榜单 {args.id}")
-        elif args.output:
-            logger.warning("未指定榜单 id，output 参数无效")
-        suffix = "user" if args.query_uid or args.query_name else "output"
-        outputs = []
-        for config in configs:
-            if args.id and args.output:
-                output = args.output
-            else:
-                folder = directory if args.request_dir else config.board_dir
-                folder.mkdir(parents=True, exist_ok=True)
-                output = folder / f"{config.board_id}-{suffix}.png"
-                # Invalidate the entire managed batch before attempting the first board.
-                output.unlink(missing_ok=True)
-            outputs.append(output)
-        for config, output in zip(configs, outputs, strict=True):
-            board_id = config.board_id
-            start = perf_counter()
-            with publication(output) as tmp:
-                image = generate(config, args)
-                image.write_file(str(tmp))
-                if tmp.stat().st_size == 0:
-                    raise OSError("未生成图片")
-            if args.performance_statistics:
-                with open(directory / "performance.log", "a", encoding="utf-8") as log:
-                    log.write(f"[{board_id}] {perf_counter() - start:.3f}s\n")
-            logger.info("生成图片成功，路径为 %s", output)
-        write_status(directory, "ok")
-        return 0
+        jobs = _jobs(args)
     except Exception:
-        logger.exception("执行失败")
-        write_status(directory, traceback.format_exc())
+        logger.exception("无法准备出图任务")
+        write_status(args.request_dir, traceback.format_exc())
         return 1
+
+    failures = []
+    for config, output in jobs:
+        try:
+            _publish(config, output, args, logger)
+        except Exception:
+            logger.exception("[%s] 生成图片失败", config.board_id)
+            failures.append(f"[{config.board_id}] {traceback.format_exc()}")
+    write_status(args.request_dir, "\n".join(failures) or "ok")
+    return 1 if failures else 0
 
 
 def _run(args) -> int:
-    with ExitStack() as stack:
-        if args.request_dir is not None:
-            directory = Path(args.request_dir)
-            try:
-                directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-            except (OSError, PeeperError) as exc:
-                print(f"无法独占输出目录，请使用新的 --request-dir 路径。{exc}", file=sys.stderr)
-                return 1
-        else:
-            directory = Path.cwd()
-            try:
-                stack.enter_context(file_mutex(directory / "data/.locks/cli.lock", 0))
-            except (OSError, PeeperError) as exc:
-                print(f"无法独占输出目录，请使用新的 --request-dir 路径。{exc}", file=sys.stderr)
-                return 1
-        return _execute(directory, args)
+    if args.request_dir is not None:
+        try:
+            args.request_dir.mkdir(mode=0o700, parents=True, exist_ok=False)
+        except OSError as exc:
+            print(f"无法独占输出目录，请使用新的 --request-dir 路径。{exc}", file=sys.stderr)
+            return 1
+    try:
+        with _logging(args) as logger:
+            return _execute(args, logger)
+    except OSError as exc:
+        print(f"无法写入请求日志：{exc}", file=sys.stderr)
+        return 1
 
 
 def main(argv=None) -> int:
