@@ -143,7 +143,7 @@ class HydroHandler(BasicHandler):
             if target == day:
                 return self._today(snapshot)
             end = snapshot.day_end
-            incomplete = snapshot.submissions_through is not None and snapshot.submissions_through < end
+            incomplete = snapshot.submissions_through is None or snapshot.submissions_through < end
             # 补抓时若已把次日原始观测与昨日提交一并保存，优先使用同一原子记录。
             # 后续次日文件可能已被它自己的日终数据替换。
             if (not snapshot.data.estimated and snapshot.refresh_batch
@@ -154,7 +154,7 @@ class HydroHandler(BasicHandler):
             following = self._read_snapshot(target + datetime.timedelta(days=1))
             if snapshot != self._read_snapshot(target):
                 continue
-            if following is None:
+            if following is None or following.data.estimated:
                 break
             # 次日的提交日不一定是它的排名采集日。例如次日的快照也可能是补抓。
             if following.captured_at.astimezone().date() != following.day:
@@ -169,7 +169,8 @@ class HydroHandler(BasicHandler):
         data.fallback_at = source.captured_at if fallback else None
         data.estimated = source.data.estimated
         data.stale = source.data.stale
-        data.rankings = self._rankings(source.data)
+        # API 与今日榜均按 AC 数返回顺序编号，打星与并列由展示模型另行计算。
+        data.rankings = self.calculate_ranking([], source.data, 0)
         return data
 
     def _today(self, snapshot: DailySnapshot) -> DailyJson:
@@ -248,7 +249,8 @@ class HydroHandler(BasicHandler):
         best = base
         if previous and not previous.data.estimated and (
             (previous.refresh_batch == batch and previous.captured_at == base.captured_at)
-            or (_near_midnight(previous, end) and abs(previous.captured_at - end) <= abs(base.captured_at - end))
+            # 日终前的实测优先于次日补抓，后者可能已包含新一天的 AC。
+            or (_near_midnight(previous, end) and previous.captured_at <= base.captured_at)
         ):
             best = previous
         self._check_day(day)
