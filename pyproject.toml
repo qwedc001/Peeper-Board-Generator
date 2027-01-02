@@ -28,7 +28,28 @@ text = """
 pip install peeper-board-generator
 ```
 
-准备好本地配置后，可以生成今日榜单。
+## 2.1.0 Breaking Changes
+
+**有定时任务的用户，升级前请先停掉旧任务，备份配置和整个 `data/`（包括隐藏目录）。** CLI 和 Python 默认使用 `MemoryStorage`，不会自动读取旧榜单。每次启动新进程都可能重新执行 Hydro 的 `problemStat` 和 `rp`。
+
+- 定时任务请固定 `--filestore` 的路径。图片默认写到当前目录，机器人要从原路径取图时请指定 `--output`。出图成功后才覆盖同名文件，请先检查退出码再发图。
+- Python 中的 `Config(work_dir, options)` 改为 `Config(options, asset_root=work_dir)`。需要跨进程保留榜单时，传入 `peeper.storage.FileStorage`。
+
+## Migration Guide
+
+从 2.0.0 升级时，在原配置所在目录运行以下命令。先检查匹配结果，确认无误后再导入。旧文件会保留。
+
+```sh
+peeper-migrate ./history --from-data ./data --config ./config.json --dry-run
+peeper-migrate ./history --from-data ./data --config ./config.json
+peeper --config ./config.json --filestore ./history --now
+```
+
+以上命令假设旧榜单直接放在 `data/` 下，且本机时区与原任务一致。使用 `data/.boards/`、其他时区或开发版 v1 榜单时，请先看[完整迁移指南](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/migration-2.1.md)。
+
+## Python 示例
+
+按[配置示例](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/examples/config.json)准备好本地配置后，可以生成今日榜单。
 
 ```python
 from peeper import generate_now
@@ -38,12 +59,13 @@ config = Configs("config.json").get_configs()[0]
 generate_now(config).write_file("today.png")
 ```
 
-[Python API](https://github.com/qwedc001/Peeper-Board-Generator/blob/master/docs/development/architecture.md) · [主题预览](https://github.com/qwedc001/Peeper-Board-Generator/blob/master/docs/showcase/theme-gallery.md)
+[Python API](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/development/architecture.md) · [主题预览](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/showcase/theme-gallery.md)
 """
 
 [project.urls]
+"Migration Guide" = "https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/migration-2.1.md"
 Repository = "https://github.com/qwedc001/Peeper-Board-Generator"
-Documentation = "https://github.com/qwedc001/Peeper-Board-Generator/blob/master/docs/development/architecture.md"
+Documentation = "https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/development/architecture.md"
 
 [project.scripts]
 peeper = "peeper.cli:main"
