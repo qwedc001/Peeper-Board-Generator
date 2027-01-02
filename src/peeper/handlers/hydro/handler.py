@@ -143,7 +143,7 @@ class HydroHandler(BasicHandler):
             if target == day:
                 return self._today(snapshot)
             end = snapshot.day_end
-            incomplete = snapshot.submissions_through is not None and snapshot.submissions_through < end
+            incomplete = snapshot.submissions_through is None or snapshot.submissions_through < end
             # 补抓时若已把次日原始观测与昨日提交一并保存，优先使用同一原子记录。
             # 后续次日文件可能已被它自己的日终数据替换。
             if (not snapshot.data.estimated and snapshot.refresh_batch

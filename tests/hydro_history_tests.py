@@ -50,3 +50,18 @@ class TestHistory(OfflineHydro):
             self.assertEqual(stored.submissions_through, self.midnight)
             self.assertEqual(get_daily(cfg, self.today, cache_only=True).rankings[0].accepted, "102")
             self.assertNotIn("/ranking", self.paths)
+
+    def test_unknown_submission_coverage_is_not_a_complete_day(self):
+        for cfg in self.configs():
+            snapshot = DailySnapshot(
+                self.yesterday, DailyJson([], self.rankings(100)),
+                self.midnight - timedelta(hours=3), refresh_batch="previous",
+            )
+            cfg.storage.write_snapshot(cfg.board_key, snapshot)
+            partial = get_daily(cfg, self.yesterday, cache_only=True)
+            self.assertTrue(partial.incomplete)
+            self.assertEqual(self.paths, [])
+            self.assertEqual(cfg.storage.read_snapshot(cfg.board_key, self.yesterday), snapshot)
+            recovered = get_daily(cfg, self.yesterday)
+            self.assertFalse(recovered.incomplete)
+            self.assertEqual(len(recovered.submissions), 3)
