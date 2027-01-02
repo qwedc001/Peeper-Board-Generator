@@ -81,9 +81,18 @@ def _version(args) -> int:
     return 0
 
 
+def _path_key(path: Path) -> str:
+    value = os.fspath(path)
+    return normalize("NFC", value).casefold() if sys.platform == "darwin" else os.path.normcase(value)
+
+
 def _jobs(args) -> list[tuple[Config, Path]]:
     """在第一次平台请求前确定所有输出，不让多个榜单写到同一路径。"""
     storage = FileStorage(args.filestore) if args.filestore else MemoryStorage()
+    # 存储会按需创建根目录及其父目录，不能让其中任何一级占用图片文件名。
+    directories = set()
+    if isinstance(storage, FileStorage):
+        directories = {_path_key(path) for path in (storage.root, *storage.root.parents)}
     configs = Configs(args.config, storage=storage).get_configs()
     if not configs:
         raise ValueError("配置必须包含有效的榜单 id")
@@ -107,11 +116,13 @@ def _jobs(args) -> list[tuple[Config, Path]]:
         if Path(filename).name != filename or "\0" in filename:
             raise ValueError("榜单 id 不能用于生成文件名")
         # 同一批默认输出共用一个目录。macOS 常见文件系统会折叠大小写和 Unicode 等价形式。
-        key = normalize("NFC", filename).casefold() if sys.platform == "darwin" else os.path.normcase(filename)
+        key = _path_key(Path(filename))
         if key in seen:
             raise ValueError("多个榜单的输出路径相同")
         seen.add(key)
         output = args.output or directory / filename
+        if directories and _path_key(output.resolve()) in directories:
+            raise ValueError(f"图片输出路径与存储目录冲突：{output}")
         if output.is_dir():
             raise IsADirectoryError(f"图片输出路径已是目录：{output}")
         jobs.append((cfg, output))

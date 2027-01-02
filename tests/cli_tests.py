@@ -123,6 +123,17 @@ class TestWorkspaceDefaults(unittest.TestCase):
                 path.unlink()
                 self.assertEqual(list(self.root.iterdir()), [self.root / "config.json"])
 
+    def test_lazy_store_cannot_create_a_directory_at_an_output_path(self):
+        for args in (["--filestore", "clash.png", "--output", "./clash.png"],
+                     ["--filestore", "demo-output.png"],
+                     ["--filestore", "demo-output.png/nested"]):
+            with self.subTest(args=args):
+                self.assertEqual(main(["--now", *args]), 1)
+        self.configure("one", "two")
+        self.assertEqual(main(["--now", "--filestore", "two-output.png"]), 1)
+        self.generate.assert_not_called()
+        self.assertEqual(list(self.root.iterdir()), [self.root / "config.json"])
+
     def test_directory_target_rejects_whole_batch_before_generation(self):
         target = self.root / "two-output.png"
         target.mkdir()
