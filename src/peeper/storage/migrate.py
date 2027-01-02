@@ -1,4 +1,4 @@
-"""离线升级 FileStorage 的榜单文件。普通取榜路径不执行迁移。"""
+"""离线导入旧 data/ 或升级 FileStorage 的榜单文件。普通取榜路径不执行迁移。"""
 
 import argparse
 import json
@@ -107,19 +107,29 @@ def _migrate(path: Path, zone: ZoneInfo | None, dry_run: bool) -> str:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="离线升级 FileStorage 榜单 v1 → v2，原文件备份为 .v1.bak")
+    parser = argparse.ArgumentParser(description="离线导入旧 data/ 或升级 FileStorage 榜单 v1 → v2")
     parser.add_argument("root", type=Path, help="传给 --filestore 的根目录")
+    parser.add_argument("--from-data", type=Path, metavar="DIR", help="从旧 data/ 或 data/.boards/<摘要> 只读导入")
+    parser.add_argument("--config", type=Path, help="旧榜单对应的 Hydro 配置文件")
     parser.add_argument("--dry-run", action="store_true", help="只检查，不写文件")
-    parser.add_argument("--timezone", help="缺少日界时使用的原业务时区，例如 Asia/Shanghai")
+    parser.add_argument("--timezone", help="原业务时区，例如 Asia/Shanghai。导入 data/ 默认使用本地时区")
     args = parser.parse_args(argv)
-    boards = args.root / "boards"
-    if boards.is_symlink() or not boards.is_dir():
-        parser.error("根目录下缺少普通 boards 目录")
     try:
         zone = ZoneInfo(args.timezone) if args.timezone else None
     except (ZoneInfoNotFoundError, ValueError):
         parser.error("无法读取指定的时区，请检查名称和本机时区数据库")
 
+    if args.from_data is not None:
+        from .legacy import import_data
+
+        if args.config is None:
+            parser.error("--from-data 需要 --config")
+        return import_data(args.from_data, args.root, args.config, zone, args.dry_run)
+    if args.config is not None:
+        parser.error("--config 仅用于 --from-data")
+    boards = args.root / "boards"
+    if boards.is_symlink() or not boards.is_dir():
+        parser.error("根目录下缺少普通 boards 目录")
     failed = 0
     try:
         entries = sorted(boards.iterdir())

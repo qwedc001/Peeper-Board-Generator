@@ -85,17 +85,17 @@ def local_day_bounds(day: date) -> tuple[datetime, datetime]:
 class SubmissionCoverage(StrEnum):
     CURRENT = "current"    # 当日已查到本次请求时刻
     COMPLETE = "complete"  # 跨日后已补齐
-    PARTIAL = "partial"    # 分页提前终止
+    PARTIAL = "partial"    # 分页提前终止，或旧数据的覆盖范围未知
 
 
 @dataclass(frozen=True)
 class DailySnapshot:
-    """一个业务日的提交和原始排名，历史读取不依赖其他日期。"""
+    """一个业务日的提交和排名。旧 data/ 导入的排名没有可靠采集时间。"""
 
     day: date
     submissions: list[SubmissionData]
     rankings: list[RankingData]
-    captured_at: datetime
+    captured_at: datetime | None
     coverage: SubmissionCoverage = SubmissionCoverage.CURRENT
     _: KW_ONLY
     day_start: datetime | None = None
@@ -109,7 +109,12 @@ class DailySnapshot:
             object.__setattr__(self, "day_end", end)
         if type(self.day) is not date or not isinstance(self.coverage, SubmissionCoverage):
             raise TypeError("快照日期或提交覆盖状态无效")
-        for stamp in (self.day_start, self.day_end, self.captured_at):
+        if self.captured_at is None and (self.coverage != SubmissionCoverage.PARTIAL or self.refresh_batch is not None):
+            raise ValueError("缺少采集时间的旧榜单不能作为完整快照或刷新基线")
+        stamps = [self.day_start, self.day_end]
+        if self.captured_at is not None:
+            stamps.append(self.captured_at)
+        for stamp in stamps:
             if not isinstance(stamp, datetime) or stamp.utcoffset() is None:
                 raise ValueError("快照时间需要时区")
         if (self.day_start.date() != self.day or self.day_end.date() != self.day + timedelta(days=1)
@@ -119,6 +124,8 @@ class DailySnapshot:
             raise TypeError("刷新批次无效")
 
     def to_daily(self) -> DailyJson:
+        if self.captured_at is None:
+            return DailyJson(self.submissions, self.rankings, estimated=bool(self.rankings), incomplete=True)
         fallback = self.captured_at >= self.day_end
         incomplete = self.coverage == SubmissionCoverage.PARTIAL or (
             self.coverage == SubmissionCoverage.CURRENT and self.day < date.today()
@@ -132,8 +139,9 @@ class DailySnapshot:
     def to_json(self) -> dict:
         payload = asdict(self)
         _validate_snapshot_data(payload)
-        for key in ("day", "day_start", "day_end", "captured_at"):
+        for key in ("day", "day_start", "day_end"):
             payload[key] = payload[key].isoformat()
+        payload["captured_at"] = self.captured_at.isoformat() if self.captured_at else None
         return payload
 
     @classmethod
@@ -143,7 +151,7 @@ class DailySnapshot:
             date.fromisoformat(payload["day"]),
             [SubmissionData.from_json(row) for row in payload["submissions"]],
             [RankingData.from_json(row) for row in payload["rankings"]],
-            datetime.fromisoformat(payload["captured_at"]),
+            _timestamp(payload["captured_at"]),
             SubmissionCoverage(payload["coverage"]),
             day_start=datetime.fromisoformat(payload["day_start"]),
             day_end=datetime.fromisoformat(payload["day_end"]),

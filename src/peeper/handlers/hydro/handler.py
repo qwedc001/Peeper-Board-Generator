@@ -76,6 +76,26 @@ def _uid_by_name(daily: DailyJson, name: str) -> str | None:
     return next(iter(uids), None)
 
 
+def validate_hydro_snapshot(snapshot: DailySnapshot) -> DailySnapshot:
+    # 通用快照允许任意字符串 UID，Hydro 的排除规则要求它能表示整数。
+    with wrap_errors(ErrorCode.CACHE_IO, "Hydro 快照中的用户、名次或提交时间无效"):
+        for ranking in snapshot.rankings:
+            parse_uid(ranking.uid)
+            if not ranking.rank.isdecimal() or int(ranking.rank) < 1:
+                raise ValueError("名次无效")
+        start, end = snapshot.day_start.timestamp(), snapshot.day_end.timestamp()
+        if any(not start <= row.at < end for row in snapshot.submissions):
+            raise ValueError("提交不属于当前业务日")
+        # 手动导入的提交也需要遵循平台的统计口径。
+        submissions = [
+            row for row in snapshot.submissions
+            if parse_uid(row.user.uid) >= 0 and row.verdict != "Cancelled"
+        ]
+    if len(submissions) != len(snapshot.submissions):
+        return replace(snapshot, submissions=submissions)
+    return snapshot
+
+
 class HydroHandler(BasicHandler):
     def __init__(self, config: Config):
         super().__init__(config.copy())
@@ -138,25 +158,10 @@ class HydroHandler(BasicHandler):
             return None
         if (snapshot.day_start, snapshot.day_end) != local_day_bounds(day):
             return None
-        if snapshot.captured_at.astimezone().date() not in (day, snapshot.day_end.date()):
+        observed = snapshot.captured_at
+        if observed and observed.astimezone().date() not in (day, snapshot.day_end.date()):
             return None
-        # 通用快照允许任意字符串 UID，Hydro 的排除规则要求它能表示整数。
-        with wrap_errors(ErrorCode.CACHE_IO, "Hydro 快照中的用户、名次或提交时间无效"):
-            for ranking in snapshot.rankings:
-                parse_uid(ranking.uid)
-                if not ranking.rank.isdecimal() or int(ranking.rank) < 1:
-                    raise ValueError("名次无效")
-            start, end = snapshot.day_start.timestamp(), snapshot.day_end.timestamp()
-            if any(not start <= row.at < end for row in snapshot.submissions):
-                raise ValueError("提交不属于当前业务日")
-            # 手动导入的提交也需要遵循平台的统计口径。
-            submissions = [
-                row for row in snapshot.submissions
-                if parse_uid(row.user.uid) >= 0 and row.verdict != "Cancelled"
-            ]
-        if len(submissions) != len(snapshot.submissions):
-            return replace(snapshot, submissions=submissions)
-        return snapshot
+        return validate_hydro_snapshot(snapshot)
 
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
         exclusion_rules(self.config)
@@ -165,14 +170,17 @@ class HydroHandler(BasicHandler):
             submission_limits(self.config)
             self._refresh(day, retry_yesterday=target != day)
         snapshot = self._read_snapshot(target)
-        if snapshot is None or (target == day and snapshot.captured_at >= snapshot.day_end):
+        if snapshot is None or (target == day and snapshot.captured_at and snapshot.captured_at >= snapshot.day_end):
             raise PeeperError(ErrorCode.CACHE_MISS, f"缺少 {target} 的榜单快照")
 
         # 历史排名已归档。今日分页截断时可能漏掉截止点前的 AC，无法可靠去重。
         daily = snapshot.to_daily()
-        daily.rankings, daily.estimated = self._calculate_ranking(
-            daily.submissions if target == day and not daily.incomplete else [], daily, snapshot.captured_at.timestamp(),
-        )
+        if target == day and snapshot.captured_at and not daily.incomplete:
+            daily.rankings, daily.estimated = self._calculate_ranking(
+                daily.submissions, daily, snapshot.captured_at.timestamp(),
+            )
+        else:
+            daily.rankings = self.calculate_ranking([], daily, 0)
         return daily
 
     @staticmethod
@@ -195,7 +203,7 @@ class HydroHandler(BasicHandler):
                 # 昨日已归档、今日提交抓取失败时，也能复用同批次排名。
                 observed = [
                     item for item in (previous, current)
-                    if item and item.captured_at.astimezone().date() == day
+                    if item and item.captured_at and item.captured_at.astimezone().date() == day
                 ]
                 cached = next((item for item in reversed(observed) if item.refresh_batch == batch), None)
                 if cached and not self.refetch_ranking:

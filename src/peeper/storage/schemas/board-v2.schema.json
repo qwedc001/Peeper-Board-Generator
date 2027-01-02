@@ -21,12 +21,14 @@
         "day": {"type": "string", "format": "date"},
         "day_start": {"type": "string", "format": "date-time"},
         "day_end": {"type": "string", "format": "date-time"},
-        "captured_at": {"type": "string", "format": "date-time"},
+        "captured_at": {"type": ["string", "null"], "format": "date-time"},
         "refresh_batch": {"type": ["string", "null"]},
         "submissions": {"type": "array", "items": {"$ref": "#/$defs/submission"}},
         "rankings": {"type": "array", "items": {"$ref": "#/$defs/ranking"}},
         "coverage": {"enum": ["current", "complete", "partial"]}
-      }
+      },
+      "if": {"properties": {"captured_at": {"type": "null"}}},
+      "then": {"properties": {"coverage": {"const": "partial"}, "refresh_batch": {"type": "null"}}}
     }
   },
   "$defs": {
