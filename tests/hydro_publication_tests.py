@@ -10,6 +10,18 @@ from tests.offline_hydro import OfflineHydro
 
 
 class TestRankingPublication(OfflineHydro):
+    def test_invalid_instance_id_never_logs_in_or_creates_locks(self):
+        path = self.root / "store"
+        for store in (MemoryStorage(), FileStorage(path)):
+            for value in (["x"], {}, 1, False, None, "", "   "):
+                cfg = self.config.copy(storage=store)
+                cfg.set_config("instance_id", value)
+                with self.subTest(store=type(store).__name__, value=value), self.assertRaises(PeeperError) as caught:
+                    get_daily(cfg, date.today())
+                self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+                self.assertEqual(self.paths, [])
+                self.assertFalse(path.exists())
+
     def test_bad_page_does_not_publish_or_require_another_script_run(self):
         today = date.today()
         yesterday = today - timedelta(days=1)
