@@ -71,7 +71,7 @@ Documentation = "https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd2
 
 [project.scripts]
 peeper = "peeper.cli:main"
-peeper-migrate = "peeper.storage.migrate:main"
+peeper-migrate = "peeper.migration.migrate:main"
 
 [build-system]
 requires = ["hatchling>=1.27"]

@@ -11,10 +11,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from peeper.errors import PeeperError
 from peeper.models.base.daily import DailySnapshot, SubmissionCoverage
+from peeper.storage.file import SNAPSHOT_VERSION
 from peeper.utils.lock import file_mutex
 from peeper.utils.storage import atomic_json
-
-from .file import SNAPSHOT_VERSION
 
 
 def _timestamp(value: str) -> datetime:

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from peeper import Peeper
 from peeper.models.base.daily import local_day_bounds
 from peeper.storage import BoardKey, FileStorage, InstanceKey
-from peeper.storage.migrate import main, upgrade_v1
+from peeper.migration.migrate import main, upgrade_v1
 
 
 class TestMigration(unittest.TestCase):

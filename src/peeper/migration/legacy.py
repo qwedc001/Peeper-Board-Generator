@@ -13,9 +13,8 @@ from peeper.errors import PeeperError
 from peeper.handlers.hydro.handler import HydroHandler, validate_hydro_snapshot
 from peeper.handlers.hydro.refresh import SCRIPTS, _validate_state, site_url
 from peeper.models.base.daily import DailyJson, DailySnapshot, SubmissionCoverage, local_day_bounds
+from peeper.storage import FileStorage
 from peeper.utils.lock import resource_key
-
-from .file import FileStorage
 
 _DATE_FILE = re.compile(r"(.+)-(\d{4}-\d{2}-\d{2})\.json")
 _ERRORS = (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, PeeperError)

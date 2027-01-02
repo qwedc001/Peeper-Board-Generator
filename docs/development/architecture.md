@@ -56,6 +56,7 @@ src/peeper/
 ├── config.py               加载扁平配置、绑定存储和素材路径
 ├── constants.py            版本常量
 ├── client.py               Peeper 客户端
+├── migration/              peeper-migrate 入口和旧 data/ 导入逻辑
 ├── storage/                BaseStorage、MemoryStorage、FileStorage
 ├── cli/
 │   ├── parser.py           命令行参数定义

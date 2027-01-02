@@ -9,7 +9,7 @@ from io import StringIO
 from peeper import Peeper, PeeperError
 from peeper.handlers.hydro import HydroHandler
 from peeper.storage import DailySnapshot, FileStorage
-from peeper.storage.migrate import main
+from peeper.migration.migrate import main
 from peeper.utils.lock import resource_key
 from tests.offline_hydro import OfflineHydro
 
