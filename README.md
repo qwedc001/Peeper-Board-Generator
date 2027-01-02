@@ -17,6 +17,11 @@
 
 [快速开始](#快速开始) · [使用指南](docs/README.md) · [用户群](https://qm.qq.com/q/Bt45INhxB0) · [主题预览](docs/showcase/theme-gallery.md)
 
+> [!IMPORTANT]
+> **从 2.0.0 升级到 2.1.0 的用户请先看[迁移指南](docs/migration-2.1.md)。** CLI 和 Python 默认只用内存，不再自动读取 `data/`。定时任务要指定固定的 `--filestore`，否则每次启动都可能重新执行 Hydro 管理脚本。图片默认写到当前目录。
+>
+> 旧榜单可以先用 `peeper-migrate ./history --from-data ./data --config ./config.json --dry-run` 检查。确认无误后去掉 `--dry-run` 导入，之后用 `peeper --filestore ./history --now` 出榜。
+
 ## 快速开始
 
 **1. 安装**（需要 Python 3.11+、uv 和 Git）

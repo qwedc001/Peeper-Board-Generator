@@ -123,7 +123,7 @@ image = client.generate_now()
 - 每个 `Peeper` 默认独享一份 `MemoryStorage`。客户端的存储通过构造参数指定。每次请求单独创建和关闭 Handler。
 - 函数式调用如 `get_daily(config, day, storage=store)` 优先使用传入的存储。裸 `Config` 默认只在单次调用内保留数据。`Config(..., storage=store)` 可显式共享。`Configs(path)` 加载的同批配置共享一份存储。
 - `Config(..., asset_root=...)` 可指定相对素材路径的起点，默认使用构造配置时的工作目录。包内 `assets/` 只放字体、许可和提示语。主题在 `themes/` 下绑定展示模型，Studio 直接使用源码里的主题，不进入 wheel。
-- 从旧源码切换时使用 `peeper` 或 `python -m peeper`。旧缓存缺少业务日和采集时间等信息，不做自动迁移。
+- 从旧源码切换时使用 `peeper` 或 `python -m peeper`。旧缓存不做自动迁移，按[迁移指南](../migration-2.1.md)导入。
 
 ## 异步入口、回调和错误码
 
@@ -248,6 +248,8 @@ async def read_cached(config, day):
 | --- | --- |
 | [v1](../../src/peeper/storage/schemas/board-v1.schema.json) | `value.data` 内含提交、排名和展示标记。早期文件缺少两个日界，迁移时需指定原业务时区。 |
 | [v2](../../src/peeper/storage/schemas/board-v2.schema.json) | 自 2.1.0 起使用。提交和排名直接放在 `value` 下，保留业务日、日界、采集时刻和刷新批次。 |
+
+从 2.0.0 的 `data/` 导入时，文件名提供业务日，原排名可能包含增量。v2 用 `captured_at: null` 表示采集时间未知，此时只允许 `coverage: partial` 且 `refresh_batch: null`。只读查询保留过题数，不用文件修改时间推算采集时间。在线刷新不会把它当作原始排名。
 
 [迁移命令](../README.md#升级-v1-榜单) 逐份处理文件，不查相邻日期。替换 v1 文件前，逐条检查提交时间是否落在 `[day_start, day_end)`，次日零点的提交归入次日。v1 的 `incomplete` 为真或 `submissions_through` 为空时记为 `partial`，否则覆盖到次日零点时记为 `complete`，其余记为 `current`。迁移不会补算排名。旧的采集起点、统计截止时间和展示标记只留在备份里。
 

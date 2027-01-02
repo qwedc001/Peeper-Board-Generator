@@ -1,6 +1,6 @@
 # 使用指南
 
-[快速开始](../README.md#快速开始) · [主题预览](showcase/theme-gallery.md) · [机器人接入](#机器人接入) · [开发与测试](#开发与测试)
+[快速开始](../README.md#快速开始) · [2.1.0 迁移指南](migration-2.1.md) · [主题预览](showcase/theme-gallery.md) · [机器人接入](#机器人接入) · [开发与测试](#开发与测试)
 
 ## 配置与输出
 
@@ -55,6 +55,8 @@ Hydro 按记录 ID 翻页，迟判和重判可能出现在更深的页面。达�
 如果经常遇到这个提示，可以按需调大 `submission_lookback_pages` 和 `submission_page_limit`，再取一次今日榜。查全后会恢复增量估算。补查昨日请用不带日期的 `--full`。较大的限制会增加请求次数。
 
 ### 升级 v1 榜单
+
+这里的 v1 指开发版快照格式。使用 2.0.0 的 `data/` 请看[旧目录导入步骤](migration-2.1.md#从-data-导入)。
 
 2.1.0 使用 v2 榜单文件。如果你用过开发版的 `FileStorage`，普通取榜遇到 v1 文件会返回 `cache_io`。把下面的 `./history` 换成原来传给 `--filestore` 的目录。
 
