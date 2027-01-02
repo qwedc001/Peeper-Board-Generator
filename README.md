@@ -17,6 +17,13 @@
 
 [快速开始](#快速开始) · [使用指南](docs/README.md) · [用户群](https://qm.qq.com/q/Bt45INhxB0) · [主题预览](docs/showcase/theme-gallery.md)
 
+> [!IMPORTANT]
+> **从 2.0.0 升级到 2.1.0 的用户请先看[迁移指南](docs/migration-2.1.md)。** CLI 和 Python 默认只用内存，不再自动读取 `data/`。定时任务要指定固定的 `--filestore`，否则每次启动都可能重新执行 Hydro 管理脚本。图片默认写到当前目录。
+>
+> Python 模型改用关键字参数，配置在构造时校验。读取配置请使用 `config.render` 和 `config.options`。
+>
+> 旧榜单可以先用 `peeper-migrate ./history --from-data ./data --config ./config.json --dry-run` 检查。确认无误后去掉 `--dry-run` 导入，之后用 `peeper --filestore ./history --now` 出榜。
+
 ## 快速开始
 
 **1. 安装**（需要 Python 3.11+、uv 和 Git）
@@ -25,7 +32,7 @@
 git clone --recursive https://github.com/qwedc001/Peeper-Board-Generator.git
 cd Peeper-Board-Generator
 uv sync --frozen
-cp -n config_example.json config.json
+cp -n examples/config.json config.json
 ```
 
 **2. 配置 Hydro**
@@ -37,16 +44,18 @@ cp -n config_example.json config.json
 **3. 生成今日榜单**
 
 ```bash
-uv run python main.py --now --id demo --output today.png
+uv run peeper --now --id demo --output today.png
 ```
 
 配置文件可包含多个榜单，并使用 `id` 进行唯一标识。上述命令指定生成 `id` 为 `demo` 的榜单，省略 `--id` 会按顺序生成全部榜单。
 
 命令执行成功后，图片将保存至 `today.png`。
 
+`uv run python -m peeper` 与 `uv run peeper` 等价。帮助、版本和参数错误不会在目录中写入文件。
+
 ## 常用命令
 
-在 `uv run python main.py` 后追加以下参数。完整选项见 `--help`。
+在 `uv run peeper` 后追加以下参数。完整选项见 `--help`。
 
 | 目标               | 参数                                     | 默认样图                                   |
 |------------------|----------------------------------------|----------------------------------------|
@@ -54,11 +63,15 @@ uv run python main.py --now --id demo --output today.png
 | 今日 WA 榜          | `--now --verdict WA`                   | [WA 榜](docs/images/misc/wa.png)        |
 | 昨日全榜             | `--full`                               | [自动分栏](docs/images/misc/full.png)      |
 | 昨日全榜，关闭分栏        | `--full --no-separate_cols`            | [单栏](docs/images/misc/full-single.png) |
-| 历史榜，只读本地缓存       | `--full 2026-09-01`                    | -                                      |
+| 历史榜，只读本地缓存       | `--filestore ./history --full 2026-09-01`                    | -                                      |
 | 累计过题数前 36 名，保留并列 | `--rank 36`                            | [三栏排名](docs/images/misc/rank.png)      |
 | 用户名片             | `--query_uid 1001` 或 `--query_name 李华` | [名片](docs/images/misc/card.png)        |
 
-默认图片保存在 `data/`。详见 [配置与输出](docs/README.md#配置与输出)。
+CLI 默认在当前目录生成 `<id>-output.png` 或 `<id>-user.png`，成功后覆盖同名图片。Python 调用直接返回 PNG 字节和尺寸，见[离线示例](examples/render.py)。
+
+默认只在内存里保存快照。要查历史榜或让定时任务复用 Hydro 刷新记录，从首次取榜起就加上 `--filestore ./history`。新进程没有刷新记录时，首次获取累计排名会执行 `problemStat` 和 `rp`。旧的 `data/` 不再读取或创建，已有文件不会被删除。详见 [配置与输出](docs/README.md#配置与输出)。
+
+可选配置项 `logo` 和 `tips` 可分别指定自定义 Logo 图片与提示语 JSON 文件；省略时使用默认图形标志和内置提示语。相对路径以工作目录为基准，指定路径无效时会报错。
 
 ## 榜单主题
 
@@ -92,4 +105,4 @@ Copyright © 2023–2027 Floating-Ocean & qwedc001.
 
 Peeper Board Generator 采用 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）许可，请遵守相关条款。
 
-[Na1co Sans、思源宋体和资源圆体](peeper/fonts/README.md) 分别按其各自的 SIL Open Font License 1.1 许可使用。
+[Na1co Sans、思源宋体和资源圆体](src/peeper/assets/fonts/README.md) 分别按其各自的 SIL Open Font License 1.1 许可使用。

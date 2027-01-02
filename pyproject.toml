@@ -1,9 +1,9 @@
 [project]
 name = "peeper-board-generator"
-version = "2.0.0"
-description = "An OJ Board Generator."
+version = "2.1.0"
+description = "Generate online judge leaderboards and user cards as PNG images."
 license = "AGPL-3.0-only"
-license-files = ["LICENSE", "peeper/fonts/*/OFL.txt", "peeper/rendering/GRADIENTS-LICENSE.txt"]
+license-files = ["LICENSE", "src/peeper/assets/fonts/*/OFL.txt", "src/peeper/themes/misc/GRADIENTS-LICENSE.txt"]
 requires-python = ">=3.11"
 dependencies = [
     "filelock>=4.7.0",
@@ -11,8 +11,102 @@ dependencies = [
     "lxml>=6.1.3",
     "pillow>=11.3",
     "pycurl>=7.45.4",
+    "pydantic>=2.12,<3",
     "python-dateutil>=4.0.0",
     "regex>=2024.11.6",
     "requests>=2.34.2",
     "takumi-py==0.5.0",
 ]
+
+[project.readme]
+content-type = "text/markdown"
+text = """
+# Peeper Board Generator
+
+根据 OJ 的提交记录和排名生成榜单和用户图片。安装包包含四套主题及其字体，需要 Python 3.11 或更高版本。
+
+```sh
+pip install peeper-board-generator
+```
+
+## 2.1.0 Breaking Changes
+
+**有定时任务的用户，升级前请先停掉旧任务，备份配置和整个 `data/`（包括隐藏目录）。** CLI 和 Python 默认使用 `MemoryStorage`，不会自动读取旧榜单。每次启动新进程都可能重新执行 Hydro 的 `problemStat` 和 `rp`。
+
+- 定时任务请固定 `--filestore` 的路径。图片默认写到当前目录，机器人要从原路径取图时请指定 `--output`。出图成功后才覆盖同名文件，请先检查退出码再发图。
+- Python 中的 `Config(work_dir, options)` 改为 `Config(options, asset_root=work_dir)`。需要跨进程保留榜单时，传入 `peeper.storage.FileStorage`。
+- Pydantic 模型改用关键字参数，例如 `DailyJson(submissions=[], rankings=[])`。配置在构造时校验，使用 `config.render` 和 `config.options` 读取。旧配置中的在线测试字段 `test` 请移除。
+
+## Migration Guide
+
+从 2.0.0 升级时，在原配置所在目录运行以下命令。先检查匹配结果，确认无误后再导入。旧文件会保留。
+
+```sh
+peeper-migrate ./history --from-data ./data --config ./config.json --dry-run
+peeper-migrate ./history --from-data ./data --config ./config.json
+peeper --config ./config.json --filestore ./history --now
+```
+
+以上命令假设旧榜单直接放在 `data/` 下，且本机时区与原任务一致。使用 `data/.boards/`、其他时区或开发版 v1 榜单时，请先看[完整迁移指南](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/migration-2.1.md)。
+
+## Python 示例
+
+按[配置示例](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/examples/config.json)准备好本地配置后，可以生成今日榜单。
+
+```python
+from peeper import generate_now
+from peeper.config import Configs
+
+config = Configs("config.json").get_configs()[0]
+generate_now(config).write_file("today.png")
+```
+
+[Python API](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/development/architecture.md) · [主题预览](https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/showcase/theme-gallery.md)
+"""
+
+[project.urls]
+"Migration Guide" = "https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/migration-2.1.md"
+Repository = "https://github.com/qwedc001/Peeper-Board-Generator"
+Documentation = "https://github.com/qwedc001/Peeper-Board-Generator/blob/fa24dd26979716aa4acbb75251df79be652e48fb/docs/development/architecture.md"
+
+[project.scripts]
+peeper = "peeper.cli:main"
+peeper-migrate = "peeper.cli.migrate:main"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+include = [
+    "/src/peeper/**/*.py",
+    "/src/peeper/storage/schemas/*.json",
+    "/src/peeper/themes/**/*.html",
+    "/src/peeper/themes/**/*.css",
+    "/src/peeper/themes/**/*.svg",
+    "/src/peeper/themes/misc/ui-gradient.json",
+    "/src/peeper/themes/misc/GRADIENTS-LICENSE.txt",
+    "/src/peeper/assets/tips.json",
+    "/src/peeper/assets/fonts/*/OFL.txt",
+    "/src/peeper/assets/fonts/*/*.otf",
+    "/src/peeper/assets/fonts/*/*.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Regular.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Medium.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Bold.ttf",
+    "/src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Black.ttf",
+]
+exclude = [
+    "/src/peeper/assets/fonts/na1co-sans/source",
+    "/src/peeper/assets/fonts/na1co-sans/variable",
+    "/src/peeper/assets/fonts/na1co-sans/webfonts",
+]
+
+[tool.hatch.build.targets.wheel]
+sources = ["src"]
+
+[tool.hatch.build.targets.sdist.force-include]
+"hatch_build.py" = "hatch_build.py"
+"src/peeper/assets/fonts/SHA256SUMS" = "src/peeper/assets/fonts/SHA256SUMS"
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"

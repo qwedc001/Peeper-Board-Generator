@@ -1,0 +1,139 @@
+"""离线升级 FileStorage 的 v1 榜单文件。"""
+
+import json
+import os
+import stat
+from collections.abc import Iterator
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from peeper.models.base.daily import DailySnapshot, SubmissionCoverage
+from peeper.storage.file import SNAPSHOT_VERSION
+from peeper.utils.lock import file_mutex
+from peeper.utils.storage import atomic_json
+
+from . import MIGRATION_ERRORS, MigrationResult
+
+
+def _timestamp(value: str) -> datetime:
+    stamp = datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        raise ValueError("时间缺少时区")
+    return stamp
+
+
+def upgrade_v1(value: dict, zone: ZoneInfo | None = None) -> dict:
+    """保留原始提交和排名。只根据 v1 明确记录的覆盖范围判断完整性。"""
+    data = value["data"]
+    for key in ("incomplete", "estimated", "stale"):
+        if type(data[key]) is not bool:
+            raise ValueError(f"{key} 应为布尔值")
+    if data["estimated"] or data["stale"]:
+        raise ValueError("无法将估算或滞后的排名当作原始排名")
+    day = date.fromisoformat(value["day"])
+    if "day_start" not in value and "day_end" not in value:
+        if zone is None:
+            raise ValueError("旧快照缺少日界，请指定原业务时区")
+        start = datetime.combine(day, time.min, zone)
+        end = datetime.combine(day + timedelta(days=1), time.min, zone)
+    else:
+        start, end = _timestamp(value["day_start"]), _timestamp(value["day_end"])
+
+    lower, upper = start.timestamp(), end.timestamp()
+    if any(not lower <= row["at"] < upper for row in data["submissions"]):
+        raise ValueError("提交时间超出业务日，请检查日界和原业务时区")
+
+    captured = _timestamp(value["captured_at"])
+    for key in ("ranking_started_at", "ranking_cutoff"):
+        if value[key] is not None and _timestamp(value[key]) > captured:
+            raise ValueError(f"{key} 晚于采集时间")
+    through = value["submissions_through"]
+    if through is not None:
+        through = _timestamp(through)
+    if data["incomplete"] or through is None:
+        coverage = SubmissionCoverage.PARTIAL
+    elif through >= end:
+        coverage = SubmissionCoverage.COMPLETE
+    else:
+        coverage = SubmissionCoverage.CURRENT
+
+    return {
+        "day": value["day"], "day_start": start.isoformat(), "day_end": end.isoformat(),
+        "captured_at": value["captured_at"], "refresh_batch": value["refresh_batch"],
+        "submissions": data["submissions"], "rankings": data["rankings"], "coverage": coverage.value,
+    }
+
+
+def _backup(path: Path, original: bytes, dry_run: bool):
+    backup = path.with_suffix(".v1.bak")
+    if backup.is_symlink() or backup.exists():
+        if backup.is_symlink() or not backup.is_file() or backup.read_bytes() != original:
+            raise ValueError(f"已有不同的备份 {backup.name}")
+        return  # 上次已备份，但原子替换失败。
+    if dry_run:
+        return
+    stream = open(backup, "xb", opener=lambda name, flags: os.open(name, flags, 0o600))
+    try:
+        with stream:
+            stream.write(original)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except OSError:
+        backup.unlink(missing_ok=True)
+        raise
+
+
+def _migrate(path: Path, zone: ZoneInfo | None, dry_run: bool) -> str:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("只支持普通文件")
+    original = path.read_bytes()
+    record = json.loads(original)
+    version = record["version"]
+    if type(version) is not int or version not in (1, SNAPSHOT_VERSION):
+        raise ValueError("未知的榜单版本")
+    value = upgrade_v1(record["value"], zone) if version == 1 else record["value"]
+    snapshot = DailySnapshot.from_json(value)
+    if path.stem != snapshot.day.isoformat():
+        raise ValueError("文件名与业务日不符")
+    if version == SNAPSHOT_VERSION:
+        return "已是 v2"
+    _backup(path, original, dry_run)
+    if dry_run:
+        return "待升级"
+    atomic_json(path, {"version": SNAPSHOT_VERSION, "value": value})
+    return "已升级"
+
+
+def upgrade_boards(root: Path, zone: ZoneInfo | None, dry_run: bool) -> Iterator[MigrationResult]:
+    """逐份升级 FileStorage 榜单，单个文件失败不影响其他文件。"""
+    boards = root / "boards"
+    if boards.is_symlink() or not boards.is_dir():
+        raise ValueError("根目录下缺少普通 boards 目录")
+    return _upgrade_files(boards, zone, dry_run)
+
+
+def _upgrade_files(boards: Path, zone: ZoneInfo | None, dry_run: bool) -> Iterator[MigrationResult]:
+    try:
+        entries = sorted(boards.iterdir())
+    except OSError as exc:
+        yield MigrationResult(level="error", message=f"无法读取目录  {boards}  {exc}")
+        return
+    for board in entries:
+        try:
+            if not stat.S_ISDIR(board.lstat().st_mode):
+                continue
+            paths = sorted(path for path in board.iterdir() if path.match("????-??-??.json"))
+        except OSError as exc:
+            yield MigrationResult(level="error", message=f"无法读取目录  {board}  {exc}")
+            continue
+        for path in paths:
+            try:
+                if dry_run:
+                    status = _migrate(path, zone, True)
+                else:
+                    with file_mutex(boards.parent / ".locks" / f"{board.name}.lock", timeout=0):
+                        status = _migrate(path, zone, False)
+                yield MigrationResult(message=f"{status}  {path}")
+            except MIGRATION_ERRORS as exc:
+                yield MigrationResult(level="error", message=f"未升级  {path}  {exc}")

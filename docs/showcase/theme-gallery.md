@@ -5,7 +5,7 @@
 ## Misc
 
 ```bash
-uv run python main.py --now --theme misc
+uv run peeper --now --theme misc
 ```
 
 | 今日榜 | WA 榜 | 用户名片 |
@@ -44,7 +44,7 @@ uv run python main.py --now --theme misc
 ## 赛点晨报
 
 ```bash
-uv run python main.py --now --theme press
+uv run peeper --now --theme press
 ```
 
 | 今日榜 | WA 榜 | 用户名片 |
@@ -63,7 +63,7 @@ uv run python main.py --now --theme press
 ## 朝夕
 
 ```bash
-uv run python main.py --now --theme horizon
+uv run peeper --now --theme horizon
 ```
 
 | 今日榜 | WA 榜 | 用户名片 |
@@ -102,7 +102,7 @@ uv run python main.py --now --theme horizon
 ## 苔庭
 
 ```bash
-uv run python main.py --now --theme garden
+uv run peeper --now --theme garden
 ```
 
 | 今日榜 | WA 榜 | 用户名片 |

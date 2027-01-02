@@ -27,12 +27,46 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - name: Check generated CLI files stay out of Git
+        run: |
+          for output in demo-output.png demo-user.png history/boards/demo/2027-01-01.json; do
+            git check-ignore -q --no-index "$output"
+          done
+          if git check-ignore -q --no-index docs/images/demo-output.png; then
+            exit 1
+          fi
       - name: Verify bundled theme fonts
-        working-directory: peeper/fonts
+        working-directory: src/peeper/assets/fonts
         run: sha256sum -c SHA256SUMS
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install uv==0.13.13
       - run: uv sync --frozen --python "${{ matrix.python }}"
-      - run: .venv/bin/python -m test.audit
+      - run: .venv/bin/python -m tests.audit
+      - name: Compare direct wheel and wheel built from sdist
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/direct"
+          uv build --out-dir "$RUNNER_TEMP/rebuilt"
+          cmp "$RUNNER_TEMP"/direct/*.whl "$RUNNER_TEMP"/rebuilt/*.whl
+      - name: Reject an incomplete font bundle
+        run: |
+          broken=$(mktemp -d)
+          tar -xzf "$RUNNER_TEMP"/rebuilt/*.tar.gz -C "$broken" --strip-components=1
+          cd "$broken"
+          rm src/peeper/assets/fonts/na1co-sans/ttf/Na1coSans-Regular.ttf
+          if uv build --wheel >build.log 2>&1; then
+            exit 1
+          fi
+          grep -F '缺少字体 na1co-sans/ttf/Na1coSans-Regular.ttf' build.log
+      - name: Smoke test installed package away from checkout
+        run: |
+          uv venv --python "${{ matrix.python }}" "$RUNNER_TEMP/installed"
+          python="$RUNNER_TEMP/installed/bin/python"
+          uv pip install --python "$python" "$RUNNER_TEMP"/rebuilt/*.whl
+          mkdir "$RUNNER_TEMP/empty"
+          package=$("$python" -I -c 'import pathlib, peeper; print(pathlib.Path(peeper.__file__).parent)')
+          find "$package" -type d -exec chmod a-w {} +
+          chmod a-w "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          "$python" -I "$GITHUB_WORKSPACE/tests/check_wheel.py" "$RUNNER_TEMP"/rebuilt/*.whl

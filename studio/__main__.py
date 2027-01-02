@@ -9,11 +9,11 @@ from pathlib import Path
 from jinja2 import TemplateSyntaxError
 
 from peeper.models.base.verdict import ALIAS_MAP
-from peeper.rendering.palette import gradients
+from peeper.themes.misc.palette import gradients
 
 from .preview import preview, theme_entries
 from .samples import presets
-from .workspace import ConflictError, Workspace
+from .workspace import SOURCE_THEMES, ConflictError, Workspace
 
 STATIC = Path(__file__).with_name("static")
 TYPES = {".css": "text/css", ".html": "text/html", ".js": "text/javascript"}
@@ -129,9 +129,14 @@ class StudioServer(ThreadingHTTPServer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765, help="本机端口，传 0 自动选择空闲端口")
+    parser.add_argument("--workspace", type=Path, default=SOURCE_THEMES, help="包含各主题子目录的工作区")
     args = parser.parse_args()
     try:
-        server = StudioServer(args.port, Workspace())
+        workspace = Workspace(args.workspace)
+    except OSError as exc:
+        parser.error(str(exc))
+    try:
+        server = StudioServer(args.port, workspace)
     except OSError as exc:
         parser.error(f"{exc}，可用 --port 0 选择空闲端口")
     with server:

@@ -1,4 +1,4 @@
-"""编辑范围限制在 views 里已有的主题文件。浏览器草稿只覆盖本次渲染。"""
+"""编辑范围限制在工作区已有的主题文件。浏览器草稿只覆盖本次渲染。"""
 
 import hashlib
 import os
@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
 
-from peeper.views import ROOT
+# Studio 属于源码仓库，不能通过已安装的 peeper 寻找可写目录。
+SOURCE_THEMES = Path(__file__).resolve().parents[1] / "src" / "peeper" / "themes"
 
 
 class ConflictError(ValueError):
@@ -14,8 +15,10 @@ class ConflictError(ValueError):
 
 
 class Workspace:
-    def __init__(self, root: Path = ROOT):
+    def __init__(self, root: Path = SOURCE_THEMES):
         self.root = root.resolve()
+        if not self.root.is_dir():
+            raise NotADirectoryError(f"找不到主题工作区 {self.root}，请用 --workspace 指定主题根目录")
         self.lock = Lock()
 
     def _paths(self) -> dict[str, Path]:
