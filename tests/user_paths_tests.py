@@ -3,11 +3,10 @@
 import io
 import json
 import logging
-import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import chdir, redirect_stderr, redirect_stdout
 from contextvars import ContextVar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from threading import Event
 from unittest.mock import patch
 
@@ -23,6 +22,7 @@ from peeper.handlers.hydro.ranking import fetch_rankings
 from peeper.handlers.hydro.submission import fetch_recent_submissions, fetch_submissions
 from peeper.models import (
     DailyJson,
+    DailySnapshot,
     RankingData,
     SubmissionData,
     UserCardInfo,
@@ -33,6 +33,7 @@ from peeper.models.base.verdict import ALIAS_MAP
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
 from peeper.registry import get_view
 from peeper.rendering.renderer import render
+from peeper.storage import FileStorage
 from tests.offline_hydro import OfflineHydro
 from tests.rendering import inspect_render, long_board
 
@@ -68,31 +69,47 @@ class CommandPaths(OfflineHydro):
             (("--query_name", "Alice"), "user"),
         ]:
             with self.subTest(flags=flags):
-                image = self.root / f"data/demo-{suffix}.png"
+                image = self.root / f"demo-{suffix}.png"
                 image.unlink(missing_ok=True)
-                self.assertEqual(self.invoke(*flags, "--no-separate_cols"), 0)
+                self.assertEqual(self.invoke(*flags, "--no-separate_cols", "--filestore", "history"), 0)
                 with Image.open(image) as png:
                     self.assertGreater(png.width, 0)
-                self.assertEqual(self.status.read_text(encoding="utf-8"), "ok")
+                self.assertFalse(self.status.exists())
         self.assertCountEqual(self.scripts, ["rp", "problemStat"])
+
+    def test_default_online_batch_writes_only_pngs_and_shares_one_refresh(self):
+        self.configure("demo", "another")
+        work = self.root / "clean"
+        work.mkdir()
+        # OfflineHydro also provides a legacy data fixture outside this clean workspace.
+        with chdir(work), redirect_stderr(io.StringIO()):
+            code = cli_main(["--now", "--config", str(self.root / "config.json")])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.scripts, ["problemStat", "rp"])
+        self.assertEqual({p.name for p in work.iterdir()}, {"demo-output.png", "another-output.png"})
+        for png in work.iterdir():
+            with Image.open(png) as image:
+                image.verify()
 
     def test_explicit_history_selection_and_partial_batch(self):
         self.configure("demo", "missing")
-        cache = self.root / "data/demo-2024-01-01.json"
-        cache.write_text('{"submissions":[],"rankings":[]}', encoding="utf-8")
-        stamp = datetime(2024, 1, 2).timestamp()
-        os.utime(cache, (stamp, stamp))
-        flags = ("--full", "2024-01-01")
+        day = date(2024, 1, 1)
+        store = FileStorage(self.root / "history")
+        stamp = datetime(2024, 1, 2).astimezone()
+        store.write_snapshot(self.config.board_key, DailySnapshot(day, DailyJson([], []), stamp))
+        flags = ("--full", day.isoformat(), "--filestore", "history")
         chosen = self.root / "chosen.png"
         self.assertEqual(
             self.invoke(*flags, "--id", "demo", "--output", str(chosen), "--performance_statistics"), 0
         )
         self.assertTrue(chosen.exists())
-        self.assertIn("[demo]", (self.root / "performance.log").read_text(encoding="utf-8"))
+        self.assertRegex(self.output, r"\[demo\] \d+\.\d+s")
+        self.assertFalse((self.root / "performance.log").exists())
         self.assertEqual(self.invoke(*flags), 1)
-        self.assertIn("missing-2024-01-01", self.status.read_text(encoding="utf-8"))
-        self.assertTrue((self.root / "data/demo-output.png").exists())
-        self.assertFalse((self.root / "data/missing-output.png").exists())
+        self.assertIn("[missing]", self.output)
+        self.assertFalse(self.status.exists())
+        self.assertTrue((self.root / "demo-output.png").exists())
+        self.assertFalse((self.root / "missing-output.png").exists())
         self.assertEqual(self.paths, [])
 
     def test_no_board_or_ambiguous_id(self):
@@ -101,7 +118,7 @@ class CommandPaths(OfflineHydro):
                 self.configure(*ids)
                 self.assertEqual(self.invoke("--now"), 1)
                 self.assertEqual(self.paths, [])
-                self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
+                self.assertFalse(self.status.exists())
 
     def test_invalid_invocation_after_success(self):
         for flags in [
@@ -145,7 +162,7 @@ class CommandPaths(OfflineHydro):
 
     def test_invalid_output_extension_does_not_refresh_or_invalidate_a_batch(self):
         self.configure("demo", "another")
-        outputs = [self.root / f"data/{board}-output.png" for board in ("demo", "another")]
+        outputs = [self.root / f"{board}-output.png" for board in ("demo", "another")]
         for path in outputs:
             path.write_bytes(b"previous")
         self.assertEqual(self.invoke("--now", "--output", "chosen.jpg"), 2)
@@ -157,9 +174,9 @@ class CommandPaths(OfflineHydro):
         with patch("peeper.api.get_view", wraps=get_view) as view:
             self.assertEqual(self.invoke("--query_name", "Alice", "--theme", "misc"), 0)
             view.assert_called_once_with("misc", "user")
-            with Image.open(self.root / "data/demo-user.png") as card:
+            with Image.open(self.root / "demo-user.png") as card:
                 self.assertGreater(card.width, 0)
-        output = self.root / "data/demo-output.png"
+        output = self.root / "demo-output.png"
         args = ("--rank", "30", "--theme", "misc")
         with patch.object(HydroHandler, "get_daily", return_value=long_board(30)):
             self.assertEqual(self.invoke(*args), 0)
@@ -177,8 +194,8 @@ class CommandPaths(OfflineHydro):
         self.assertEqual(self.invoke(*args, "absent"), 1)
         self.assertEqual(self.paths, [])
         self.assertEqual(self.invoke(*args, "demo", "--output", str(self.root / "missing/out.png")), 1)
-        self.assertNotEqual(self.status.read_text(encoding="utf-8"), "ok")
-        self.assertFalse((self.root / "data/demo-output.png").exists())
+        self.assertFalse(self.status.exists())
+        self.assertFalse((self.root / "demo-output.png").exists())
 
 
 class PlatformPaths(OfflineHydro):
@@ -604,7 +621,7 @@ class PlatformPaths(OfflineHydro):
             self.assertRaises(PeeperError),
         ):
             get_daily(self.config, date.today())
-        self.assertEqual(len(list((self.root / "data").glob("demo-*.json"))), 1)
+        self.assertIsNotNone(self.config.storage.read_snapshot(self.config.board_key, date.today() - timedelta(days=1)))
         self.paths.clear()
         self.assertEqual(len(get_daily(self.config, date.today()).submissions), 3)
         self.assertNotIn("/ranking", self.paths)
