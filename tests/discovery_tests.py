@@ -46,6 +46,21 @@ class TestAuditDiscovery(unittest.TestCase):
             any(name.endswith(".test_failed_publication_leaves_no_partial_write") for name in generic)
         )
 
+    def test_timezone_cases_run_without_tzset(self):
+        code = """
+import time, unittest
+if hasattr(time, 'tzset'):
+    del time.tzset
+suite = unittest.defaultTestLoader.loadTestsFromNames([
+    'tests.snapshot_tests.TestDailySnapshot.test_dst_changes_length_of_local_day',
+    'tests.hydro_snapshot_tests.TestHydroSnapshots.test_foreign_day_cannot_supply_local_baseline_or_submissions',
+])
+result = unittest.TextTestRunner().run(suite)
+raise SystemExit(int(not result.wasSuccessful() or bool(result.skipped)))
+"""
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_normal_loopback_traffic_is_blocked(self):
         # Exercise the hook directly, without creating sockets or recording a real attempt.
         with patch.object(audit, "blocked_events", set()):

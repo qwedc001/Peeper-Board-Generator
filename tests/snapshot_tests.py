@@ -2,7 +2,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta, timezone
-from unittest import TestCase, skipUnless
+from unittest import TestCase
 from unittest.mock import patch
 
 from peeper.models.base.daily import DailyJson, DailySnapshot
@@ -23,15 +23,23 @@ class TestDailySnapshot(TestCase):
         )
         self.assertEqual(DailySnapshot.from_json(json.loads(json.dumps(snapshot.to_json()))), snapshot)
 
-    @skipUnless(hasattr(time, "tzset"), "需要运行时切换时区")
     def test_dst_changes_length_of_local_day(self):
-        self.addCleanup(time.tzset)
-        self.enterContext(patch.dict(os.environ, TZ="America/New_York"))
-        time.tzset()
-        for stamp, hours in [(datetime(2026, 3, 8), 23), (datetime(2026, 11, 1), 25)]:
-            snapshot = DailySnapshot(stamp.date(), DailyJson([], []), stamp.astimezone())
-            self.assertEqual(snapshot.day_end - snapshot.day_start, timedelta(hours=hours))
-            self.assertEqual(DailySnapshot.from_json(snapshot.to_json()), snapshot)
+        # Windows 无 tzset，直接读取纽约在夏令时切换前后的两个偏移量。
+        if hasattr(time, "tzset"):
+            self.addCleanup(time.tzset)
+            self.enterContext(patch.dict(os.environ, TZ="America/New_York"))
+            time.tzset()
+        for stamp, start_offset, end_offset in [(datetime(2026, 3, 8), -5, -4), (datetime(2026, 11, 1), -4, -5)]:
+            start = stamp.replace(tzinfo=timezone(timedelta(hours=start_offset)))
+            end = (stamp + timedelta(days=1)).replace(tzinfo=timezone(timedelta(hours=end_offset)))
+            if hasattr(time, "tzset"):
+                snapshot = DailySnapshot(stamp.date(), DailyJson([], []), start)
+                self.assertEqual((snapshot.day_start, snapshot.day_end), (start, end))
+            else:
+                snapshot = DailySnapshot(stamp.date(), DailyJson([], []), start, day_start=start, day_end=end)
+            decoded = DailySnapshot.from_json(json.loads(json.dumps(snapshot.to_json())))
+            self.assertEqual(decoded.day_end - decoded.day_start, end - start)
+            self.assertEqual(decoded, snapshot)
 
     def test_rejects_missing_naive_or_mismatched_day_boundaries(self):
         stamp = datetime.now().astimezone()

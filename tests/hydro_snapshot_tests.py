@@ -1,9 +1,6 @@
 """Hydro 的排名观测、提交区间和状态批次必须独立于存储介质。"""
 
-import os
-import time as system_time
-from datetime import date, datetime, time, timedelta
-from unittest import skipUnless
+from datetime import date, datetime, time, timedelta, timezone
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError, get_daily
@@ -48,28 +45,18 @@ class TestHydroSnapshots(OfflineHydro):
             self.assertIsNotNone(stored.refresh_batch)
             self.assertLessEqual(stored.ranking_started_at, stored.captured_at)
 
-    @skipUnless(hasattr(system_time, "tzset"), "需要运行时切换时区")
-    def test_utc_snapshot_cannot_supply_shanghai_baseline_or_submissions(self):
-        self.addCleanup(system_time.tzset)
-        self.enterContext(patch.dict(os.environ))
+    def test_foreign_day_cannot_supply_local_baseline_or_submissions(self):
+        # 不依赖 tzset。显式模拟另一个时区写出的快照，读写端仍用真实本地时区。
+        today, yesterday = self.today, self.yesterday
         for config in self.configs():
-            os.environ["TZ"] = "Asia/Shanghai"
-            system_time.tzset()
-            today = date.today()
-            yesterday = today - timedelta(days=1)
-            stamp = datetime.combine(today, time(hour=9)).astimezone()
-            for row in self.records[:3]:
-                row["judgeAt"] = datetime.combine(today, time.min).isoformat()
-            for row in self.records[3:]:
-                row["judgeAt"] = datetime.combine(yesterday, time.min).isoformat()
-            os.environ["TZ"] = "UTC"
-            system_time.tzset()
             for day in (today, yesterday):
+                local = datetime.combine(day, time.min).astimezone()
+                foreign = timezone.utc if local.utcoffset() else timezone(timedelta(hours=8))
+                start = datetime.combine(day, time.min, foreign)
                 config.storage.write_snapshot(config.board_key, DailySnapshot(
-                    day, self.raw, stamp, submissions_through=stamp, refresh_batch="same",
+                    day, self.raw, self.midnight, submissions_through=self.midnight, refresh_batch="same",
+                    day_start=start, day_end=start + timedelta(days=1),
                 ))
-            os.environ["TZ"] = "Asia/Shanghai"
-            system_time.tzset()
             for day in (today, yesterday):
                 with self.assertRaises(PeeperError) as caught:
                     get_daily(config, day, cache_only=True)
@@ -82,7 +69,7 @@ class TestHydroSnapshots(OfflineHydro):
                 snapshot = config.storage.read_snapshot(config.board_key, day)
                 self.assertEqual(len(snapshot.data.submissions), 3)
                 self.assertEqual(snapshot.day_start, datetime.combine(day, time.min).astimezone())
-                self.assertEqual(snapshot.day_end, snapshot.day_start + timedelta(days=1))
+                self.assertEqual(snapshot.day_end, datetime.combine(day + timedelta(days=1), time.min).astimezone())
 
     def test_next_morning_refresh_is_still_a_fallback(self):
         stamp = self.midnight + timedelta(minutes=2)
