@@ -36,3 +36,16 @@ jobs:
       - run: python -m pip install uv==0.13.13
       - run: uv sync --frozen --python "${{ matrix.python }}"
       - run: .venv/bin/python -m tests.audit
+      - name: Compare direct wheel and wheel built from sdist
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/direct"
+          uv build --out-dir "$RUNNER_TEMP/rebuilt"
+          cmp "$RUNNER_TEMP"/direct/*.whl "$RUNNER_TEMP"/rebuilt/*.whl
+      - name: Smoke test installed package away from checkout
+        run: |
+          uv venv --python "${{ matrix.python }}" "$RUNNER_TEMP/installed"
+          python="$RUNNER_TEMP/installed/bin/python"
+          uv pip install --python "$python" "$RUNNER_TEMP"/rebuilt/*.whl
+          mkdir "$RUNNER_TEMP/empty"
+          cd "$RUNNER_TEMP/empty"
+          "$python" -I "$GITHUB_WORKSPACE/tests/check_wheel.py" "$RUNNER_TEMP"/rebuilt/*.whl
