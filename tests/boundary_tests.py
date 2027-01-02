@@ -77,6 +77,7 @@ class TestRecovery(unittest.TestCase):
                     {
                         "rp": {
                             "status": "running",
+                            "source_url": self.owner.url,
                             "started_at": previous.timestamp() - 10,
                             "record_id": "old",
                         }
@@ -152,6 +153,7 @@ class TestRecovery(unittest.TestCase):
                 "rp": {
                     "status": "running",
                     "record_id": "old",
+                    "source_url": self.owner.url,
                     "started_at": yesterday.timestamp(),
                 },
             },
@@ -182,7 +184,9 @@ class TestRecovery(unittest.TestCase):
             http.assert_called_once()
 
     def test_legacy_running_task_without_times_is_not_reused_as_today(self):
-        self.storage.write_state(self.owner.instance_key, {"rp": {"status": "running", "record_id": "old"}})
+        self.storage.write_state(self.owner.instance_key, {
+            "rp": {"status": "running", "record_id": "old", "source_url": self.owner.url}
+        })
         with patch(
             HTTP,
             side_effect=[

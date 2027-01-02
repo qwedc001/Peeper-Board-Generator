@@ -108,7 +108,7 @@ class HydroRefresh:
         headers = auth_headers(self.config)
         payload = {"id": script, "args": ""}
         # A crash after POST but before receiving rid must not cause a second POST.
-        state[script] = {"status": "unknown", "started_at": time.time()}
+        state[script] = {"status": "unknown", "started_at": time.time(), "source_url": self.url}
         self._save(state)
         for attempt in range(2):
             try:
@@ -124,7 +124,7 @@ class HydroRefresh:
             if rid:
                 if type(rid) not in (str, int) or not re.fullmatch(r"[A-Za-z0-9_-]+", str(rid)):
                     raise _unknown()
-                state[script].update(status="running", record_id=str(rid), source_url=self.url)
+                state[script].update(status="running", record_id=str(rid))
                 self._save(state)
                 return
             if not sudo:
@@ -149,7 +149,7 @@ class HydroRefresh:
         entry = state[script]
         # Record IDs are domain-scoped. An instance_id may also group distinct
         # origins, so never forward a session to an arbitrary persisted URL.
-        source = entry.get("source_url", self.url)
+        source = entry.get("source_url")
         if not isinstance(source, str) or site_url(source) != site_url(self.url):
             raise PeeperError(
                 ErrorCode.SOURCE, "请从提交任务的原站点恢复刷新", HydroErrorCode.REFRESH_UNKNOWN

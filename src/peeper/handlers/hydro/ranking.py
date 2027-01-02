@@ -5,7 +5,7 @@ from dateutil.parser import isoparse
 from lxml import etree
 
 from peeper.config import Config
-from peeper.errors import ErrorCode, PeeperError
+from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.models import RankingData, UserData
 from peeper.utils import fetch_url
 
@@ -44,43 +44,60 @@ def fetch_rankings(config: Config) -> list[RankingData]:
     exclude_uid, exclude_time = exclusion_rules(config)
     exclude_date = config.get_config().get("exclude_reg_date", "1970-01-01")
     logging.info(f"排除规则：uid 在列表 {exclude_uid} 中，或注册时间早于 {exclude_date}（换算为时间戳为 {exclude_time}）的用户")
-    current_rank = 0
     seen = set()
     while True:
         logging.debug(f'正在爬取第 {page} 页的排行榜记录')
         url = config.get_config()["url"] + f'ranking?page={page}'
-        response_html = etree.HTML(fetch_url(url, method='get', headers=ranking_raw_headers).text)
-        response_json = fetch_url(url, method='get', headers=ranking_json_headers).json()['udocs']
-        user_json = {str(user['_id']): user for user in response_json}
-        if len(response_html.xpath('//div[@class="nothing-icon"]')) > 0:
+        with wrap_errors(ErrorCode.SOURCE, f"排行榜第 {page} 页格式错误"):
+            html = etree.HTML(fetch_url(url, method="get", headers=ranking_raw_headers).text)
+            users = fetch_url(url, method="get", headers=ranking_json_headers).json()["udocs"]
+            rows = _parse_page(html, users, len(result) + 1, exclude_uid, exclude_time)
+        if not rows:
             break
-        ranking_people = response_html.xpath('//table[@class="data-table"]/tbody//child::tr')
-        # 检查第一个是不是自己：即第二名为本页实际的第一名
-        if len(ranking_people) >= 2:
-            second_rank = "".join(ranking_people[1].xpath("./td[@class='col--rank']/text()")).strip()
-            if int(second_rank) == current_rank + 1:
-                ranking_people = ranking_people[1:]  # 排除自己
         previous_size = len(seen)
-        for people in ranking_people:
-            accepted = "".join(people.xpath("./td[@class='col--ac']/text()")).strip()
-            rank = "".join(people.xpath("./td[@class='col--rank']/text()")).strip()
-            uid = people.xpath("./td[@class='col--user']/span/a[contains(@class, 'user-profile-name')]/@href")[0].split(
-                "/user/")[1]
-            seen.add(uid)
-            user_name = user_json[uid]['uname']
-            if 'displayName' in user_json[uid] and user_json[uid]['displayName']:
-                user_name = f"{user_json[uid]['displayName']} ({user_name})"
-            reg_time = int(isoparse(user_json[uid]['regat']).timestamp())
-            unrated = is_unrated_user(uid, reg_time, exclude_uid, exclude_time)
-            if int(uid) in exclude_uid:
-                logging.debug(f"用户 {user_name} 已被 uid 规则排除。")
-            elif unrated:
-                logging.debug(f"用户 {user_name} 注册时间早于 {exclude_date}，已被排除。")
-            # 一并保留 register_at，后续 calculate_ranking 才能按当前配置重新判定 unrated
-            result.append(RankingData(UserData(user_name, uid, reg_time),
-                                      accepted, rank, unrated))
-            current_rank = max(current_rank, int(rank))
+        seen.update(row.uid for row in rows)
         if len(seen) == previous_size:
             raise PeeperError(ErrorCode.SOURCE, f"排行榜第 {page} 页未返回新用户或结束标记")
+        result.extend(rows)
         page += 1
+    return result
+
+
+def _parse_page(html, users, first_rank, exclude_uid, exclude_time) -> list[RankingData]:
+    """HTML 和 JSON 是两次请求。页内用户必须一致，才能把这次观测写入快照。"""
+    if not isinstance(users, list):
+        raise ValueError("排行榜用户列表格式错误")
+    people = html.xpath('//table[@class="data-table"]/tbody/tr')
+    if html.xpath('//div[@class="nothing-icon"]'):
+        if people or users:
+            raise ValueError("排行榜空页标记与用户列表不符")
+        return []
+    if not users:
+        raise ValueError("排行榜缺少结束标记或用户列表")
+
+    # Hydro 的 HTML 有时会在实际榜单上方额外显示当前用户，JSON 只含本页用户。
+    if len(people) == len(users) + 1:
+        second = "".join(people[1].xpath("./td[@class='col--rank']/text()")).strip()
+        if int(second) == first_rank:
+            people = people[1:]
+    if len(people) != len(users):
+        raise ValueError("排行榜行数与用户列表不符")
+    by_uid = {str(user["_id"]): user for user in users}
+    result = []
+    for person in people:
+        accepted = "".join(person.xpath("./td[@class='col--ac']/text()")).strip()
+        rank = "".join(person.xpath("./td[@class='col--rank']/text()")).strip()
+        if not accepted.isdecimal() or not rank.isdecimal() or int(rank) < 1:
+            raise ValueError("排行榜过题数或排名无效")
+        href = person.xpath("./td[@class='col--user']/span/a[contains(@class, 'user-profile-name')]/@href")[0]
+        uid = href.split("/user/")[1]
+        user = by_uid.pop(uid)
+        name = user["uname"]
+        if not isinstance(name, str):
+            raise ValueError("排行榜用户名无效")
+        if user.get("displayName"):
+            name = f"{user['displayName']} ({name})"
+        registered = int(isoparse(user["regat"]).timestamp())
+        unrated = is_unrated_user(uid, registered, exclude_uid, exclude_time)
+        result.append(RankingData(UserData(name, uid, registered), str(int(accepted)), rank, unrated))
     return result

@@ -79,7 +79,12 @@ class HydroHandler(BasicHandler):
     def __init__(self, config: Config):
         super().__init__(config.copy())
         self._session = None
-        self.url = self.config.get_config()["url"]
+        cfg = self.config.get_config()
+        self.url = cfg["url"]
+        if "instance_id" in cfg:
+            instance = cfg["instance_id"]
+            if not isinstance(instance, str) or not instance.strip():
+                raise PeeperError(ErrorCode.INVALID_ARGUMENT, "instance_id 应为非空字符串")
         site_url(self.url)  # 配置可在构造后修改，请求前再次验证。
 
     @property

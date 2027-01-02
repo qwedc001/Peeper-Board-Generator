@@ -20,7 +20,7 @@ from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.errors import HydroErrorCode
 from peeper.handlers.hydro.refresh import HydroRefresh
 from peeper.utils.storage import atomic_json
-from peeper.storage import FileStorage
+from peeper.storage import FileStorage, MemoryStorage
 
 HTTP = "peeper.handlers.hydro.refresh.fetch_url"
 HANDLER = "peeper.handlers.hydro.handler."
@@ -195,6 +195,39 @@ class TestRefresh(unittest.TestCase):
                     HydroHandler(cfg).reload_all()
                 self.assertEqual(caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN)
             http.assert_called_once()
+
+    def test_unknown_keeps_source_for_manual_recovery(self):
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            cfg = config(self.root, instance_id="shared").copy(storage=store)
+            owner = HydroHandler(cfg)
+            alias = HydroHandler(cfg)
+            alias.url = "https://alias.invalid/"
+            with patch(HTTP, side_effect=ConnectionError), self.assertRaises(PeeperError):
+                owner.reload_all(("rp",))
+            state = store.read_state(owner.instance_key)
+            self.assertEqual(state["rp"]["status"], "unknown")
+            self.assertEqual(state["rp"]["source_url"], owner.url)
+            state["rp"].update(status="running", record_id="recovered")
+            store.write_state(owner.instance_key, state)
+            with patch(HTTP) as http, self.assertRaises(PeeperError) as caught:
+                alias.reload_all(("rp",))
+            http.assert_not_called()
+            self.assertEqual(caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN)
+            with patch(HTTP, return_value=reply(rdoc={"status": 1})) as http:
+                owner.reload_all(("rp",))
+            http.assert_called_once()
+            self.assertEqual(http.call_args.args[0], owner.url + "record/recovered")
+
+    def test_running_without_source_never_guesses_poll_location(self):
+        for store in (MemoryStorage(), FileStorage(self.root)):
+            owner = HydroHandler(config(self.root).copy(storage=store))
+            state = {"rp": {"status": "running", "record_id": "old", "started_at": time.time()}}
+            store.write_state(owner.instance_key, state)
+            with patch(HTTP) as http, self.assertRaises(PeeperError) as caught:
+                owner.reload_all(("rp",))
+            self.assertEqual(caught.exception.detail_code, HydroErrorCode.REFRESH_UNKNOWN)
+            http.assert_not_called()
+            self.assertEqual(store.read_state(owner.instance_key), state)
 
     def test_failed_rp_only_retries_rp(self):
         cfg = config(self.root)

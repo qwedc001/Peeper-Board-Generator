@@ -240,7 +240,7 @@ async def read_cached(config, day):
 }
 ```
 
-- 默认使用规范化站点 URL，统一主机大小写、去掉默认端口、末尾斜线和 `/d/<域名>`。共用管理脚本的多个地址可指定相同的 `instance_id`。若不同域独立刷新，显式指定不同实例。各榜单的 `id` 仍需唯一。
+- 默认使用规范化站点 URL，统一主机大小写、去掉默认端口、末尾斜线和 `/d/<域名>`。共用管理脚本的多个地址可指定相同的 `instance_id`，该值必须是非空字符串。若不同域独立刷新，显式指定不同实例。各榜单的 `id` 仍需唯一。
 - `lock_timeout` 是每次获取锁允许等待的秒数，零表示立即尝试。`refresh_timeout` 是每个脚本单次轮询的等待预算，零表示只检查一次。HTTP 请求另有连接和读取超时。等待超时不会取消服务器上的任务。
 
 ### 恢复与错误处理
@@ -250,13 +250,13 @@ async def read_cached(config, day):
 | 状态或故障 | 处理 |
 |---|---|
 | completed | 按脚本判断服务端 judgeAt 对应的本地自然日。无可靠完成时间时，只有当天发起的任务可当日复用 |
-| running | 同站点接管时使用提交方 source_url 和 record_id，旧记录无源地址时沿用当前配置。不同站点需从原站点恢复。轮询超时返回 timeout / hydro.refresh_timeout，保留任务 |
+| running | 同站点接管时使用提交方 source_url 和 record_id，缺少源地址时停止查询。不同站点需从原站点恢复。轮询超时返回 timeout / hydro.refresh_timeout，保留任务 |
 | failed | 远端明确失败时返回 source / hydro.refresh_failed。下次允许重试，已完成的另一脚本继续复用 |
 | unknown | 提交前先写入。若连接断开或进程在记录 rid 前退出，返回 source / hydro.refresh_unknown，停止自动重提 |
 | sudo 验证失败 | 返回 auth / hydro.sudo_failed |
 | 等锁超时 | 返回 lock_timeout，持锁者继续处理 |
 
-遇到 unknown 时，先暂停该实例的调用并核对 Hydro 管理记录。若已找到任务，把对应脚本的记录改为 `{"status":"running","record_id":"实际任务ID"}` 后再次调用，程序会接续查询。只有确认未提交或已明确失败时才把对应条目标记为 failed。保留其他脚本的记录。切勿删除正在使用中的锁文件。跨进程互斥无法替代服务器端幂等保证。
+遇到 unknown 时，先暂停该实例的调用并核对 Hydro 管理记录。若已找到任务，在原记录上把 `status` 改为 `running` 并填入 `record_id`，保留 `source_url` 和 `started_at`，再从原站调用。旧记录缺少 `source_url` 时，核实提交站点及域后补全原地址。只有确认未提交或已明确失败时才把对应条目标记为 failed。保留其他脚本的记录。切勿删除正在使用中的锁文件。跨进程互斥无法替代服务器端幂等保证。
 
 ### 离线验证
 
