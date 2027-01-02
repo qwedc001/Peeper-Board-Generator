@@ -1,16 +1,13 @@
 """Hydro refresh protocol. All state transitions occur under the instance lock."""
 
-import json
 import re
 import time
 from datetime import date, datetime
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.utils.http import fetch_url
 from peeper.utils.lock import timeout_seconds
-from peeper.utils.storage import atomic_json
 
 from .client import auth_headers
 from .errors import HydroErrorCode
@@ -29,6 +26,11 @@ def validate_scripts(scripts):
 
 def site_url(url: str) -> str:
     parts = urlsplit(url)
+    if (
+        parts.scheme not in ("https", "http") or not parts.hostname or parts.username is not None
+        or parts.query or parts.fragment or "\\" in url
+    ):
+        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "Hydro 地址应为不带凭据、查询串或片段的站点 URL")
     host = parts.netloc.lower()
     if parts.scheme == "https":
         host = host.removesuffix(":443")
@@ -47,12 +49,18 @@ def _unknown():
 def _validate_state(state):
     if not isinstance(state, dict):
         raise TypeError("刷新记录格式错误")
+    if set(state) - set(SCRIPTS):
+        raise ValueError("未知的刷新任务")
     for key in SCRIPTS:
         if key not in state:
             continue
         entry = state[key]
         if not isinstance(entry, dict):
             raise TypeError("刷新任务格式错误")
+        if set(entry) - {"record_id", "started_at", "status", "completed_at", "source_url", "verdict"}:
+            raise ValueError("刷新记录含未知字段")
+        if "source_url" in entry:
+            site_url(entry["source_url"])
         if entry.get("status") == "running":
             rid = entry.get("record_id")
             if not isinstance(rid, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", rid):
@@ -82,43 +90,26 @@ class HydroRefresh:
     def __init__(self, handler):
         self.config = handler.config
         self.url = handler.url
-        self.default_instance = handler.instance_id == site_url(self.url)
-        self.root = Path(self.config.work_dir) / "data"
-        self.path = self.root / ".refresh" / f"{handler.instance_key}.json"
+        self.key = handler.instance_key
         self.timeout = timeout_seconds(self.config.get_config().get("refresh_timeout", 300))
 
     def _load(self):
         with wrap_errors(ErrorCode.CACHE_IO, "读取刷新记录失败"):
-            if self.path.exists():
-                state = json.loads(self.path.read_text(encoding="utf-8"))
-                _validate_state(state)
-                return state
-            # Legacy timestamps identify a site only, never a separately keyed instance.
-            if not self.default_instance:
+            state = self.config.storage.read_state(self.key)
+            if state is None:
                 return {}
-            legacy = self.root / "reload_cache.json"
-            if not legacy.exists():
-                return {}
-            timestamps = json.loads(legacy.read_text(encoding="utf-8"))
-            state = {}
-            for url, scripts in timestamps.items():
-                if site_url(url) != site_url(self.url):
-                    continue
-                for script, stamp in scripts.items():
-                    if script in SCRIPTS and (script not in state or stamp > state[script]["completed_at"]):
-                        state[script] = {"status": "completed", "completed_at": stamp}
             _validate_state(state)
-
-            if state:
-                atomic_json(self.path, state)
             return state
+
+    def _save(self, state):
+        self.config.storage.write_state(self.key, state)
 
     def _submit(self, script, state):
         headers = auth_headers(self.config)
         payload = {"id": script, "args": ""}
         # A crash after POST but before receiving rid must not cause a second POST.
         state[script] = {"status": "unknown", "started_at": time.time()}
-        atomic_json(self.path, state)
+        self._save(state)
         for attempt in range(2):
             try:
                 response = fetch_url(self.url + "manage/script", headers=headers, json=payload).json()
@@ -127,20 +118,20 @@ class HydroRefresh:
             except Exception as exc:
                 if isinstance(exc, PeeperError) and exc.code == ErrorCode.AUTH:
                     state[script]["status"] = "failed"
-                    atomic_json(self.path, state)
+                    self._save(state)
                     raise
                 raise _unknown() from exc
             if rid:
                 if type(rid) not in (str, int) or not re.fullmatch(r"[A-Za-z0-9_-]+", str(rid)):
                     raise _unknown()
                 state[script].update(status="running", record_id=str(rid), source_url=self.url)
-                atomic_json(self.path, state)
+                self._save(state)
                 return
             if not sudo:
                 raise _unknown()
             # An explicit sudo challenge means the script was not started.
             state[script]["status"] = "failed"
-            atomic_json(self.path, state)
+            self._save(state)
             if attempt:
                 raise PeeperError(ErrorCode.AUTH, "Hydro sudo 验证失败", HydroErrorCode.SUDO_FAILED)
             try:
@@ -152,7 +143,7 @@ class HydroRefresh:
             except Exception as exc:
                 raise PeeperError(ErrorCode.AUTH, "Hydro sudo 验证失败", HydroErrorCode.SUDO_FAILED) from exc
             state[script]["status"] = "unknown"
-            atomic_json(self.path, state)
+            self._save(state)
 
     def _poll(self, script, state):
         entry = state[script]
@@ -177,13 +168,13 @@ class HydroRefresh:
                 raise _unknown()
             if status == VERDICT_MAP["Accepted"]:
                 entry.update(status="completed", completed_at=_completion_time(record, entry))
-                atomic_json(self.path, state)
+                self._save(state)
                 return
             if status not in _PENDING:
                 if status not in VERDICT_MAP.values():
                     raise _unknown()
                 entry.update(status="failed", verdict=status)
-                atomic_json(self.path, state)
+                self._save(state)
                 raise PeeperError(ErrorCode.SOURCE, f"Hydro {script} 刷新失败", HydroErrorCode.REFRESH_FAILED)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -192,7 +183,7 @@ class HydroRefresh:
                 )
             time.sleep(min(1, remaining))
 
-    def ensure_locked(self, scripts=SCRIPTS):
+    def ensure_locked(self, scripts=SCRIPTS) -> str:
         """Caller holds the instance lock through ranking capture and publication."""
         scripts = validate_scripts(scripts)
         state = self._load()
@@ -212,3 +203,8 @@ class HydroRefresh:
                 continue
             self._submit(script, state)
             self._poll(script, state)
+        # 用提交批次关联各域读取的排名，不把脚本结束时间当作排名的数据截止点。
+        return "|".join(
+            f"{name}:{state[name].get('record_id', '')}:{state[name]['completed_at']}"
+            for name in scripts
+        )

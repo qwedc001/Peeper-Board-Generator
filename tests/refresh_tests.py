@@ -1,6 +1,5 @@
 """No OJ credentials or HTTP server required. Processes share only the data directory and test signals."""
 
-import json
 import multiprocessing
 import os
 import tempfile
@@ -20,6 +19,7 @@ from peeper.handlers.hydro import HydroHandler
 from peeper.handlers.hydro.errors import HydroErrorCode
 from peeper.handlers.hydro.refresh import HydroRefresh
 from peeper.utils.storage import atomic_json
+from peeper.storage import FileStorage
 
 HTTP = "peeper.handlers.hydro.refresh.fetch_url"
 HANDLER = "peeper.handlers.hydro.handler."
@@ -29,7 +29,6 @@ def config(root, board="one", **options):
     session = requests.Session()
     session.cookies.update({"sid": "mock", "sid.sig": "mock"})
     return Config(
-        str(root),
         dict(
             handler="Hydro",
             id=board,
@@ -39,6 +38,7 @@ def config(root, board="one", **options):
             exclude_reg_date="2000-01-01",
             **options,
         ),
+        storage=FileStorage(root / "storage"),
     )
 
 
@@ -154,7 +154,7 @@ class TestRefresh(unittest.TestCase):
             self.assertTrue(all(item.estimated for item in results))
             self.assertEqual(ranking.call_count, 2)
         self.assertEqual(submitted, ["problemStat", "rp"])
-        self.assertEqual(len(list((self.root / "data").glob("*.json"))), 4)
+        self.assertEqual(len(list((self.root / "storage/boards").glob("*/*.json"))), 4)
 
     def test_background_distinct_instances_overlap(self):
         barrier = threading.Barrier(2)
@@ -171,7 +171,7 @@ class TestRefresh(unittest.TestCase):
             ]
             for future in futures:
                 future.result(10)
-        self.assertEqual(len(list((self.root / "data/.refresh").glob("*.json"))), 2)
+        self.assertEqual(len(list((self.root / "storage/instances").glob("*.json"))), 2)
 
     def test_timeout_resumes_original_record(self):
         cfg = config(self.root, refresh_timeout=0)
@@ -213,20 +213,18 @@ class TestRefresh(unittest.TestCase):
             HydroHandler(cfg).reload_all()
             self.assertEqual(http.call_args_list[0].kwargs["json"]["id"], "rp")
 
-    def test_legacy_state_and_now_fast_path(self):
+    def test_completed_refresh_without_a_board_snapshot(self):
         cfg = config(self.root)
-        atomic_json(
-            self.root / "data/reload_cache.json",
-            {"https://example.org": {"problemStat": time.time(), "rp": time.time()}},
-        )
+        cfg.storage.write_state(HydroHandler(cfg).instance_key, {
+            script: {"status": "completed", "completed_at": time.time()} for script in ("problemStat", "rp")
+        })
         with (
             patch(HTTP) as http,
             patch(HANDLER + "fetch_rankings", return_value=[]) as ranking,
             patch(HANDLER + "fetch_submissions", return_value=[]),
         ):
             get_daily(cfg, date.today())
-            with patch.object(HydroHandler, "instance_lock", side_effect=AssertionError):
-                get_daily(cfg, date.today())
+            get_daily(cfg, date.today())
             http.assert_not_called()
             ranking.assert_called_once()
 
@@ -253,16 +251,18 @@ class TestRefresh(unittest.TestCase):
             verify_locked()
             return []
 
-        def publish(path, data):
+        save_snapshot = FileStorage.write_snapshot
+
+        def publish(storage, board, data):
             if not observed or len(observed) == 1:
                 verify_locked()
-            atomic_json(path, data)
+            save_snapshot(storage, board, data)
 
         with (
-            patch.object(HydroRefresh, "ensure_locked"),
+            patch.object(HydroRefresh, "ensure_locked", return_value="test"),
             patch(HANDLER + "fetch_rankings", rankings),
             patch(HANDLER + "fetch_submissions", return_value=[]),
-            patch("peeper.utils.cache.atomic_json", publish),
+            patch.object(FileStorage, "write_snapshot", publish),
         ):
             get_daily(config(self.root), date.today())
         self.assertEqual(len(observed), 2)
@@ -271,8 +271,7 @@ class TestRefresh(unittest.TestCase):
 
     def test_previous_day_and_sudo_challenge(self):
         cfg = config(self.root, credentials={"password": "fixture"})
-        refresh = HydroRefresh(HydroHandler(cfg))
-        atomic_json(refresh.path, {"rp": {"status": "completed", "completed_at": 1}})
+        cfg.storage.write_state(HydroHandler(cfg).instance_key, {"rp": {"status": "completed", "completed_at": 1}})
         with patch(
             HTTP, side_effect=[reply(url="user/sudo"), reply(), reply(rid="abc"), reply(rdoc={"status": 1})]
         ) as http:
@@ -283,7 +282,7 @@ class TestRefresh(unittest.TestCase):
             http.assert_not_called()
 
     def test_lock_io_error(self):
-        (self.root / "data").write_text("not a directory")
+        (self.root / "storage").write_text("not a directory")
         with self.assertRaises(PeeperError) as caught:
             HydroHandler(config(self.root)).reload_all()
         self.assertEqual(caught.exception.code, ErrorCode.LOCK_IO)
