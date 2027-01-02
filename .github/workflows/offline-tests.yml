@@ -27,6 +27,14 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+      - name: Check generated CLI files stay out of Git
+        run: |
+          for output in demo-output.png demo-user.png history/boards/demo/2027-01-01.json; do
+            git check-ignore -q --no-index "$output"
+          done
+          if git check-ignore -q --no-index docs/images/demo-output.png; then
+            exit 1
+          fi
       - name: Verify bundled theme fonts
         working-directory: src/peeper/assets/fonts
         run: sha256sum -c SHA256SUMS
