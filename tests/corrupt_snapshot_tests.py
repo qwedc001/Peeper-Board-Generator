@@ -57,6 +57,25 @@ class TestCorruptSnapshot(OfflineHydro):
                 self.store.read_snapshot(self.config.board_key, self.day)
             self.assertEqual(error.exception.code, ErrorCode.CACHE_IO)
 
+    def test_hydro_checks_platform_fields_before_starting_a_new_batch(self):
+        path = self.store.snapshot_path(self.config.board_key, self.day)
+        original = path.read_bytes()
+        self.config.set_config("instance_id", "unrefreshed")
+        for table, field, value in (("rankings", "uid", "oops"), ("rankings", "rank", "-2"),
+                                    ("submissions", "uid", "bad"), ("submissions", "at", 0)):
+            payload = json.loads(original)
+            row = payload["value"]["data"][table][0]
+            target = row["user"] if field == "uid" else row
+            target[field] = value
+            bad = json.dumps(payload).encode()
+            path.write_bytes(bad)
+            for only in (True, False):
+                with self.subTest(field=field, table=table, only=only), self.assertRaises(PeeperError) as caught:
+                    get_daily(self.config, self.day, cache_only=only)
+                self.assertEqual(caught.exception.code, ErrorCode.CACHE_IO)
+                self.assertEqual(path.read_bytes(), bad)
+                self.assertEqual(self.paths, [])
+
     def test_invalid_write_preserves_good_snapshot(self):
         key = self.config.board_key
         before = self.store.read_snapshot(key, self.day)

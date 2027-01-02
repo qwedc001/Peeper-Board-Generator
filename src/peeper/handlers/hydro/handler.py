@@ -10,7 +10,7 @@ from itertools import chain
 import requests
 
 from peeper.config import Config
-from peeper.errors import ErrorCode, PeeperError
+from peeper.errors import ErrorCode, PeeperError, wrap_errors
 from peeper.handlers.base import BasicHandler
 from peeper.handlers.hydro.ranking import exclusion_rules, fetch_rankings, is_unrated_user
 from peeper.handlers.hydro.submission import (
@@ -142,6 +142,18 @@ class HydroHandler(BasicHandler):
             return None
         if (snapshot.day_start, snapshot.day_end) != local_day_bounds(day):
             return None
+        # 通用快照允许任意字符串 UID，Hydro 的排除规则要求它能表示整数。
+        with wrap_errors(ErrorCode.CACHE_IO, "Hydro 快照中的用户、名次或提交时间无效"):
+            for row in chain(snapshot.data.rankings, snapshot.data.submissions):
+                if not re.fullmatch(r"-?[0-9]+", row.user.uid):
+                    raise ValueError("UID 无效")
+                int(row.user.uid)
+            for ranking in snapshot.data.rankings:
+                if not ranking.rank.isdecimal() or int(ranking.rank) < 1:
+                    raise ValueError("名次无效")
+            start, end = snapshot.day_start.timestamp(), snapshot.day_end.timestamp()
+            if any(not start <= row.at < end for row in snapshot.data.submissions):
+                raise ValueError("提交不属于当前业务日")
         return snapshot
 
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:

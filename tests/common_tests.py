@@ -124,7 +124,7 @@ class TestCacheFreshTime(unittest.TestCase):
         submissions = [{
             "user": {"name": name, "uid": str(idx + 1), "register_at": 0},
             "score": 100, "verdict": "Accepted", "problem_id": f"p{idx}",
-            "problem_name": f"Problem {idx}", "at": 1753459200 + idx,
+            "problem_name": f"Problem {idx}", "at": datetime.combine(day, datetime.min.time()).timestamp() + idx,
         } for idx, name in enumerate(users)]
         rankings = [{
             "user": {"name": name, "uid": str(idx + 1), "register_at": 0},

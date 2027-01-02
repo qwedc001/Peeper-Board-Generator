@@ -145,7 +145,7 @@ class TestAPI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             config = Config({"handler": "Hydro", "url": "https://example.org/", "id": "demo"})
             config.storage.write_snapshot(config.board_key, DailySnapshot(
-                date(2025, 1, 1), self.daily, datetime(2025, 1, 2).astimezone(),
+                date(2025, 1, 1), DailyJson([], self.daily.rankings), datetime(2025, 1, 2).astimezone(),
             ))
             with patch.object(HydroHandler, "begin_session", side_effect=AssertionError):
                 result = get_daily(config, date(2025, 1, 1), cache_only=True, storage=config.storage)
