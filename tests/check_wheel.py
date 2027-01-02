@@ -1,5 +1,6 @@
 """Run with an isolated Python interpreter after installing the wheel, outside the checkout."""
 
+import os
 import sys
 from datetime import date
 from importlib.metadata import version
@@ -14,6 +15,8 @@ from peeper.themes import THEMES
 
 assert Path(peeper.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
 assert not list(Path.cwd().iterdir())
+assert not os.access(Path.cwd(), os.W_OK)
+assert not os.access(Path(peeper.__file__).parent, os.W_OK)
 with ZipFile(sys.argv[1]) as archive:
     files = archive.namelist()
     assert len([p for p in files if p.endswith((".otf", ".ttf"))]) == 8
