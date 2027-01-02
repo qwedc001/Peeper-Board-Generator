@@ -121,6 +121,30 @@ class TestTemplates(TestCase):
         data.snapshot_at = datetime(2024, 6, 1, 23, 58)
         self.assertIn("Ranking observed at 2024/06/01 23:58:00", self.board(data).text_content())
 
+    def test_every_theme_preserves_independent_warnings(self):
+        history = long_board(2)
+        history.incomplete = history.estimated = True
+        history.fallback_at = datetime(2024, 6, 2, 0, 1)
+        today = long_board(2)
+        today.stale = today.estimated = today.incomplete = True
+        today.snapshot_at = datetime(2024, 6, 2, 12, 35)
+        for name in ("misc", "garden", "horizon", "press"):
+            with self.subTest(theme=name):
+                def text(data, **options):
+                    model = BoardViewDataModel(data, date.today(), **options)
+                    doc = html.fromstring(render_html(f"{name}/board.html", self.config, model))
+                    return doc.find("body").text_content()
+
+                full = text(history, mode="full")
+                for label in ("提交记录未覆盖全天", "次日", "2024-06-02 00:01", "估算"):
+                    self.assertEqual(full.count(label), 1, label)
+                now = text(today)
+                for label in ("提交记录可能不完整", "12:35", "可能滞后"):
+                    self.assertIn(label, now)
+                self.assertNotIn("估算", now)
+                wa = text(DailyJson([], [], incomplete=True), verdict="Wrong Answer")
+                self.assertEqual(wa.count("提交记录可能不完整"), 1)
+
     def test_card_escapes_text_and_untrusted_style_values(self):
         card = UserCardInfo(
             "OJ",
