@@ -169,7 +169,8 @@ class HydroHandler(BasicHandler):
         data.fallback_at = source.captured_at if fallback else None
         data.estimated = source.data.estimated
         data.stale = source.data.stale
-        data.rankings = self._rankings(source.data)
+        # API 与今日榜均按 AC 数返回顺序编号，打星与并列由展示模型另行计算。
+        data.rankings = self.calculate_ranking([], source.data, 0)
         return data
 
     def _today(self, snapshot: DailySnapshot) -> DailyJson:

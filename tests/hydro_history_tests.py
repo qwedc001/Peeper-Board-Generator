@@ -85,3 +85,19 @@ class TestHistory(OfflineHydro):
             self.assertEqual(result.fallback_at, after)
             self.assertEqual(result.rankings[0].accepted, "110")
             self.assertEqual(self.paths, [])
+
+    def test_daily_api_uses_ac_order_without_rewriting_platform_ranks(self):
+        raw = DailyJson([], [
+            RankingData(UserData("Alice", "2", 0), "9", "1", False),
+            RankingData(UserData("Bob", "3", 0), "100", "2", False),
+            RankingData(UserData("Carol", "4", 0), "100", "3", False),
+        ])
+        for cfg in self.configs():
+            for day in (self.yesterday, self.today):
+                snapshot = DailySnapshot(day, raw, self.midnight, submissions_through=self.midnight)
+                cfg.storage.write_snapshot(cfg.board_key, snapshot)
+                result = get_daily(cfg, day, cache_only=True)
+                self.assertEqual([(row.uid, row.rank) for row in result.rankings],
+                                 [("3", "1"), ("4", "2"), ("2", "3")])
+                self.assertEqual(cfg.storage.read_snapshot(cfg.board_key, day), snapshot)
+            self.assertEqual(self.paths, [])
