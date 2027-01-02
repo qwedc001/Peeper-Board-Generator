@@ -4,6 +4,7 @@ import hashlib
 from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
+from random import Random
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -15,6 +16,7 @@ from peeper.config import Config
 from peeper.models import DailyJson, UserCardInfo
 from peeper.models.view import BoardViewDataModel
 from peeper.rendering import renderer
+from peeper.themes import RenderContext, get_view
 from peeper.themes.misc import palette
 from tests.rendering import inspect_render, long_board
 
@@ -53,6 +55,28 @@ class PaletteTests(TestCase):
             self.assertTrue(group.name.startswith(f"#{index} "))
             for color in group.colors:
                 self.assertRegex(color, r"^#[0-9a-fA-F]{6}$")
+
+    def test_render_context_controls_both_board_and_card_randomness(self):
+        board = BoardViewDataModel(long_board(2), date.today())
+        card = UserCardInfo("OJ", "甲")
+        daily = get_view("misc", "daily")
+        user = get_view("misc", "user")
+
+        def colors(context):
+            return daily.bind(board, context).values["palette"], user.bind(card, context).values["accent"]
+
+        seed = 18
+        expected = Random(seed)
+        gradient, accent = palette.pick_gradient(expected), palette.pick_accent(expected)
+        with patch.object(palette, "random") as global_rng:
+            self.assertEqual(colors(RenderContext("OJ", datetime.now(), rng=Random(seed))), (gradient, accent))
+            rng = Random(seed)
+            state = rng.getstate()
+            fixed = {"gradient": 2, "accent_color": "#0072FF"}
+            self.assertEqual(colors(RenderContext("OJ", datetime.now(), options=fixed, rng=rng)),
+                             (palette.gradients()[1], "#0072FF"))
+            self.assertEqual(rng.getstate(), state)
+            self.assertFalse(global_rng.mock_calls)
 
     def test_three_stops_reverse_without_mutating_shared_palette(self):
         original = palette.gradients()[0]

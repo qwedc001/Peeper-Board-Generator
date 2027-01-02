@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from random import Random
 
 from peeper.models import UserCardInfo
 from peeper.models.view import BoardViewDataModel, UserCardViewDataModel
@@ -18,6 +19,7 @@ class RenderContext:
     avatar: str | None = None
     tip: str = ""
     options: Mapping[str, object] = field(default_factory=dict)
+    rng: Random | None = None
 
 
 @dataclass(frozen=True)
