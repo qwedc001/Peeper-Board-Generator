@@ -82,7 +82,7 @@ def fetch_submissions(config: Config, is_yesterday: bool) -> list[SubmissionData
             verdict = STATUS_VERDICT[submission['status']]
             problem_id = str(submission['pid'])
             problem_name = problem_json[problem_id]['title']
-            at = int(submission_timestamp)
+            at = submission_timestamp
             result.append(SubmissionData(user, score, verdict, problem_id, problem_name, at))
         if saw_old and not saw_newer:
             break
@@ -106,7 +106,7 @@ def fetch_recent_submissions(config: Config, uid: str, limit: int = 5) -> list[S
             UserData("", uid, 0), submission['score'],
             STATUS_VERDICT.get(submission['status'], "Unknown Error"),
             pid, problem_json.get(pid, {}).get('title', f'P{pid}'),
-            int(isoparse(submission['judgeAt']).timestamp())
+            isoparse(submission['judgeAt']).timestamp()
         ))
     result.sort(key=lambda item: item.at, reverse=True)
     return result[:limit]

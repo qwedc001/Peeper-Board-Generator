@@ -56,7 +56,7 @@ class BaseTheme:
             "cutoff": None,
         }
         if isinstance(model, BoardViewDataModel):
-            values.update(board=model, cutoff=model.data.snapshot_at)
+            values.update(board=model, cutoff=None if model.data.stale else model.data.snapshot_at)
         else:
             values.update(card_fields(model), avatar=context.avatar)
         values.update(self.fields(model, context))

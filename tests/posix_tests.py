@@ -15,7 +15,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from peeper import aio, get_daily, render_user_card, submit
-from peeper.models import UserCardInfo
+from peeper.models import DailyJson, DailySnapshot, UserCardInfo
 from peeper.rendering import assets, close_renderer, renderer
 from peeper.utils.storage import atomic_json
 from studio.workspace import Workspace
@@ -76,21 +76,22 @@ class TestPublication(unittest.TestCase):
 
     def test_snapshot_and_timestamp_from_same_file(self):
         cfg = config(self.root)
-        path = self.root / "data/one-2024-01-01.json"
-        atomic_json(path, {"submissions": [], "rankings": []})
-        midnight = datetime(2024, 1, 2).timestamp()
-        os.utime(path, (midnight, midnight))
+        day = date(2024, 1, 1)
+        midnight = datetime(2024, 1, 2).astimezone()
+        snapshot = DailySnapshot(day, DailyJson([], []), midnight)
+        cfg.storage.write_snapshot(cfg.board_key, snapshot)
+        path = cfg.storage.snapshot_path(cfg.board_key, day)
+        os.utime(path, (1, 1))
         read = json.load
 
         def replace_after_read(stream):
             result = read(stream)
-            atomic_json(path, {"submissions": [], "rankings": []})
-            os.utime(path, (1, 1))
+            atomic_json(path, {})
             return result
 
         with patch("json.load", replace_after_read):
-            snapshot = get_daily(cfg, date(2024, 1, 1), cache_only=True)
-        self.assertEqual(snapshot.snapshot_at, datetime(2024, 1, 2))
+            result = get_daily(cfg, day, cache_only=True)
+        self.assertEqual(result.snapshot_at, midnight)
 
 
 class TestWorkspacePaths(unittest.TestCase):

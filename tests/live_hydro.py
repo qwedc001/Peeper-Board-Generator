@@ -25,7 +25,7 @@ class TestLiveHydro(unittest.TestCase):
     def test_live_board(self):
         cfg = first_hydro(os.environ["PEEPER_LIVE_CONFIG"])
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        config = Config(str(root), cfg.get_config().copy())
+        config = Config(cfg.get_config(), asset_root=root)
         with HydroHandler(config) as handler:
             handler.begin_session()
             handler.reload_all()

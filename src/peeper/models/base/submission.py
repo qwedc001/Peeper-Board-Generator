@@ -10,7 +10,7 @@ class SubmissionData:
     verdict: str
     problem_id: str | int | None
     problem_name: str
-    at: int
+    at: float
 
     @property
     def problem_key(self) -> tuple[str, str]:

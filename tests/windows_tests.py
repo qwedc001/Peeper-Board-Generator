@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from peeper import ErrorCode, PeeperError, get_daily, render_user_card
-from peeper.models import UserCardInfo
+from peeper.models import DailyJson, DailySnapshot, UserCardInfo
 from peeper.utils.storage import atomic_json
 from studio.workspace import Workspace
 from tests.refresh_tests import config
@@ -61,18 +61,19 @@ class TestPublication(unittest.TestCase):
 
     def test_snapshot_and_timestamp_from_same_file(self):
         cfg = config(self.root)
-        path = self.root / "data/one-2024-01-01.json"
-        empty = {"submissions": [], "rankings": []}
-        midnight = datetime(2024, 1, 2)
-        atomic_json(path, empty)
-        os.utime(path, (midnight.timestamp(), midnight.timestamp()))
+        day = date(2024, 1, 1)
+        midnight = datetime(2024, 1, 2).astimezone()
+        snapshot = DailySnapshot(day, DailyJson([], []), midnight)
+        cfg.storage.write_snapshot(cfg.board_key, snapshot)
+        path = cfg.storage.snapshot_path(cfg.board_key, day)
+        os.utime(path, (1, 1))
         with path.open("rb") as held:
             with self.assertRaises(PeeperError) as exc:
-                atomic_json(path, empty)
+                cfg.storage.write_snapshot(cfg.board_key, snapshot)
             self.assertEqual(exc.exception.code, ErrorCode.CACHE_IO)
-            self.assertEqual(json.load(held), empty)
-            self.assertEqual(get_daily(cfg, date(2024, 1, 1), cache_only=True).snapshot_at, midnight)
-        atomic_json(path, empty)
+            self.assertEqual(json.load(held)["value"], snapshot.to_json())
+            self.assertEqual(get_daily(cfg, day, cache_only=True).snapshot_at, midnight)
+        cfg.storage.write_snapshot(cfg.board_key, snapshot)
 
 
 class TestWorkspacePaths(unittest.TestCase):

@@ -1,6 +1,4 @@
-import json
-import os
-import tempfile
+from datetime import date, datetime
 import time
 import unittest
 
@@ -19,7 +17,8 @@ from peeper.statistics.submission import (
     get_most_popular_problem,
     summarize,
 )
-from peeper.utils import get_date_string, load_json, save_json
+from peeper.utils import get_date_string
+from peeper.models import DailySnapshot
 from tests.offline_hydro import OfflineHydro
 
 
@@ -74,13 +73,13 @@ class TestHydro(OfflineHydro):
 
     def test_daily_json_save(self):
         daily = DailyJson(fetch_submissions(self.config, False), fetch_rankings(self.config))
-        save_json(self.config, daily)
-        path = self.root / "data" / f"demo-{get_date_string(False)}.json"
-        self.assertEqual(len(json.loads(path.read_text())["submissions"]), 3)
+        snapshot = DailySnapshot(date.today(), daily, datetime.now().astimezone())
+        self.config.storage.write_snapshot(self.config.board_key, snapshot)
+        self.assertEqual(self.handler.get_daily(date.today(), cache_only=True).submissions, daily.submissions)
 
     def test_daily_json_load(self):
-        self.handler.save_daily("now")
-        daily = load_json(self.config, False)
+        self.handler.get_daily(date.today())
+        daily = self.handler.get_daily(date.today(), cache_only=True)
         self.assertEqual([r.user.name for r in daily.rankings], ["Alice", "Bob"])
         self.assertEqual(len(daily.submissions), 3)
 
@@ -117,9 +116,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
     """离线验证 calculate_ranking 的补建逻辑与 unrated 判定。"""
 
     def setUp(self):
-        self.work_dir = self.enterContext(tempfile.TemporaryDirectory())
-        os.makedirs(os.path.join(self.work_dir, "data"), exist_ok=True)
-        self.config = Config(self.work_dir, {
+        self.config = Config({
             "id": "test",
             "handler": "Hydro",
             "exclude_uid": [],
@@ -127,12 +124,11 @@ class TestCalculateRankingNewUser(unittest.TestCase):
             "url": "https://example.com/",
         })
 
-    def _write_yesterday_json(self, rankings):
-        file_path = os.path.join(
-            self.work_dir, "data", f"test-{get_date_string(True)}.json")
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump({"submissions": [], "rankings": rankings}, f,
-                      ensure_ascii=False, indent=4)
+    def _set_baseline(self, rankings):
+        self.prior = DailyJson.from_json({"submissions": [], "rankings": rankings})
+
+    def calculate(self, submissions):
+        return HydroHandler(self.config).calculate_ranking(submissions, self.prior, time.time())
 
     def _make_submission(self, uid, name, problem_id, register_at, offset):
         return SubmissionData(
@@ -140,7 +136,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
             f"problem-{problem_id}", int(time.time()) + 60 + offset)
 
     def test_new_user_is_added_and_counted(self):
-        self._write_yesterday_json([
+        self._set_baseline([
             {"user_name": "old", "accepted": "5", "uid": "1",
              "rank": 0, "unrated": False},
         ])
@@ -151,7 +147,7 @@ class TestCalculateRankingNewUser(unittest.TestCase):
             self._make_submission("1", "old", "C", 1700000000, 3),
         ]
 
-        rankings = HydroHandler(self.config).calculate_ranking(submissions)
+        rankings = self.calculate(submissions)
         ranking_by_uid = {ranking.uid: ranking for ranking in rankings}
 
         self.assertEqual(ranking_by_uid["1"].accepted, "6")
@@ -162,14 +158,14 @@ class TestCalculateRankingNewUser(unittest.TestCase):
     def test_new_user_unrated_rules(self):
         self.config.get_config()["exclude_uid"] = [3]
         self.config.get_config()["exclude_reg_date"] = "2026-01-01"
-        self._write_yesterday_json([])
+        self._set_baseline([])
         submissions = [
             self._make_submission("2", "recent", "A", 1800000000, 0),
             self._make_submission("3", "excluded_by_uid", "B", 1800000000, 1),
             self._make_submission("4", "old_reg", "C", 1500000000, 2),
         ]
 
-        rankings = HydroHandler(self.config).calculate_ranking(submissions)
+        rankings = self.calculate(submissions)
         ranking_by_uid = {ranking.uid: ranking for ranking in rankings}
 
         self.assertFalse(ranking_by_uid["2"].unrated)
@@ -184,36 +180,37 @@ class TestCalculateRankingNewUser(unittest.TestCase):
         # 昨日因注册时间被标为 unrated 的用户，在 exclude_reg_date 调整后应重新计入榜单，
         # 而不是被 |= 永久固化
         self.config.get_config()["exclude_reg_date"] = "2026-01-01"
-        self._write_yesterday_json([
+        self._set_baseline([
             {"user": {"name": "recent", "uid": "1", "register_at": 1800000000},
              "accepted": "5", "rank": 0, "unrated": True},
         ])
 
-        rankings = HydroHandler(self.config).calculate_ranking([])
+        rankings = self.calculate([])
 
         self.assertFalse(rankings[0].unrated)
 
     def test_existing_user_unrated_by_reg_date_is_kept(self):
         # 反过来，注册时间早于 exclude_reg_date 的用户必须被判成 unrated
         self.config.get_config()["exclude_reg_date"] = "2026-01-01"
-        self._write_yesterday_json([
+        self._set_baseline([
             {"user": {"name": "old_reg", "uid": "1", "register_at": 1500000000},
              "accepted": "5", "rank": 0, "unrated": False},
         ])
 
-        rankings = HydroHandler(self.config).calculate_ranking([])
+        rankings = self.calculate([])
 
         self.assertTrue(rankings[0].unrated)
 
-    def test_legacy_ranking_without_register_at_keeps_unrated(self):
-        # 历史 json 里没有 register_at，无法重新判定，应沿用旧标记而不是重新算成 rated
-        self._write_yesterday_json([
+    def test_missing_register_at_uses_current_uid_rules_only(self):
+        self._set_baseline([
             {"user_name": "old", "accepted": "5", "uid": "1", "rank": 0, "unrated": True},
         ])
 
-        rankings = HydroHandler(self.config).calculate_ranking([])
+        rankings = self.calculate([])
 
-        self.assertTrue(rankings[0].unrated)
+        self.assertFalse(rankings[0].unrated)
+        self.config.set_config("exclude_uid", [1])
+        self.assertTrue(self.calculate([])[0].unrated)
         self.assertEqual(rankings[0].user_name, "old")
 
 
