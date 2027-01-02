@@ -79,6 +79,30 @@ class TestSubmissionCoverage(OfflineHydro):
                 self.assertFalse(data.incomplete)
             self.assertEqual(self.scripts, ["problemStat", "rp"])
 
+    def test_partial_retry_preserves_yesterday_when_new_records_push_it_off_page(self):
+        for cfg in self.configs():
+            cfg.set_config("submission_page_limit", 3)
+            self.timeline(-1, -2, -3, -4)
+            first = get_daily(cfg, self.yesterday)
+            self.assertEqual(len(first.submissions), 3)
+            self.assertTrue(first.incomplete)
+            self.timeline(0, -1, -2, -3, -4)
+            self.requested.clear()
+            cfg.set_config("refetch_ranking", True)
+            get_daily(cfg, self.today)
+            self.assertEqual(self.requested, [1, 2, 3])
+            self.assertEqual(get_daily(cfg, self.yesterday, cache_only=True).submissions, first.submissions)
+            cfg.set_config("refetch_ranking", False)
+            self.timeline(0, 0, 0, -1, -2, -3, -4)
+            retry = get_daily(cfg, self.yesterday)
+            self.assertEqual(retry.submissions, first.submissions)
+            self.assertTrue(retry.incomplete)
+            cfg.set_config("submission_page_limit", 8)
+            complete = get_daily(cfg, self.yesterday)
+            self.assertEqual(len(complete.submissions), 4)
+            self.assertFalse(complete.incomplete)
+            self.assertEqual(self.scripts, ["problemStat", "rp"])
+
     def test_hard_limit_for_anonymous_pages_and_non_ac_boards(self):
         self.pages = [self.records[:1]] * 8
         for cfg in self.configs():

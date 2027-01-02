@@ -250,6 +250,7 @@ class HydroHandler(BasicHandler):
             if item and not item.data.estimated and item.refresh_batch == batch
             and item.captured_at.astimezone().date() == day
         ), None)
+        same_batch = base is not None
         if self.refetch_ranking:
             # 只重读平台观测，实例脚本是否需要执行仍由 ensure_locked 判断。
             base = None
@@ -268,13 +269,17 @@ class HydroHandler(BasicHandler):
                 and previous.submissions_through is not None and previous.submissions_through >= end):
             submissions = previous.data.submissions
             partial = False
-        elif previous and previous.data.incomplete and published and not retry_yesterday:
+        elif previous and previous.data.incomplete and same_batch and not retry_yesterday:
             # 同一批次已尝试补抓，今日榜不用每次重扫昨日。在线查询昨日榜时允许重新补抓。
-            return base, True
+            return base, published
         else:
             rows = fetch_submissions(self.config, True)
             partial = isinstance(rows, PartialSubmissions)
             submissions = list(rows)
+            # 新提交会把昨日记录挤到更深的页面。截断的重试不能用更少的行覆盖旧观测。
+            # 提交模型不含稳定记录 ID，不能拼接两次结果，否则可能重复统计。
+            if partial and previous and len(previous.data.submissions) > len(submissions):
+                submissions = previous.data.submissions
         best = base
         if previous and not previous.data.estimated and (
             (previous.refresh_batch == batch and previous.captured_at == base.captured_at)
