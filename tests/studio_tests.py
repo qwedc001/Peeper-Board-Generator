@@ -214,6 +214,20 @@ class TestWorkspace(TestCase):
         self.file.parent.mkdir()
         self.file.write_bytes(b"header {}\r\n")
 
+    def test_external_workspace_never_imports_python_or_edits_installed_templates(self):
+        before = Workspace().snapshot()
+        (self.file.parent / "__init__.py").write_text("raise RuntimeError('must not run')")
+        board = self.file.parent / "board.html"
+        board.write_text("{% set canvas_width = 480 %}<h1>{{ board.title }}</h1>")
+        files = self.workspace.snapshot()[1]
+        self.assertEqual(set(files), {"demo/board.css", "demo/board.html"})
+        self.assertTrue(preview(files, "demo", presets()["今日榜"], {})["png"].startswith(b"\x89PNG"))
+        self.workspace.save("demo/board.html", files["demo/board.html"], "draft")
+        self.assertEqual(board.read_text(), "draft")
+        self.assertEqual(Workspace().snapshot(), before)
+        with self.assertRaises(NotADirectoryError):
+            Workspace(self.root / "missing")
+
     def test_revision_save_conflict_and_newlines(self):
         old, files = self.workspace.snapshot()
         self.workspace.save(self.name, files[self.name], "header { color: red; }\n")
