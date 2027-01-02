@@ -21,6 +21,20 @@ from tests.rendering import inspect_render, long_board
 
 
 class TestAssets(TestCase):
+    def test_invalid_tips_fail_before_any_platform_request(self):
+        from pathlib import Path
+        from peeper import ErrorCode, PeeperError, generate_now
+
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        config = Config({"tips": "tips.json"}, asset_root=folder)
+        with patch("peeper.api.get_daily", side_effect=AssertionError("unexpected refresh")) as fetch:
+            for text in ('{}', '[{}]', '[{"tips":"一句话"}]', '[{"tips":[123]}]', '[{"tips":[],"theme":1}]'):
+                (folder / "tips.json").write_text(text, encoding="utf-8")
+                with self.subTest(text=text), self.assertRaises(PeeperError) as caught:
+                    generate_now(config)
+                self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
+            fetch.assert_not_called()
+
     def test_bundled_fonts_and_tips_are_package_resources(self):
         assets = files("peeper") / "assets"
         self.assertTrue((assets / "tips.json").is_file())
@@ -38,7 +52,7 @@ class TestAssets(TestCase):
                 self.assertTrue((assets / "fonts" / name).is_file())
 
     def test_vector_avatar_and_logo_are_distinct_pngs_in_every_theme(self):
-        cfg = Config(self.enterContext(TemporaryDirectory()), {"board_name": "OJ"})
+        cfg = Config({"board_name": "OJ"})
         info = UserCardInfo("Hydro", "李华", avatar_url="avatar", logo_url="logo")
 
         def fetch(url, deadline):
@@ -281,7 +295,7 @@ class TestAssets(TestCase):
             release.wait(10)
             raise TimeoutError
 
-        config = Config(self.enterContext(TemporaryDirectory()), {"handler": "Hydro", "board_name": "OJ"})
+        config = Config({"handler": "Hydro", "board_name": "OJ"})
         info = UserCardInfo("Hydro", "李华", avatar_url="https://example.invalid/photo")
         with (
             patch("peeper.rendering.assets._fetch_image", delayed_fetch),

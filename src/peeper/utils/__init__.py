@@ -33,7 +33,15 @@ def load_tips(config: Config) -> list:
             text = (files("peeper") / "assets" / "tips.json").read_text(encoding="utf-8")
         else:
             text = path.read_text(encoding="utf-8")
-        return json.loads(text)
+        sections = json.loads(text)
+        if not isinstance(sections, list):
+            raise ValueError("提示语应为分组数组")
+        for group in sections:
+            if (not isinstance(group, dict) or not isinstance(group.get("tips"), list)
+                    or not all(isinstance(tip, str) for tip in group["tips"])
+                    or not isinstance(group.get("theme", ""), str)):
+                raise ValueError("提示语分组无效")
+        return sections
     except OSError as exc:
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"无法读取提示语文件 {path or 'assets/tips.json'}") from exc
     except (TypeError, ValueError) as exc:
@@ -43,15 +51,12 @@ def load_tips(config: Config) -> list:
 def rand_tips(config: Config, *, theme: str | None = None):
     if theme is None:
         theme = config.get_config().get("theme", "misc")
-    try:
-        tips = [
-            tip
-            for section in load_tips(config)
-            if section.get("theme", theme) == theme
-            for tip in section["tips"]
-        ]
-    except (AttributeError, KeyError, TypeError) as exc:
-        raise PeeperError(ErrorCode.INVALID_ARGUMENT, "提示语文件格式无效") from exc
+    tips = [
+        tip
+        for section in load_tips(config)
+        if section.get("theme", theme) == theme
+        for tip in section["tips"]
+    ]
     return random.choice(tips) if tips else ""
 
 
