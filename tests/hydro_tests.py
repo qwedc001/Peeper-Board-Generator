@@ -37,6 +37,12 @@ class TestPreflight(OfflineHydro):
             self.assertEqual(caught.exception.code, ErrorCode.INVALID_ARGUMENT)
             self.assertEqual(self.paths, [])
 
+    def test_wa_does_not_refresh_or_publish_incomplete_snapshot(self):
+        self.assertGreater(generate_now(self.config, verdict="WA").width, 0)
+        self.assertEqual(self.scripts, [])
+        self.assertNotIn("/ranking", self.paths)
+        self.assertIsNone(self.config.storage.read_snapshot(self.config.board_key, date.today()))
+
     def test_optional_exclusions(self):
         del self.config.get_config()["exclude_uid"], self.config.get_config()["exclude_reg_date"]
         self.assertGreater(generate_now(self.config).width, 0)

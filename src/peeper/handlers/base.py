@@ -28,6 +28,10 @@ class BasicHandler(ABC):
     def get_daily(self, target: date, *, cache_only: bool = False) -> DailyJson:
         """Return a snapshot. With cache_only, never contact the platform."""
 
+    def get_today_submissions(self) -> DailyJson:
+        """非 AC 榜不需要累计排名，平台可以只读取提交。"""
+        return self.get_daily(date.today())
+
     def get_user(self, *, uid: str | None = None, name: str | None = None) -> UserProfileData | UserCardInfo | None:
         raise PeeperError(ErrorCode.UNSUPPORTED, f"{self.config.handler} 不支持用户查询")
 

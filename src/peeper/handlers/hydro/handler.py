@@ -117,6 +117,13 @@ class HydroHandler(BasicHandler):
             self._session = None
             self.config.get_config().pop("session", None)
 
+    def get_today_submissions(self) -> DailyJson:
+        day = datetime.date.today()
+        self.begin_session()
+        rows = fetch_submissions(self.config, False)
+        self._check_day(day)
+        return DailyJson(rows, [])
+
     def get_daily(self, target: datetime.date, *, cache_only: bool = False) -> DailyJson:
         exclusion_rules(self.config)
         day = datetime.date.today()

@@ -93,7 +93,11 @@ def _generate(
         raise PeeperError(ErrorCode.INVALID_ARGUMENT, f"该榜单不支持 {verdict}")
     validate_config(config)
     if daily is None:
-        daily = get_daily(config, target, cache_only=cache_only)
+        if verdict == "Accepted":
+            daily = get_daily(config, target, cache_only=cache_only)
+        else:
+            with wrap_errors(ErrorCode.SOURCE, "获取当日提交失败"), get_handler(config.for_request()) as handler:
+                daily = handler.get_today_submissions()
     model = BoardViewDataModel(
         daily,
         target,
