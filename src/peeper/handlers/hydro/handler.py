@@ -177,7 +177,8 @@ class HydroHandler(BasicHandler):
                     and snapshot.captured_at.astimezone().date() == end.date()):
                 return self._history(snapshot, snapshot, incomplete, fallback=True)
             if _near_midnight(snapshot, end):
-                return self._history(snapshot, snapshot, incomplete)
+                # 手动导入的观测可能没有批次。零点之后的读数同样可能包含次日 AC。
+                return self._history(snapshot, snapshot, incomplete, fallback=snapshot.captured_at > end)
             following = self._read_snapshot(target + datetime.timedelta(days=1))
             if snapshot != self._read_snapshot(target):
                 continue

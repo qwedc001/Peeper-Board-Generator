@@ -80,13 +80,18 @@ class TestCacheFreshTime(unittest.TestCase):
         self.store.write_snapshot(self.config.board_key, DailySnapshot(self.DAY, DailyJson([], []), moment))
 
     def test_fresh_time_is_capture_time_including_window_edges(self):
-        for delta in (timedelta(hours=-4), timedelta(0), timedelta(hours=4)):
+        for delta in (timedelta(hours=-4), timedelta(0), timedelta(minutes=5), timedelta(hours=4)):
             with self.subTest(delta=delta):
                 self.observe(self.MIDNIGHT + delta)
                 path = self.store.snapshot_path(self.config.board_key, self.DAY)
                 os.utime(path, (1, 1))
                 daily = get_daily(self.config, self.DAY, cache_only=True)
-                self.assertEqual(daily.snapshot_at, self.MIDNIGHT + delta)
+                if delta > timedelta(0):
+                    self.assertEqual(daily.fallback_at, self.MIDNIGHT + delta)
+                    self.assertIsNone(daily.snapshot_at)
+                else:
+                    self.assertEqual(daily.snapshot_at, self.MIDNIGHT + delta)
+                    self.assertIsNone(daily.fallback_at)
 
     def test_stale_cache_without_following_snapshot_is_unusable(self):
         for delta in (timedelta(hours=-4, seconds=-1), timedelta(hours=4, seconds=1), timedelta(days=1)):
